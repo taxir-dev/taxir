@@ -72,16 +72,28 @@ jobs:
 
       - name: Publish @taxir/core
         working-directory: packages/core
-        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        run: |
+          rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
+          pnpm pack --pack-destination /tmp/taxir-pack
+          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
       - name: Publish @taxir/calc
         working-directory: packages/calc
-        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        run: |
+          rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
+          pnpm pack --pack-destination /tmp/taxir-pack
+          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
       - name: Publish @taxir/lint
         working-directory: packages/lint
-        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        run: |
+          rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
+          pnpm pack --pack-destination /tmp/taxir-pack
+          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
       - name: Publish @taxir/pdf
         working-directory: packages/pdf
-        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        run: |
+          rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
+          pnpm pack --pack-destination /tmp/taxir-pack
+          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
