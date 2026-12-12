@@ -7,13 +7,19 @@
 
 ## Packages
 
-| Package | Path | Responsibility |
-| :--- | :--- | :--- |
-| `@taxir/core` | `packages/core` | Canonical Form 1040 IR (Zod + JSON Schema), TY 2026 constants, deterministic SHA-256 `draft_hash`, provenance metadata |
-| `@taxir/calc` | `packages/calc` | Pure functional tax calculation passes + line-by-line audit trace |
-| `@taxir/lint` | `packages/lint` | Offline IRS MeF business-rule validator & structured reject codes |
-| `@taxir/pdf` | `packages/pdf` | Fast `pdf-lib` Form 1040 AcroForm draft/watermarked PDF renderer |
-| `@taxir/fixtures` | `packages/fixtures` | Synthetic golden returns & differential QA oracle harness |
+| Package | Path | npm | Responsibility |
+| :--- | :--- | :--- | :--- |
+| [`@taxir/core`](https://www.npmjs.com/package/@taxir/core) | `packages/core` | [![npm](https://img.shields.io/npm/v/@taxir/core/alpha.svg)](https://www.npmjs.com/package/@taxir/core) | Canonical Form 1040 IR (Zod + JSON Schema), TY 2026 constants, deterministic SHA-256 `draft_hash`, provenance metadata |
+| [`@taxir/calc`](https://www.npmjs.com/package/@taxir/calc) | `packages/calc` | [![npm](https://img.shields.io/npm/v/@taxir/calc/alpha.svg)](https://www.npmjs.com/package/@taxir/calc) | Pure functional tax calculation passes + line-by-line audit trace |
+| [`@taxir/lint`](https://www.npmjs.com/package/@taxir/lint) | `packages/lint` | [![npm](https://img.shields.io/npm/v/@taxir/lint/alpha.svg)](https://www.npmjs.com/package/@taxir/lint) | Offline IRS MeF business-rule validator & structured reject codes |
+| [`@taxir/pdf`](https://www.npmjs.com/package/@taxir/pdf) | `packages/pdf` | [![npm](https://img.shields.io/npm/v/@taxir/pdf/alpha.svg)](https://www.npmjs.com/package/@taxir/pdf) | Fast `pdf-lib` Form 1040 AcroForm draft/watermarked PDF renderer |
+| `@taxir/fixtures` *(private)* | `packages/fixtures` | — | Synthetic golden returns & differential QA oracle harness |
+
+## Installation (Alpha)
+
+```bash
+pnpm add @taxir/core@alpha @taxir/calc@alpha @taxir/lint@alpha @taxir/pdf@alpha
+```
 
 ## Docs
 
