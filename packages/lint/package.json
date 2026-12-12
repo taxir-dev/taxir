@@ -1,12 +1,12 @@
 {
   "name": "@taxir/lint",
-  "version": "2026.0.0-alpha.0",
+  "version": "2026.0.0-alpha.1",
   "description": "Offline IRS MeF business-rule validator and reject code remediation catalog",
   "license": "Apache-2.0",
   "homepage": "https://taxir.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/taxir-dev/taxir.git",
+    "url": "git+https://github.com/taxir-dev/taxir.git",
     "directory": "packages/lint"
   },
   "bugs": {

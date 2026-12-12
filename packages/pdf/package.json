@@ -1,12 +1,12 @@
 {
   "name": "@taxir/pdf",
-  "version": "2026.0.0-alpha.0",
+  "version": "2026.0.0-alpha.1",
   "description": "Native pdf-lib Form 1040 AcroForm draft and watermarked preview renderer",
   "license": "Apache-2.0",
   "homepage": "https://taxir.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/taxir-dev/taxir.git",
+    "url": "git+https://github.com/taxir-dev/taxir.git",
     "directory": "packages/pdf"
   },
   "bugs": {
