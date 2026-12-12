@@ -35,7 +35,6 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Upgrade npm for Trusted Publishing (OIDC)
         run: npm install -g npm@latest
@@ -72,13 +71,17 @@ jobs:
           fi
 
       - name: Publish @taxir/core
-        run: pnpm --filter @taxir/core publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        working-directory: packages/core
+        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
 
       - name: Publish @taxir/calc
-        run: pnpm --filter @taxir/calc publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        working-directory: packages/calc
+        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
 
       - name: Publish @taxir/lint
-        run: pnpm --filter @taxir/lint publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        working-directory: packages/lint
+        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
 
       - name: Publish @taxir/pdf
-        run: pnpm --filter @taxir/pdf publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+        working-directory: packages/pdf
+        run: pnpm publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
