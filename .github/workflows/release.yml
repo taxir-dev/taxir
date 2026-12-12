@@ -72,13 +72,18 @@ jobs:
 
       - name: Stage @taxir/core
         working-directory: packages/core
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
         run: |
+          npm --version
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
           npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
       - name: Stage @taxir/calc
         working-directory: packages/calc
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
@@ -86,6 +91,8 @@ jobs:
 
       - name: Stage @taxir/lint
         working-directory: packages/lint
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
@@ -93,6 +100,8 @@ jobs:
 
       - name: Stage @taxir/pdf
         working-directory: packages/pdf
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
