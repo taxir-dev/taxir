@@ -1,0 +1,13 @@
+{
+  "name": "@taxir/pdf",
+  "version": "2026.0.0-alpha.0",
+  "description": "Native pdf-lib Form 1040 AcroForm draft and watermarked preview renderer",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@taxir/core": "workspace:*",
+    "@taxir/calc": "workspace:*"
+  }
+}

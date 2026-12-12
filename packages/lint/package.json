@@ -1,0 +1,13 @@
+{
+  "name": "@taxir/lint",
+  "version": "2026.0.0-alpha.0",
+  "description": "Offline IRS MeF business-rule validator and reject code remediation catalog",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@taxir/core": "workspace:*",
+    "@taxir/calc": "workspace:*"
+  }
+}

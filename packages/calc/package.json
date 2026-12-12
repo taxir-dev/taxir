@@ -1,0 +1,12 @@
+{
+  "name": "@taxir/calc",
+  "version": "2026.0.0-alpha.0",
+  "description": "Deterministic Tax Year 2026 Form 1040 calculation engine and audit trace",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@taxir/core": "workspace:*"
+  }
+}

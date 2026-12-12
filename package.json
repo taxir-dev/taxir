@@ -1,0 +1,15 @@
+{
+  "name": "taxir-monorepo",
+  "private": true,
+  "version": "2026.0.0-alpha.0",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint"
+  }
+}
