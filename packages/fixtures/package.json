@@ -4,6 +4,10 @@
   "private": true,
   "description": "Synthetic golden returns and differential QA oracle harness",
   "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
   "dependencies": {
     "@taxir/core": "workspace:*",
     "@taxir/calc": "workspace:*",

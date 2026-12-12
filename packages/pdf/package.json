@@ -3,9 +3,33 @@
   "version": "2026.0.0-alpha.0",
   "description": "Native pdf-lib Form 1040 AcroForm draft and watermarked preview renderer",
   "license": "Apache-2.0",
+  "homepage": "https://taxir.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/taxir-dev/taxir.git",
+    "directory": "packages/pdf"
+  },
+  "bugs": {
+    "url": "https://github.com/taxir-dev/taxir/issues"
+  },
+  "keywords": ["tax", "taxir", "irs", "form-1040", "pdf", "acroform"],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
   "dependencies": {
     "@taxir/core": "workspace:*",
     "@taxir/calc": "workspace:*"

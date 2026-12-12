@@ -1,11 +1,35 @@
 {
   "name": "@taxir/calc",
   "version": "2026.0.0-alpha.0",
-  "description": "Deterministic Tax Year 2026 Form 1040 calculation engine and audit trace",
+  "description": "Deterministic Tax Year 2026 Form 1040 calculation engine and line-by-line audit trace",
   "license": "Apache-2.0",
+  "homepage": "https://taxir.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/taxir-dev/taxir.git",
+    "directory": "packages/calc"
+  },
+  "bugs": {
+    "url": "https://github.com/taxir-dev/taxir/issues"
+  },
+  "keywords": ["tax", "taxir", "irs", "form-1040", "calculator"],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
   "dependencies": {
     "@taxir/core": "workspace:*"
   }

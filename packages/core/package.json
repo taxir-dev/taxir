@@ -3,6 +3,16 @@
   "version": "2026.0.0-alpha.0",
   "description": "Canonical zero-PII Tax Year 2026 Form 1040 intermediate representation, constants, and draft hashing",
   "license": "Apache-2.0",
+  "homepage": "https://taxir.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/taxir-dev/taxir.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/taxir-dev/taxir/issues"
+  },
+  "keywords": ["tax", "taxir", "irs", "form-1040", "zod", "json-schema"],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,5 +21,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

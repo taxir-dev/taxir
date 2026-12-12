@@ -1,0 +1,84 @@
+name: Release @taxir/*
+
+on:
+  push:
+    tags:
+      - "v2026.*"
+  workflow_dispatch:
+    inputs:
+      dist_tag:
+        description: "npm dist-tag to publish under"
+        required: true
+        type: choice
+        options:
+          - alpha
+          - latest
+        default: alpha
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, Verify & Publish (OIDC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Upgrade npm for Trusted Publishing (OIDC)
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Determine npm dist-tag
+        id: tag
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "dist_tag=${{ inputs.dist_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            REF_NAME="${GITHUB_REF_NAME}"
+            if [[ "$REF_NAME" == *"-alpha"* ]]; then
+              echo "dist_tag=alpha" >> "$GITHUB_OUTPUT"
+            elif [[ "$REF_NAME" == *"-beta"* ]]; then
+              echo "dist_tag=beta" >> "$GITHUB_OUTPUT"
+            elif [[ "$REF_NAME" == *"-rc"* ]]; then
+              echo "dist_tag=rc" >> "$GITHUB_OUTPUT"
+            else
+              echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Publish @taxir/core
+        run: pnpm --filter @taxir/core publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+
+      - name: Publish @taxir/calc
+        run: pnpm --filter @taxir/calc publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+
+      - name: Publish @taxir/lint
+        run: pnpm --filter @taxir/lint publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
+
+      - name: Publish @taxir/pdf
+        run: pnpm --filter @taxir/pdf publish --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}" --no-git-checks
