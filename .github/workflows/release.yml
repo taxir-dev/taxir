@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   publish:
-    name: Build, Verify & Publish (OIDC)
+    name: Build, Verify & Stage Publish (OIDC)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -70,30 +70,30 @@ jobs:
             fi
           fi
 
-      - name: Publish @taxir/core
+      - name: Stage @taxir/core
         working-directory: packages/core
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
-          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+          npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
-      - name: Publish @taxir/calc
+      - name: Stage @taxir/calc
         working-directory: packages/calc
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
-          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+          npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
-      - name: Publish @taxir/lint
+      - name: Stage @taxir/lint
         working-directory: packages/lint
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
-          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+          npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
-      - name: Publish @taxir/pdf
+      - name: Stage @taxir/pdf
         working-directory: packages/pdf
         run: |
           rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
           pnpm pack --pack-destination /tmp/taxir-pack
-          npm publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+          npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
