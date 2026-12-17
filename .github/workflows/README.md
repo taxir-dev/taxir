@@ -23,7 +23,10 @@ For each of the 5 public packages (`@taxir/core`, `@taxir/calc`, `@taxir/lint`, 
    - **Permissions:** `npm stage publish` (stage-only)
    - *(Leave Environment blank unless you add a GitHub Environment later.)*
 
-> **Note for New Packages (`@taxir/intake`):** Before tagging the next release (`v2026.0.0-alpha.2`), publish an initial placeholder version of `@taxir/intake` under the `taxir` npm scope and configure its Trusted Publisher on `npmjs.com` so the OIDC stage step succeeds.
+Or configure via CLI (`npm >= 11.15.0`) after an initial publish:
+```bash
+npm trust github <package> --file release.yml --repo taxir-dev/taxir --allow-stage-publish --yes
+```
 
 ### Planned CI Checks
 - Typecheck, build, and differential QA oracle test suite
