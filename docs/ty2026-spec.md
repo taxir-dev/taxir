@@ -42,6 +42,12 @@
 | **15%** | $49,450 – $545,500 | $98,900 – $613,700 | $49,450 – $306,850 | $66,200 – $579,600 |
 | **20%** | Over $545,500 | Over $613,700 | Over $306,850 | Over $579,600 |
 
+### 2.3 IRS Tax Table (`< $100,000`) vs. Tax Computation Worksheet (`>= $100,000`)
+Under **IRC § 3** and IRS Form 1040 Line 16 instructions, regular ordinary income tax computation splits strictly at **`$100,000`** taxable income:
+* **Taxable Income `< $100,000` (IRS Tax Table Required):** `@taxir/calc` MUST compute regular tax via the stepped IRS Tax Table midpoint rule—not continuous bracket algebra (`ti * rate - const`). Intervals step in **`$50` increments** from `$3,000` to `$99,999` (and smaller `$25` / lower increments under `$3,000`, with `$0–$4 → $0`, pinned against official IRS Form 1040 Tax Table methodology), evaluating ordinary tax at each interval's exact midpoint `(low + high) / 2` and rounding `HALF_UP` to whole dollars. Omitting the Tax Table causes legitimate **`$1–$12`** mismatches vs. IRS calculations (`F1040-035`).
+* **Taxable Income `>= $100,000` (Tax Computation Worksheet Required):** Evaluate `(taxableIncome * marginalRate) - bracketSubtraction` using exact integer/rational intermediate arithmetic and apply IRS `HALF_UP` whole-dollar rounding once at the final worksheet output line.
+* **Special Worksheets (`QDCGTW` / `Schedule D` / `FEITW`):** Whenever preferential-rate or `Form 2555` worksheets invoke regular-tax lookup on a sub-amount `< $100,000`, follow the worksheet's exact instruction (Tax Table for `< $100,000`, Tax Computation Worksheet for `>= $100,000`).
+
 ---
 
 ## 3. P.L. 119-21 (OBBBA) TY 2026 Legislative Rules
@@ -77,6 +83,7 @@ Replaces the prior Pease limitation permanently starting TY 2026. Applied **afte
   const sec68Reduction = (2 / 37) * Math.min(otherwiseAllowableItemized, excessOver37);
   const finalItemizedDeductions = Math.max(0, otherwiseAllowableItemized - sec68Reduction);
   ```
+* **Draft Reconciliation Guard (`IRS_DRAFT`):** Tag the statutory ordering between `IRC § 68` `taxableIncomeBeforeItemized` and `Form 8995/8995-A` QBI deduction (`Draft Line 13b`) with `AuthorityRef.status = 'IRS_DRAFT'`. Reconcile against final TY 2026 Schedule A / Form 8995 instructions before `2026.0.0` stable release to confirm whether `§ 68` executes strictly prior to QBI or couples inside the Pass 3 fixed-point solver when QBI hits its `20%` taxable-income cap.
 
 ### 3.4 Charitable Contributions (`IRC § 170(b)(1)(I)`, `§ 170(d)(1)(C)`, `§ 170(p)`)
 * **Itemizers (`Schedule A`):**
@@ -153,11 +160,42 @@ V1 does **not** implement `IRC § 224` (Qualified Tips / W-2 Box 12 `TP` + Box 1
 * `remainingOASDI = max(0, 184_500 - w2Box3SSWagesAndTips)`.
 * `seTax = 0.124 * min(netSE, remainingOASDI) + 0.029 * netSE`; `halfSEDeduction = 0.5 * seTax` (`Schedule 1 Line 15`, excluding Form 8959).
 * Support **Totalization Agreement** override (`exemptTotalization = true` with Certificate of Coverage statement).
-* Resolve downstream circularity (`1/2 SE` ↔ `SEHI` ↔ `Solo 401k/SEP` ↔ `QBI` ↔ `Form 2555 Housing Deduction`) via `@taxir/calc`'s deterministic **bounded fixed-point solver** (max 10 iterations, `$0.01` tolerance).
+* Resolve downstream circularity (`1/2 SE` ↔ `SEHI` ↔ `Solo 401k/SEP` ↔ `QBI` ↔ `Form 2555 Housing Deduction`) via `@taxir/calc`'s deterministic **bounded fixed-point solver** (max 10 iterations, `$0.01` / `$0` whole-dollar convergence).
+
+### 5.6 Deterministic Pass 0–7 Calculation DAG & Credit Ordering
+
+`@taxir/calc` executes every return through an explicit 8-stage topological pipeline so cross-form dependencies and statutory credit ordering never drift across tax years:
+
+```mermaid
+flowchart TD
+    P0["Pass 0: Normalize Inputs & Canonicalize Ref Arrays"] --> P1["Pass 1: Gross Income (W-2, 1099-INT/DIV/R, Sched B/C/D/E, 8949, 8582)"]
+    P1 --> P1B["Pass 1B: Form 2555 FEIE/Housing Exclusion & Sched SE Tax"]
+    P1B --> P2["Pass 2: Above-the-Line Adjustments (1/2 SE, Form 8889 HSA, Form 7206 SEHI, Pub 560 SEP) -> AGI & MAGI"]
+    P2 --> P3["Pass 3: Bounded Fixed-Point Loop (Max 10 iters)"]
+    subgraph P3LOOP["Pass 3 Fixed-Point Convergence"]
+        direction TB
+        S1A["Schedule 1-A Part V (Senior $6k/$12k)"] --> SA["Schedule A (SALT $40.4k, 0.5% Charity, 7.5% Med, Sec 68 2/37)"]
+        SA --> OPT["Std vs Itemized Selector + Draft Line 12f Charity ($1k/$2k)"]
+        OPT --> QBI["Form 8995 / 8995-A QBI Deduction"]
+        QBI --> CONV{"Converged?"}
+        CONV -- "No" --> SA
+    end
+    P3 --> P4["Pass 4: Regular Tax & Core AMT (Tax Table <$100k | Worksheet >=$100k | QDCGTW | Sched D | FEITW | Form 6251)"]
+    P4 --> P5["Pass 5: Nonrefundable Credits (Form 1116 FTC BEFORE Sched 8812 Credit Limit Worksheet A)"]
+    P5 --> P6["Pass 6: Other Taxes (SE Tax, Form 8959 Addl Medicare, Form 8960 NIIT w/ 2555 Add-Back)"]
+    P6 --> P7["Pass 7: Withholding, Refundable Credits (ACTC barred if 2555, Excess SS via employer_ref), Refund / Owed"]
+```
+
+**Mandatory Cross-Form Ordering Invariants:**
+1. **`Form 1116` Applies Before `Schedule 8812`:** Nonrefundable Foreign Tax Credit (`Schedule 3 Line 1`) reduces regular tax liability *first* inside `Schedule 8812 Credit Limit Worksheet A` before computing allowable nonrefundable Child Tax Credit / ODC.
+2. **No FTC Against `Form 8960` NIIT or `Form 8959`:** Standard `IRC § 901` Foreign Tax Credits on `Form 1116` offset regular income tax only—never the `3.8%` NIIT (`Form 8960`) or `0.9%` Additional Medicare Tax (`Form 8959`).
+3. **`Form 2555` Disqualifies ACTC & Adds Back to MAGI:** Claiming `Form 2555` sets refundable `ACTC = $0` on `Schedule 8812` and adds excluded foreign earned income & housing back to MAGI for `Schedule A` SALT, `Schedule 1-A`, and `Form 8960 Line 13`.
 
 ---
 
-## 6. Deterministic `@taxir/lint` Scope Boundaries (V1 Guardrails)
+## 6. Deterministic `@taxir/lint` Scope Boundaries & Reject Remediation Catalog
+
+### 6.1 Pre-Filing Guardrails (Closed-World Scope Gate)
 
 | Trigger Condition | Severity | `@taxir/lint` Code | Deterministic Predicate |
 | :--- | :---: | :--- | :--- |
@@ -170,3 +208,19 @@ V1 does **not** implement `IRC § 224` (Qualified Tips / W-2 Box 12 `TP` + Box 1
 | **ACA PTC (`Form 8962` / `1095-A`)** | `HARD_BLOCK` | `ERR_ACA_8962_UNSUPPORTED` | `hasForm1095A \|\| receivedMarketplaceAPTC \|\| claimsPremiumTaxCredit` *(TY 2026 eliminates APTC repayment cap & restores 400% FPL cliff; omission triggers `F8962-070`)* |
 | **OBBBA Worker / Auto Deductions (`Sch 1-A` II–IV)** | `HARD_BLOCK` | `ERR_OBBBA_SCH1A_UNSUPPORTED` | `w2HasBox12Code('TP' \| 'TT') \|\| w2HasBox14bTTOC \|\| claimsSelfEmployedTips \|\| claimsVehicleLoanInterest` |
 | **Other Complex Out-of-Scope Forms** | `HARD_BLOCK` | `ERR_UNSUPPORTED_COMPLEX_FORM` | Presence of `Schedule K-1`, `Form 3921` (ISO), `Form 8801` (MTC), `Form 4562` (2026 new assets), `Form 8829` (actual home office), `Form 5329` (penalties/excess HSA/IRA), `Form 8833` (treaty), `Form 8863`, `Schedule F/H`, or `Form 8606` (prior to Tier 3) |
+
+### 6.2 Post-Submission IRS Reject Remediation Catalog (`explainIrsReject`)
+
+In addition to pre-filing validation (`lintReturn`), `@taxir/lint` exports a pure, zero-PII lookup function `explainIrsReject(irsErrorCode: string): RejectRemediation | null` that maps official IRS MeF acknowledgment reject codes to structured categories and deterministic remediation guidance:
+
+| IRS Reject Code | Category | Root Cause | Structured Remediation Hint |
+| :--- | :--- | :--- | :--- |
+| `IND-031-04` / `IND-032-04` | Identity / Auth | Primary (`031`) or Spouse (`032`) prior-year AGI or Self-Select PIN mismatch with IRS database | Verify Line 11 of the *originally filed* prior-year Form 1040 (not Form 1040-X); use `$0` if non-filer or prior return remains unprocessed. |
+| `IND-181-01` / `IND-182-01` | Identity / IP PIN | Missing or invalid 6-digit IRS Identity Protection PIN for Primary (`181`) or Spouse (`182`) | Retrieve the current calendar year's 6-digit IP PIN (IRS Letter CP01A or IRS Online Account) and supply it at filing signature time. |
+| `IND-517-01` / `IND-517-02` | Dependent Conflict | Dependent TIN already claimed as primary/spouse on another return without "can be claimed" checked | Confirm whether the dependent filed independently; requires dependent Form 1040-X, dependent IP PIN override (where eligible), or paper filing. |
+| `IND-901-01` | Identity Lock | Primary TIN locked or marked deceased in IRS Master File | Electronic transmission blocked; taxpayer must resolve lock directly with IRS or submit a paper return. |
+| `F1040-035` | Tax Computation | Form 1040 Line 16 tax mismatches IRS Tax Table (`< $100k`) or Tax Computation Worksheet (`>= $100k`) | Clear manual overrides and recompute Line 16 deterministically through `@taxir/calc`. |
+| `F1040-112` | W-2 Reconciliation | Form 1040 Line 1a wages diverge from summed `IRSW2` `<WagesAmt>` beyond MeF rounding tolerance | Verify all W-2 records are included and no duplicate or omitted W-2 rows exist. |
+| `F8962-070` | Missing ACA Reconciliation | IRS records indicate Marketplace Form 1095-A / APTC exists without `Form 8962` attached | Confirm whether any tax-family member had Marketplace coverage (`Form 8962` is out of V1 scope); if false positive, follow IRS ACA Explanation statement path. |
+| `1099R-502-02` | Info-Return Mismatch | `IRS1099R` Payer TIN / Name Control mismatch on a return with Box 4 withholding `> $0` | Re-verify Payer EIN and legal name spelling directly against the source Form 1099-R PDF. |
+| `R0000-904-03` | Software Certification | Return contains a form family/tax year not certified on the transmitting Software ID | Route only forms certified for the target tax year on the active Software ID. |
