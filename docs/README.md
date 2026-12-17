@@ -1,3 +1,9 @@
 # taxir.dev Documentation
 
-Static engineering documentation for the TaxIR specification, TY 2026 calculation passes, and IRS business-rule catalog.
+Engineering architecture, roadmap, authoritative source governance, verification methodology, and tax-year calculation specifications for **`@taxir/*`** (Federal Form 1040 open-source tax compiler).
+
+## Documents
+
+- **[Roadmap & Iterative Expansion Plan](./roadmap.md)** — Federal-only V1 scope, IRS Publication 4801/1304 statistics-driven Tier 0 → Tier 4 coverage ladder, multi-year ruleset extensibility, and phased engineering milestones.
+- **[Authoritative Sources & Correctness Architecture](./authority-and-verification.md)** — 4-tier primary-source legal provenance (`AuthorityRef`, USLM XML, eCFR, IRS Rev. Procs & MeF rules) and 7-layer correctness enforcement (multi-oracle differential testing, property-based invariants, integer-cents arithmetic, closed-world linting, DAG audit traces, mutation testing).
+- **[Tax Year 2026 Federal Specification](./ty2026-spec.md)** — Verified TY 2026 brackets, constants, P.L. 119-21 (OBBBA) formulas, core investment & cross-border worksheets, Form 8949 Exception 1/2 compilation rules, and `@taxir/lint` deterministic scope guardrails.
