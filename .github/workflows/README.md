@@ -2,7 +2,7 @@
 
 ## Release Workflow (`release.yml`)
 
-Stages `@taxir/core`, `@taxir/calc`, `@taxir/lint`, and `@taxir/pdf` in topological order using **stage-only npm Trusted Publishing (OIDC)** (`npm stage publish` with provenance, `id-token: write`, and no `NPM_TOKEN` secret required).
+Stages `@taxir/core`, `@taxir/calc`, `@taxir/lint`, `@taxir/intake`, and `@taxir/pdf` in topological order using **stage-only npm Trusted Publishing (OIDC)** (`npm stage publish` with provenance, `id-token: write`, and no `NPM_TOKEN` secret required).
 
 ### Finalizing Staged Releases (Maintainer 2FA Gate)
 
@@ -14,7 +14,7 @@ npm stage approve <stage-id>
 
 ### One-Time npmjs.com Trusted Publisher Setup
 
-For each of the 4 packages (`@taxir/core`, `@taxir/calc`, `@taxir/lint`, `@taxir/pdf`):
+For each of the 5 public packages (`@taxir/core`, `@taxir/calc`, `@taxir/lint`, `@taxir/intake`, `@taxir/pdf`):
 1. Open the package page on `npmjs.com` → **Settings** → **Trusted Publisher** → **GitHub Actions**.
 2. Set:
    - **Organization or user:** `taxir-dev`
@@ -22,6 +22,8 @@ For each of the 4 packages (`@taxir/core`, `@taxir/calc`, `@taxir/lint`, `@taxir
    - **Workflow filename:** `release.yml`
    - **Permissions:** `npm stage publish` (stage-only)
    - *(Leave Environment blank unless you add a GitHub Environment later.)*
+
+> **Note for New Packages (`@taxir/intake`):** Before tagging the next release (`v2026.0.0-alpha.2`), publish an initial placeholder version of `@taxir/intake` under the `taxir` npm scope and configure its Trusted Publisher on `npmjs.com` so the OIDC stage step succeeds.
 
 ### Planned CI Checks
 - Typecheck, build, and differential QA oracle test suite

@@ -1,0 +1,37 @@
+{
+  "name": "@taxir/intake",
+  "version": "2026.0.0-alpha.1",
+  "description": "Deterministic IRS form discovery, source-document box catalog, and missing-input resolution backed by Tier-1 authority",
+  "license": "Apache-2.0",
+  "homepage": "https://taxir.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taxir-dev/taxir.git",
+    "directory": "packages/intake"
+  },
+  "bugs": {
+    "url": "https://github.com/taxir-dev/taxir/issues"
+  },
+  "keywords": ["tax", "taxir", "irs", "form-1040", "intake", "discovery", "authority"],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@taxir/core": "workspace:*",
+    "@taxir/lint": "workspace:*"
+  }
+}

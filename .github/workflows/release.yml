@@ -98,6 +98,15 @@ jobs:
           pnpm pack --pack-destination /tmp/taxir-pack
           npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
 
+      - name: Stage @taxir/intake
+        working-directory: packages/intake
+        env:
+          NPM_CONFIG_LOGLEVEL: verbose
+        run: |
+          rm -rf /tmp/taxir-pack && mkdir -p /tmp/taxir-pack
+          pnpm pack --pack-destination /tmp/taxir-pack
+          npm stage publish /tmp/taxir-pack/*.tgz --provenance --access public --tag "${{ steps.tag.outputs.dist_tag }}"
+
       - name: Stage @taxir/pdf
         working-directory: packages/pdf
         env:

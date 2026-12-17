@@ -31,6 +31,18 @@ importers:
       '@taxir/core':
         specifier: workspace:*
         version: link:../core
+      '@taxir/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@taxir/lint':
+        specifier: workspace:*
+        version: link:../lint
+
+  packages/intake:
+    dependencies:
+      '@taxir/core':
+        specifier: workspace:*
+        version: link:../core
       '@taxir/lint':
         specifier: workspace:*
         version: link:../lint

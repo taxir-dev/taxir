@@ -11,6 +11,7 @@
   "dependencies": {
     "@taxir/core": "workspace:*",
     "@taxir/calc": "workspace:*",
-    "@taxir/lint": "workspace:*"
+    "@taxir/lint": "workspace:*",
+    "@taxir/intake": "workspace:*"
   }
 }
