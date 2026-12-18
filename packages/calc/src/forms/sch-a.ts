@@ -1,0 +1,386 @@
+import type {
+  AuthorityRef,
+  Cents,
+  ComputedScheduleATier1,
+  TaxIRReturnInput,
+  TaxYearRuleset,
+  WholeDollars,
+} from '@taxir/core';
+import {
+  ZERO_CENTS,
+  ZERO_DOLLARS,
+  addCents,
+  addDollars,
+  centsFromBigInt,
+  dollarsToCents,
+  maxDollars,
+  minDollars,
+  multiplyDollarsByRateBpsToDollars,
+  multiplyDollarsByRationalToDollars,
+  roundCentsToDollars,
+  roundRationalHalfUp,
+  subDollars,
+  wholeDollarsFromBigInt,
+} from '@taxir/core';
+import {
+  createDollarLineTrace,
+  createRoundedLineTrace,
+  withAuthorityLine,
+} from '../engine/audit-trace.js';
+import type { AuditTraceRecorder } from '../engine/dag.js';
+
+/**
+ * Returns the Tier-1 `AuthorityRef` governing `IRC § 68` itemized deduction capping
+ * (`IRS_DRAFT` in TY 2026 for QBI ordering reconciliation; `IRS_FINAL` in TY 2025).
+ */
+export function getScheduleASec68Authority(ruleset: TaxYearRuleset): AuthorityRef {
+  return ruleset.scheduleA.sec68Enabled.authority;
+}
+
+/**
+ * Computes Tier 1 OBBBA Schedule A Itemized Deductions for TY 2026 and TY 2025
+ * using exact integer-cents and `BigInt` rational arithmetic:
+ * - Medical & dental expenses (`7.5%` AGI floor)
+ * - SALT (`$40,400` / `$20,200` MFS in 2026; `$40,000` / `$20,000` MFS in 2025) with
+ *   `30%` MAGI phaseout down to `$10,000` / `$5,000` floor
+ * - Mortgage interest (Lines 8a, 8b, points) + investment interest (Line 9)
+ * - Charitable contributions (`0.5%` AGI floor on current-year gifts in 2026, pre-2026
+ *   carryovers exempt, `60%`/`30%` AGI ceilings, and `IRC § 170(d)(1)(C)` carryover add-back)
+ * - `IRC § 68` top-bracket `35%` cap (`2n / 37n` reduction in 2026, disabled in 2025)
+ */
+export function computeScheduleATier1(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset,
+  agiDollars: WholeDollars,
+  magiSaltDollars: WholeDollars,
+  taxableIncomeBeforeItemizedDollars: WholeDollars,
+  form2555ExcludedDollars: WholeDollars = ZERO_DOLLARS,
+  record?: AuditTraceRecorder
+): ComputedScheduleATier1 {
+  const { filingStatus } = input.header;
+  const itemized = input.deductions.itemized;
+  const schARules = ruleset.scheduleA;
+  const schAAuth = ruleset.capabilityManifest.forms.SCH_A.authority;
+
+  const agiNonNeg = maxDollars(ZERO_DOLLARS, agiDollars);
+  const nonNeg2555 = maxDollars(ZERO_DOLLARS, form2555ExcludedDollars);
+  const effectiveMagiSaltDollars =
+    nonNeg2555 > 0 ? maxDollars(magiSaltDollars, addDollars(agiDollars, nonNeg2555)) : magiSaltDollars;
+
+  // 1. Medical and dental expenses (Schedule A Lines 1-4)
+  const medicalRawCents = itemized?.medicalAndDentalExpensesCents ?? ZERO_CENTS;
+  const medicalExpensesDollars = roundCentsToDollars(medicalRawCents);
+  const medicalFloorDollars = multiplyDollarsByRateBpsToDollars(
+    agiNonNeg,
+    schARules.medicalFloorBps.value
+  );
+  const deductibleMedicalDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(medicalExpensesDollars, medicalFloorDollars)
+  );
+
+  // 2. State and local taxes (Schedule A Lines 5a-5e)
+  const totalSaltPaidCents = addCents(
+    itemized?.stateAndLocalIncomeOrSalesTaxCents ?? ZERO_CENTS,
+    itemized?.stateAndLocalRealEstateTaxCents ?? ZERO_CENTS,
+    itemized?.stateAndLocalPersonalPropertyTaxCents ?? ZERO_CENTS
+  );
+  const totalSaltPaidDollars = roundCentsToDollars(totalSaltPaidCents);
+  const baseCap = schARules.saltBaseCapByStatus[filingStatus].value;
+  const saltFloor = schARules.saltFloorByStatus[filingStatus].value;
+  const magiThresh = schARules.saltMagiThresholdByStatus[filingStatus].value;
+  const saltPhaseoutRateBps = schARules.saltPhaseoutRateBps.value;
+
+  const magiExcess = maxDollars(ZERO_DOLLARS, subDollars(effectiveMagiSaltDollars, magiThresh));
+  const rawCapNum = BigInt(baseCap) * 10_000n - BigInt(magiExcess) * BigInt(saltPhaseoutRateBps);
+  const floorScaled = BigInt(saltFloor) * 10_000n;
+  const clampedCapNum = rawCapNum > floorScaled ? rawCapNum : floorScaled;
+  const effectiveSaltCapDollars = wholeDollarsFromBigInt(roundRationalHalfUp(clampedCapNum, 10_000n));
+  const effectiveSaltCapRawCents = centsFromBigInt(
+    roundRationalHalfUp(clampedCapNum * 100n, 10_000n)
+  );
+  const deductibleSaltDollars = minDollars(totalSaltPaidDollars, effectiveSaltCapDollars);
+
+  // 3. Interest you paid (Schedule A Lines 8a, 8b, 8c, 9, 10)
+  const deductibleInterestCents = addCents(
+    itemized?.mortgageInterestLine8aCents ?? ZERO_CENTS,
+    itemized?.mortgageInterestLine8bCents ?? ZERO_CENTS,
+    itemized?.mortgagePointsCents ?? ZERO_CENTS,
+    itemized?.investmentInterestCents ?? ZERO_CENTS
+  );
+  const deductibleInterestDollars = roundCentsToDollars(deductibleInterestCents);
+
+  // 4. Gifts to charity (Schedule A Lines 11-14; IRC § 170(b)(1)(I) & § 170(d)(1)(C))
+  const cyCash = roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS);
+  const cyNonCash = roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS);
+  const cyTotal = addDollars(cyCash, cyNonCash);
+  const pre2026CashCo = roundCentsToDollars(
+    itemized?.charitableCashPre2026CarryoverCents ?? ZERO_CENTS
+  );
+  const pre2026NonCashCo = roundCentsToDollars(
+    itemized?.charitableNonCashPre2026CarryoverCents ?? ZERO_CENTS
+  );
+
+  const rawFloor = multiplyDollarsByRateBpsToDollars(
+    agiNonNeg,
+    schARules.charitableAgiFloorBps.value
+  );
+  const charitableFloorDollars = cyTotal > 0 ? rawFloor : ZERO_DOLLARS;
+
+  // Apply 0.5% AGI floor to lower-limit 30% non-cash gifts first, then 60% cash gifts.
+  const floorDisallowedNonCash = minDollars(cyNonCash, charitableFloorDollars);
+  const remainingFloor = subDollars(charitableFloorDollars, floorDisallowedNonCash);
+  const floorDisallowedCash = minDollars(cyCash, remainingFloor);
+
+  const cyNonCashAfterFloor = subDollars(cyNonCash, floorDisallowedNonCash);
+  const cyCashAfterFloor = subDollars(cyCash, floorDisallowedCash);
+
+  const cashCeiling = multiplyDollarsByRateBpsToDollars(
+    agiNonNeg,
+    schARules.charitableCashAgiCeilingBps.value
+  );
+  const nonCashCeiling = multiplyDollarsByRateBpsToDollars(
+    agiNonNeg,
+    schARules.charitableNonCashAgiCeilingBps.value
+  );
+
+  const cyCashAllowed = minDollars(cyCashAfterFloor, cashCeiling);
+  const cyCashExcessOverCeiling = subDollars(cyCashAfterFloor, cyCashAllowed);
+  const remainingOverallAfterCyCash = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(cashCeiling, cyCashAllowed)
+  );
+  const cyNonCashCap = minDollars(nonCashCeiling, remainingOverallAfterCyCash);
+  const cyNonCashAllowed = minDollars(cyNonCashAfterFloor, cyNonCashCap);
+  const cyNonCashExcessOverCeiling = subDollars(cyNonCashAfterFloor, cyNonCashAllowed);
+
+  const charitableCurrentYearAllowedDollars = addDollars(cyCashAllowed, cyNonCashAllowed);
+
+  // Pre-2026 carryovers are exempt from the 0.5% AGI floor and consume remaining AGI room.
+  const remainingOverallAfterCy = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(cashCeiling, charitableCurrentYearAllowedDollars)
+  );
+  const pre2026CashUsed = minDollars(pre2026CashCo, remainingOverallAfterCy);
+  const pre2026CashUnused = subDollars(pre2026CashCo, pre2026CashUsed);
+
+  const remainingNonCashRoom = maxDollars(ZERO_DOLLARS, subDollars(nonCashCeiling, cyNonCashAllowed));
+  const remainingOverallAfterPre2026Cash = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(remainingOverallAfterCy, pre2026CashUsed)
+  );
+  const pre2026NonCashUsed = minDollars(
+    pre2026NonCashCo,
+    minDollars(remainingNonCashRoom, remainingOverallAfterPre2026Cash)
+  );
+  const pre2026NonCashUnused = subDollars(pre2026NonCashCo, pre2026NonCashUsed);
+
+  const charitableCarryoverPre2026UsedDollars = addDollars(pre2026CashUsed, pre2026NonCashUsed);
+  const deductibleCharitableDollars = addDollars(
+    charitableCurrentYearAllowedDollars,
+    charitableCarryoverPre2026UsedDollars
+  );
+
+  const currentYearExceededCeiling =
+    cyCashExcessOverCeiling > 0 || cyNonCashExcessOverCeiling > 0;
+  const floorDisallowedTotal = addDollars(floorDisallowedNonCash, floorDisallowedCash);
+  const floorAddBack = currentYearExceededCeiling ? floorDisallowedTotal : ZERO_DOLLARS;
+  const charitableCarryforwardDollars = addDollars(
+    cyCashExcessOverCeiling,
+    cyNonCashExcessOverCeiling,
+    floorAddBack,
+    pre2026CashUnused,
+    pre2026NonCashUnused
+  );
+
+  // 5. Other itemized deductions (Schedule A Line 16)
+  const otherItemizedCents = itemized?.otherItemizedDeductionsCents ?? ZERO_CENTS;
+  const otherItemizedDollars = roundCentsToDollars(otherItemizedCents);
+
+  const otherwiseAllowableItemizedDollars = addDollars(
+    deductibleMedicalDollars,
+    deductibleSaltDollars,
+    deductibleInterestDollars,
+    deductibleCharitableDollars,
+    otherItemizedDollars
+  );
+
+  // 6. IRC § 68 top-bracket 35% itemized deduction cap (2n / 37n rational reduction)
+  const sec68Authority = getScheduleASec68Authority(ruleset);
+  let sec68ReductionDollars = ZERO_DOLLARS;
+  let sec68ReductionRawCents: Cents = ZERO_CENTS;
+
+  if (
+    schARules.sec68Enabled.value &&
+    schARules.sec68ReductionNumerator.value > 0 &&
+    otherwiseAllowableItemizedDollars > 0
+  ) {
+    const bracket37Threshold = schARules.sec68Bracket37ThresholdByStatus[filingStatus].value;
+    const excessOver37 = maxDollars(
+      ZERO_DOLLARS,
+      subDollars(taxableIncomeBeforeItemizedDollars, bracket37Threshold)
+    );
+    const cappedBase = minDollars(otherwiseAllowableItemizedDollars, excessOver37);
+    if (cappedBase > 0) {
+      const num = BigInt(schARules.sec68ReductionNumerator.value);
+      const den = BigInt(schARules.sec68ReductionDenominator.value);
+      sec68ReductionDollars = multiplyDollarsByRationalToDollars(cappedBase, num, den);
+      sec68ReductionRawCents = centsFromBigInt(
+        roundRationalHalfUp(BigInt(cappedBase) * num * 100n, den)
+      );
+    }
+  }
+
+  const finalItemizedDeductionsDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(otherwiseAllowableItemizedDollars, sec68ReductionDollars)
+  );
+  const isAttached = finalItemizedDeductionsDollars > 0 || input.deductions.method === 'ITEMIZED';
+
+  if (record !== undefined) {
+    record(
+      createDollarLineTrace({
+        lineId: 'schA.line4Medical',
+        outputDollars: deductibleMedicalDollars,
+        inputs: ['deductions.itemized.medicalAndDentalExpensesCents', 'f1040.line11'],
+        formulaId: 'schA_medical_7_5pct_floor',
+        authorityRef: withAuthorityLine(schARules.medicalFloorBps.authority, 'Schedule A Line 4'),
+      })
+    );
+    record(
+      createRoundedLineTrace({
+        lineId: 'schA.line5eSaltCap',
+        rawValueCents: effectiveSaltCapRawCents,
+        outputDollars: effectiveSaltCapDollars,
+        inputs: ['header.filingStatus', 'magiSaltDollars', 'form2555ExcludedDollars'],
+        formulaId: 'schA_salt_cap_magi_phaseout',
+        authorityRef: withAuthorityLine(schARules.saltPhaseoutRateBps.authority, 'Schedule A Line 5e'),
+      })
+    );
+    record(
+      createDollarLineTrace({
+        lineId: 'schA.line5eSalt',
+        outputDollars: deductibleSaltDollars,
+        inputs: [
+          'deductions.itemized.stateAndLocalIncomeOrSalesTaxCents',
+          'deductions.itemized.stateAndLocalRealEstateTaxCents',
+          'deductions.itemized.stateAndLocalPersonalPropertyTaxCents',
+          'schA.line5eSaltCap',
+        ],
+        formulaId: 'schA_min_salt_paid_effective_cap',
+        authorityRef: withAuthorityLine(
+          schARules.saltBaseCapByStatus[filingStatus].authority,
+          'Schedule A Line 5e'
+        ),
+      })
+    );
+    record(
+      createRoundedLineTrace({
+        lineId: 'schA.line10Interest',
+        rawValueCents: deductibleInterestCents,
+        outputDollars: deductibleInterestDollars,
+        inputs: [
+          'deductions.itemized.mortgageInterestLine8aCents',
+          'deductions.itemized.mortgageInterestLine8bCents',
+          'deductions.itemized.mortgagePointsCents',
+          'deductions.itemized.investmentInterestCents',
+        ],
+        formulaId: 'schA_sum_deductible_interest',
+        authorityRef: withAuthorityLine(schAAuth, 'Schedule A Line 10'),
+      })
+    );
+    record(
+      createDollarLineTrace({
+        lineId: 'schA.charitableFloor',
+        outputDollars: charitableFloorDollars,
+        inputs: [
+          'deductions.itemized.charitableCashCurrentYearCents',
+          'deductions.itemized.charitableNonCashCurrentYearCents',
+          'f1040.line11',
+        ],
+        formulaId: 'irc_170b1I_0_5pct_agi_floor',
+        authorityRef: withAuthorityLine(
+          schARules.charitableAgiFloorBps.authority,
+          'Schedule A Lines 11-12'
+        ),
+      })
+    );
+    record(
+      createDollarLineTrace({
+        lineId: 'schA.line14Charitable',
+        outputDollars: deductibleCharitableDollars,
+        inputs: ['schA.charitableFloor', 'f1040.line11'],
+        formulaId: 'irc_170_floor_ceilings_and_pre2026_carryover',
+        authorityRef: withAuthorityLine(
+          schARules.charitableCashAgiCeilingBps.authority,
+          'Schedule A Line 14'
+        ),
+      })
+    );
+    record(
+      createRoundedLineTrace({
+        lineId: 'schA.line16Other',
+        rawValueCents: otherItemizedCents,
+        outputDollars: otherItemizedDollars,
+        inputs: ['deductions.itemized.otherItemizedDeductionsCents'],
+        formulaId: 'schA_other_itemized',
+        authorityRef: withAuthorityLine(schAAuth, 'Schedule A Line 16'),
+      })
+    );
+    record(
+      createDollarLineTrace({
+        lineId: 'schA.otherwiseAllowable',
+        outputDollars: otherwiseAllowableItemizedDollars,
+        inputs: [
+          'schA.line4Medical',
+          'schA.line5eSalt',
+          'schA.line10Interest',
+          'schA.line14Charitable',
+          'schA.line16Other',
+        ],
+        formulaId: 'schA_sum_otherwise_allowable',
+        authorityRef: withAuthorityLine(schAAuth, 'Schedule A Line 17 (Pre-Sec 68)'),
+      })
+    );
+    record(
+      createRoundedLineTrace({
+        lineId: 'schA.sec68Reduction',
+        rawValueCents: sec68ReductionRawCents,
+        outputDollars: sec68ReductionDollars,
+        inputs: ['schA.otherwiseAllowable', 'taxableIncomeBeforeItemizedDollars'],
+        formulaId: schARules.sec68Enabled.value
+          ? 'irc_68_2_37_top_bracket_reduction'
+          : 'irc_68_disabled',
+        authorityRef: withAuthorityLine(sec68Authority, 'Schedule A / IRC § 68'),
+      })
+    );
+    record(
+      createRoundedLineTrace({
+        lineId: 'schA.line17Total',
+        rawValueCents: dollarsToCents(finalItemizedDeductionsDollars),
+        outputDollars: finalItemizedDeductionsDollars,
+        inputs: ['schA.otherwiseAllowable', 'schA.sec68Reduction'],
+        formulaId: 'schA_final_itemized_after_sec68',
+        authorityRef: withAuthorityLine(sec68Authority, 'Schedule A Line 17'),
+      })
+    );
+  }
+
+  return Object.freeze({
+    isAttached,
+    deductibleMedicalDollars,
+    totalSaltPaidDollars,
+    effectiveSaltCapDollars,
+    deductibleSaltDollars,
+    deductibleInterestDollars,
+    charitableFloorDollars,
+    charitableCurrentYearAllowedDollars,
+    charitableCarryoverPre2026UsedDollars,
+    deductibleCharitableDollars,
+    charitableCarryforwardDollars,
+    otherItemizedDollars,
+    otherwiseAllowableItemizedDollars,
+    sec68ReductionDollars,
+    finalItemizedDeductionsDollars,
+  });
+}
