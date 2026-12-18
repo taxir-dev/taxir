@@ -1,0 +1,284 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  HARD_STOP_LINT_CODES,
+  type AuthorityManifest,
+  type HardStopLintCode,
+  type TaxYear,
+} from '@taxir/core';
+import { assessIntake, type IntakeSignals } from '../src/index.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const REPO_ROOT = resolve(__dirname, '../../..');
+
+function loadManifest(year: TaxYear): AuthorityManifest {
+  return JSON.parse(
+    readFileSync(resolve(REPO_ROOT, `sources/${year}/manifest.json`), 'utf8')
+  ) as AuthorityManifest;
+}
+
+describe('assessIntake Tier 0 discovery and scope gates', () => {
+  it('supports a clean Tier 0 W-2 + interest/dividend return without hard stops', () => {
+    const assessment = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+      hasW2Wages: true,
+      hasInterestOrDividends: true,
+      hasNonItemizerCashCharitableContributions: true,
+      approximateIncomeBand: '100k_to_250k',
+    });
+
+    expect(assessment.taxYear).toBe(2026);
+    expect(assessment.supported).toBe(true);
+    expect(assessment.blockedForms).toEqual([]);
+    expect(assessment.requiredForms.map((f) => f.formId)).toEqual(['F1040']);
+    expect(assessment.optionalForms.map((f) => f.formId)).toEqual(['SCH_B', 'SCH_3']);
+    expect(assessment.requiredDocuments.map((d) => d.docType)).toEqual([
+      'W2',
+      '1099_INT',
+      '1099_DIV',
+      'CHARITABLE_RECEIPT',
+    ]);
+    expect(assessment.authorityRefs.length).toBeGreaterThan(0);
+  });
+
+  it('requires Schedule B when aggregate interest/dividends > $1,500 and Schedule 3 for extension payments or multiple employers', () => {
+    const assessment = assessIntake({
+      filingStatus: 'MFJ',
+      ageBand: '24_to_54',
+      spouseAgeBand: '24_to_54',
+      hasW2Wages: true,
+      hasMultipleW2Employers: true,
+      hasExtensionPayment: true,
+      aggregateInterestOrDividendsOver1500Usd: true,
+    });
+
+    expect(assessment.supported).toBe(true);
+    expect(assessment.requiredForms.map((f) => f.formId)).toEqual(['F1040', 'SCH_B', 'SCH_3']);
+  });
+
+  it('emits non-blocking WARN_FBAR_REQUIRED when foreign accounts exist or exceed $10,000', () => {
+    const overThreshold = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      maxForeignAccountAggregateUsd: 10_001,
+    });
+    expect(overThreshold.supported).toBe(true);
+    expect(overThreshold.warnings.some((w) => w.code === 'WARN_FBAR_REQUIRED')).toBe(true);
+    expect(overThreshold.requiredForms.some((f) => f.formId === 'SCH_B')).toBe(true);
+    expect(overThreshold.requiredDocuments.some((d) => d.docType === 'FOREIGN_ACCOUNT_STATEMENT')).toBe(
+      true
+    );
+
+    const byFlag = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasForeignFinancialAccounts: true,
+    });
+    expect(byFlag.supported).toBe(true);
+    expect(byFlag.warnings.some((w) => w.code === 'WARN_FBAR_REQUIRED')).toBe(true);
+
+    const underThreshold = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasForeignFinancialAccounts: false,
+      maxForeignAccountAggregateUsd: 10_000,
+    });
+    expect(underThreshold.warnings.some((w) => w.code === 'WARN_FBAR_REQUIRED')).toBe(false);
+  });
+
+  it('emits INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED when MFS spouse itemizes', () => {
+    const assessment = assessIntake({
+      filingStatus: 'MFS',
+      ageBand: '24_to_54',
+      spouseAgeBand: '24_to_54',
+      spouseItemizes: true,
+    });
+    expect(assessment.supported).toBe(true);
+    expect(
+      assessment.warnings.some((w) => w.code === 'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED')
+    ).toBe(true);
+  });
+
+  it('deterministically reaches ALL 8 HARD_STOP_LINT_CODES from IntakeSignals', () => {
+    const cases: Array<{ code: HardStopLintCode; signals: IntakeSignals }> = [
+      {
+        code: 'ERR_1040NR_OR_DUAL_STATUS',
+        signals: { residencyStatus: 'NRA' },
+      },
+      {
+        code: 'ERR_PFIC_8621_REQUIRED',
+        signals: {
+          filingStatus: 'SINGLE',
+          hasForeignPooledFundPfic: true,
+          aggregatePficValueUsd: 30_000,
+        },
+      },
+      {
+        code: 'ERR_INTL_ENTITY_OR_GIFT',
+        signals: { hasScheduleK1OrForeignEntity: true },
+      },
+      {
+        code: 'ERR_KIDDIE_TAX_UNSUPPORTED',
+        signals: {
+          filingStatus: 'SINGLE',
+          ageBand: 'under_19',
+          hasLivingParent: true,
+          unearnedIncomeUsd: 3_000,
+        },
+      },
+      {
+        code: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
+        signals: {
+          filingStatus: 'SINGLE',
+          ageBand: '24_to_54',
+          earnedIncomeUsd: 15_000,
+          investmentIncomeUsd: 500,
+        },
+      },
+      {
+        code: 'ERR_ACA_8962_UNSUPPORTED',
+        signals: { hasMarketplaceCoverage1095A: true },
+      },
+      {
+        code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
+        signals: { hasW2Wages: true, hasW2Box12Codes: ['TP'] },
+      },
+      {
+        code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+        signals: { hasSelfEmploymentIncome: true },
+      },
+    ];
+
+    const reached = new Set<HardStopLintCode>();
+    for (const testCase of cases) {
+      const result = assessIntake(testCase.signals);
+      expect(result.supported).toBe(false);
+      const codes = result.blockedForms.map((b) => b.lintCode);
+      expect(codes).toContain(testCase.code);
+      for (const code of codes) {
+        reached.add(code);
+      }
+    }
+
+    expect(Array.from(reached).sort()).toEqual([...HARD_STOP_LINT_CODES].sort());
+  });
+
+  it('handles secondary triggers for OBBBA (TT/TTOC), dual-status, Kiddie 19-to-23 student, and complex forms', () => {
+    expect(assessIntake({ residencyStatus: 'DUAL_STATUS' }).blockedForms[0]?.lintCode).toBe(
+      'ERR_1040NR_OR_DUAL_STATUS'
+    );
+    expect(
+      assessIntake({ hasW2Box12Codes: ['tt'] }).blockedForms.map((b) => b.lintCode)
+    ).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+    expect(
+      assessIntake({ hasW2Box14Codes: ['TTOC'] }).blockedForms.map((b) => b.lintCode)
+    ).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+    expect(
+      assessIntake({
+        ageBand: '19_to_23',
+        isFullTimeStudent: true,
+        earnedIncomeExceedsHalfSupport: false,
+        hasUnearnedIncomeOverKiddieThreshold: true,
+      }).blockedForms.map((b) => b.lintCode)
+    ).toContain('ERR_KIDDIE_TAX_UNSUPPORTED');
+
+    const complex = assessIntake({
+      hasW2Box12Codes: ['W'],
+      hasCapitalAssetSales: true,
+      hasRentalRealEstate: true,
+      hasRetirementDistributions: true,
+      hasQualifyingChildrenOrDependents: true,
+      hasForeignEarnedIncomeOrPresence: true,
+      hasForeignTaxesPaid: true,
+      wantsToItemizeDeductions: true,
+    });
+    const blockedFormIds = new Set(complex.blockedForms.map((b) => b.formId));
+    expect(blockedFormIds).toEqual(
+      new Set([
+        'F8889',
+        'SCH_D',
+        'F8949',
+        'SCH_E',
+        'F8582',
+        'F5329',
+        'F8606',
+        'SCH_8812',
+        'F2555',
+        'F1116',
+        'SCH_A',
+      ])
+    );
+  });
+
+  it('respects negative boundary exclusions for PFIC MFJ, Kiddie Tax, and EITC', () => {
+    // MFJ PFIC <= $50,000 without sale/election does not trigger ERR_PFIC_8621_REQUIRED
+    const pficMfjSafe = assessIntake({
+      filingStatus: 'MFJ',
+      ageBand: '24_to_54',
+      spouseAgeBand: '24_to_54',
+      hasForeignPooledFundPfic: true,
+      aggregatePficValueUsd: 40_000,
+    });
+    expect(pficMfjSafe.blockedForms.some((b) => b.lintCode === 'ERR_PFIC_8621_REQUIRED')).toBe(
+      false
+    );
+
+    // Non-student 19-to-23 or MFJ filer does not trigger Kiddie Tax
+    const nonStudent19 = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '19_to_23',
+      isFullTimeStudent: false,
+      unearnedIncomeUsd: 5_000,
+    });
+    expect(nonStudent19.blockedForms.some((b) => b.lintCode === 'ERR_KIDDIE_TAX_UNSUPPORTED')).toBe(
+      false
+    );
+
+    // MFS or high investment income does not trigger EITC
+    const mfs = assessIntake({
+      filingStatus: 'MFS',
+      ageBand: '24_to_54',
+      spouseAgeBand: '24_to_54',
+      earnedIncomeUsd: 10_000,
+    });
+    expect(mfs.blockedForms.some((b) => b.lintCode === 'ERR_EIC_ELIGIBLE_UNSUPPORTED')).toBe(false);
+
+    const highInv = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      earnedIncomeUsd: 10_000,
+      investmentIncomeUsd: 12_500,
+    });
+    expect(highInv.blockedForms.some((b) => b.lintCode === 'ERR_EIC_ELIGIBLE_UNSUPPORTED')).toBe(
+      false
+    );
+  });
+
+  it('supports TY 2025 and TY 2026 with valid AuthorityRefs and rejects unsupported years', () => {
+    for (const year of [2025, 2026] as const) {
+      const manifest = loadManifest(year);
+      const assessment = assessIntake(
+        {
+          filingStatus: 'SINGLE',
+          ageBand: '24_to_54',
+          hasW2Wages: true,
+          hasInterestOrDividends: true,
+          hasForeignFinancialAccounts: true,
+        },
+        year
+      );
+      expect(assessment.taxYear).toBe(year);
+      for (const ref of assessment.authorityRefs) {
+        expect(ref.effectiveTaxYear).toBe(year);
+        expect(manifest.sources[ref.sourceId]).toBeDefined();
+      }
+    }
+
+    expect(() => assessIntake({}, 2024 as 2025)).toThrow(RangeError);
+  });
+});

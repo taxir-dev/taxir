@@ -28,10 +28,12 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./manifests/taxir-intake-2026.0.json": "./manifests/taxir-intake-2026.0.json"
   },
   "files": [
     "dist",
+    "manifests",
     "README.md",
     "LICENSE"
   ],
@@ -39,7 +41,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsx scripts/export-intake-manifest.ts",
+    "export:manifest": "tsx scripts/export-intake-manifest.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },

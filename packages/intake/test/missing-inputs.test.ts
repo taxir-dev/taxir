@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cents,
+  employerRef,
+  HARD_STOP_LINT_CODES,
+  payerRef,
+  TaxIRReturnInputSchema,
+  w2Ref,
+  type HardStopLintCode,
+} from '@taxir/core';
+import { getMissingInputs } from '../src/index.js';
+
+describe('getMissingInputs branch-pruned Fact Graph', () => {
+  it('resolves complete Tier 0 returns to isCompleteForCalculation: true with zero missing inputs', () => {
+    const completeSingle = TaxIRReturnInputSchema.parse({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(92_000_00),
+            box2FedTaxWithheldCents: cents(11_000_00),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('bank_1'),
+            box1InterestIncomeCents: cents(450_00),
+          },
+        ],
+      },
+      deductions: {
+        method: 'STANDARD',
+        nonItemizerCashCharitableContributionsCents: cents(500_00),
+        qualifyingPublicCharityCashOnlyAttested: true,
+      },
+    });
+
+    const plan = getMissingInputs(completeSingle as unknown as Record<string, unknown>);
+    expect(plan.taxYear).toBe(2026);
+    expect(plan.isCompleteForCalculation).toBe(true);
+    expect(plan.activeBlockedCodes).toEqual([]);
+    expect(plan.missingInputs).toEqual([]);
+    expect(plan.resolvedForms).toEqual(['F1040']);
+    expect(plan.prunedBranches.some((b) => b.branchId === 'spouse_header')).toBe(true);
+    expect(plan.prunedBranches.some((b) => b.branchId === 'schedule_b_part_iii')).toBe(true);
+    expect(plan.prunedBranches.some((b) => b.branchId === 'kiddie_tax_facts')).toBe(true);
+  });
+
+  it('surfaces exact RFC 6901 pointers when required leaves are omitted', () => {
+    const partialMfj: Record<string, unknown> = {
+      taxYear: 2026,
+      header: {
+        filingStatus: 'MFJ',
+      },
+      income: {
+        w2: [{ w2_ref: 'w2_1' }],
+        interest1099: [{ payer_ref: 'bank_1', box6ForeignTaxPaidCents: 1_000 }],
+        dividends1099: [{ box1aOrdinaryDividendsCents: 50_000 }],
+      },
+      deductions: {
+        method: 'STANDARD',
+        nonItemizerCashCharitableContributionsCents: 30_000,
+        qualifyingPublicCharityCashOnlyAttested: false,
+      },
+    };
+
+    const plan = getMissingInputs(partialMfj);
+    expect(plan.isCompleteForCalculation).toBe(false);
+
+    const requiredPointers = plan.missingInputs.filter((m) => m.required).map((m) => m.pointer);
+    expect(requiredPointers).toEqual(
+      expect.arrayContaining([
+        '/header/taxpayerAgeBand',
+        '/header/spouseAgeBand',
+        '/income/w2/0/employer_ref',
+        '/income/w2/0/box1WagesCents',
+        '/income/interest1099/0/box1InterestIncomeCents',
+        '/income/interest1099/0/foreignCountryCd',
+        '/income/dividends1099/0/payer_ref',
+        '/deductions/qualifyingPublicCharityCashOnlyAttested',
+      ])
+    );
+    expect(plan.activeBlockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+  });
+
+  it('emits /header/filingStatus when header is missing and /header/spouseAgeBand only for MFJ/MFS', () => {
+    const emptyPlan = getMissingInputs({});
+    expect(emptyPlan.isCompleteForCalculation).toBe(false);
+    expect(emptyPlan.missingInputs.map((m) => m.pointer)).toEqual([
+      '/header/filingStatus',
+      '/header/taxpayerAgeBand',
+    ]);
+
+    const hohComplete = getMissingInputs({
+      header: { filingStatus: 'HOH', taxpayerAgeBand: '55_to_64' },
+    });
+    expect(hohComplete.isCompleteForCalculation).toBe(true);
+    expect(
+      hohComplete.prunedBranches.find((b) => b.branchId === 'spouse_header')?.prunedPointers
+    ).toContain('/header/spouseAgeBand');
+
+    const mfsMissingSpouse = getMissingInputs({
+      header: { filingStatus: 'MFS', taxpayerAgeBand: '55_to_64' },
+    });
+    expect(mfsMissingSpouse.isCompleteForCalculation).toBe(false);
+    expect(mfsMissingSpouse.missingInputs.find((m) => m.pointer === '/header/spouseAgeBand')?.required).toBe(
+      true
+    );
+    expect(mfsMissingSpouse.missingInputs.find((m) => m.pointer === '/header/spouseItemizes')?.required).toBe(
+      false
+    );
+  });
+
+  it('prunes Line 12f attestation in TY 2025 or when charitable contribution is 0', () => {
+    const ty2025 = getMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        method: 'STANDARD',
+        nonItemizerCashCharitableContributionsCents: 50_000,
+        qualifyingPublicCharityCashOnlyAttested: false,
+      },
+    });
+    expect(ty2025.isCompleteForCalculation).toBe(true);
+    expect(
+      ty2025.prunedBranches.some((b) => b.branchId === 'deductions_line12f_charitable')
+    ).toBe(true);
+
+    const ty2026Zero = getMissingInputs({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        method: 'STANDARD',
+        nonItemizerCashCharitableContributionsCents: 0,
+        qualifyingPublicCharityCashOnlyAttested: false,
+      },
+    });
+    expect(ty2026Zero.isCompleteForCalculation).toBe(true);
+    expect(
+      ty2026Zero.prunedBranches.some((b) => b.branchId === 'deductions_line12f_attestation')
+    ).toBe(true);
+  });
+
+  it('prompts for signaled W-2, interest/dividend, Schedule B Part III, and Kiddie Tax facts', () => {
+    const signaled = getMissingInputs(
+      {
+        header: {
+          filingStatus: 'SINGLE',
+          taxpayerAgeBand: '19_to_23',
+          isFullTimeStudent: true,
+        },
+        income: {
+          interest1099: [
+            {
+              payer_ref: 'bank_1',
+              box1InterestIncomeCents: 350_000,
+            },
+          ],
+        },
+      },
+      {
+        hasW2Wages: true,
+        hasForeignFinancialAccounts: true,
+        maxForeignAccountAggregateUsd: 25_000,
+      }
+    );
+
+    const pointers = signaled.missingInputs.map((m) => m.pointer);
+    expect(pointers).toEqual(
+      expect.arrayContaining([
+        '/income/w2/0/w2_ref',
+        '/income/w2/0/employer_ref',
+        '/income/w2/0/box1WagesCents',
+        '/scheduleB/hasForeignAccounts',
+        '/scheduleB/foreignAccountCountryCds',
+        '/header/hasLivingParent',
+        '/header/earnedIncomeExceedsHalfSupport',
+      ])
+    );
+    expect(signaled.resolvedForms).toContain('SCH_B');
+  });
+
+  it('detects all 8 HARD_STOP_LINT_CODES directly in activeBlockedCodes from partialReturn', () => {
+    const payloads: Array<{ code: HardStopLintCode; doc: Record<string, unknown> }> = [
+      {
+        code: 'ERR_1040NR_OR_DUAL_STATUS',
+        doc: { header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residencyStatus: 'NRA' } },
+      },
+      {
+        code: 'ERR_PFIC_8621_REQUIRED',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          scopeTriggers: { ownsForeignPooledFundPfic: true, aggregatePficValueCents: 3_000_000 },
+        },
+      },
+      {
+        code: 'ERR_INTL_ENTITY_OR_GIFT',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          scopeTriggers: { foreignGiftExceedsThreshold: true },
+        },
+      },
+      {
+        code: 'ERR_KIDDIE_TAX_UNSUPPORTED',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: 'under_19', hasLivingParent: true },
+          income: { interest1099: [{ payer_ref: 'bank_1', box1InterestIncomeCents: 300_000 }] },
+        },
+      },
+      {
+        code: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          income: {
+            w2: [{ w2_ref: 'w2_1', employer_ref: 'emp_1', box1WagesCents: 1_500_000 }],
+          },
+        },
+      },
+      {
+        code: 'ERR_ACA_8962_UNSUPPORTED',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          scopeTriggers: { hasForm1095A: true },
+        },
+      },
+      {
+        code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          income: {
+            w2: [
+              {
+                w2_ref: 'w2_1',
+                employer_ref: 'emp_1',
+                box1WagesCents: 5_000_000,
+                box14: [{ code: 'TTOC', amountCents: 0 }],
+              },
+            ],
+          },
+        },
+      },
+      {
+        code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+        doc: {
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+          deductions: { method: 'ITEMIZED' },
+        },
+      },
+    ];
+
+    const seen = new Set<HardStopLintCode>();
+    for (const item of payloads) {
+      const plan = getMissingInputs(item.doc);
+      expect(plan.isCompleteForCalculation).toBe(false);
+      expect(plan.activeBlockedCodes).toContain(item.code);
+      for (const c of plan.activeBlockedCodes) {
+        seen.add(c);
+      }
+    }
+    expect(Array.from(seen).sort()).toEqual([...HARD_STOP_LINT_CODES].sort());
+  });
+});
