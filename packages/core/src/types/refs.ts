@@ -1,0 +1,121 @@
+import type { Brand } from './money.js';
+
+/** Regex source string for all opaque `*_ref` identifiers (`^[a-z][a-z0-9_]{1,23}$`). */
+export const OPAQUE_REF_REGEX_SOURCE = '^[a-z][a-z0-9_]{1,23}$';
+
+/** Compiled regex validating opaque `*_ref` identifiers. */
+export const OPAQUE_REF_PATTERN = /^[a-z][a-z0-9_]{1,23}$/;
+
+/** Opaque identifier uniquely referencing a single Form W-2 slip. */
+export type W2Ref = Brand<string, 'W2Ref'>;
+
+/** Opaque identifier grouping W-2 slips or Form 2555 records from the same employer. */
+export type EmployerRef = Brand<string, 'EmployerRef'>;
+
+/** Opaque identifier grouping 1099-INT / 1099-DIV / 1099-R / 1099-NEC / 1099-MISC slips by payer. */
+export type PayerRef = Brand<string, 'PayerRef'>;
+
+/** Opaque identifier uniquely referencing a Form 8949 / 1099-B capital asset lot. */
+export type LotRef = Brand<string, 'LotRef'>;
+
+/** Opaque identifier uniquely referencing a Schedule C business. */
+export type BizRef = Brand<string, 'BizRef'>;
+
+/** Opaque identifier uniquely referencing a Schedule E rental property. */
+export type RentalRef = Brand<string, 'RentalRef'>;
+
+/** Opaque identifier uniquely referencing a dependent. */
+export type DepRef = Brand<string, 'DepRef'>;
+
+/** Opaque identifier uniquely referencing a Form 8938 foreign asset. */
+export type AssetRef = Brand<string, 'AssetRef'>;
+
+/** Opaque identifier uniquely referencing a Form 1099-R distribution slip. */
+export type F1099RRef = Brand<string, 'F1099RRef'>;
+
+/** Union of all canonical opaque `*_ref` identifier types. */
+export type OpaqueRef =
+  | W2Ref
+  | EmployerRef
+  | PayerRef
+  | LotRef
+  | BizRef
+  | RentalRef
+  | DepRef
+  | AssetRef
+  | F1099RRef;
+
+/**
+ * Deterministic canonicalization key priority for sorting unordered entity/slip arrays.
+ * Item-level primary keys precede grouping keys (e.g., `w2_ref` before `employer_ref`).
+ */
+export const CANONICAL_REF_KEYS = [
+  'w2_ref',
+  'f1099r_ref',
+  'lot_ref',
+  'biz_ref',
+  'rental_ref',
+  'dep_ref',
+  'asset_ref',
+  'payer_ref',
+  'employer_ref',
+] as const;
+
+/** Runtime check for whether an unknown value matches `OPAQUE_REF_PATTERN`. */
+export function isOpaqueRef(value: unknown): value is string {
+  return typeof value === 'string' && OPAQUE_REF_PATTERN.test(value);
+}
+
+function makeRef<R extends OpaqueRef>(value: string, label: string): R {
+  if (!isOpaqueRef(value)) {
+    throw new RangeError(
+      `${label} must match ${OPAQUE_REF_REGEX_SOURCE}, received ${JSON.stringify(value)}`
+    );
+  }
+  return value as R;
+}
+
+/** Validates and brands a `W2Ref`. */
+export function w2Ref(value: string): W2Ref {
+  return makeRef<W2Ref>(value, 'w2_ref');
+}
+
+/** Validates and brands an `EmployerRef`. */
+export function employerRef(value: string): EmployerRef {
+  return makeRef<EmployerRef>(value, 'employer_ref');
+}
+
+/** Validates and brands a `PayerRef`. */
+export function payerRef(value: string): PayerRef {
+  return makeRef<PayerRef>(value, 'payer_ref');
+}
+
+/** Validates and brands a `LotRef`. */
+export function lotRef(value: string): LotRef {
+  return makeRef<LotRef>(value, 'lot_ref');
+}
+
+/** Validates and brands a `BizRef`. */
+export function bizRef(value: string): BizRef {
+  return makeRef<BizRef>(value, 'biz_ref');
+}
+
+/** Validates and brands a `RentalRef`. */
+export function rentalRef(value: string): RentalRef {
+  return makeRef<RentalRef>(value, 'rental_ref');
+}
+
+/** Validates and brands a `DepRef`. */
+export function depRef(value: string): DepRef {
+  return makeRef<DepRef>(value, 'dep_ref');
+}
+
+/** Validates and brands an `AssetRef`. */
+export function assetRef(value: string): AssetRef {
+  return makeRef<AssetRef>(value, 'asset_ref');
+}
+
+/** Validates and brands an `F1099RRef`. */
+export function f1099rRef(value: string): F1099RRef {
+  return makeRef<F1099RRef>(value, 'f1099r_ref');
+}
