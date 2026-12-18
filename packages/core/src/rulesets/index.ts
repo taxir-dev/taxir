@@ -32,6 +32,15 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     refs.push(ruleset.standardDeduction.baseByStatus[status].authority);
     refs.push(ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].authority);
     refs.push(ruleset.nonItemizerCharitableCap.byFilingStatus[status].authority);
+    refs.push(ruleset.scheduleA.saltBaseCapByStatus[status].authority);
+    refs.push(ruleset.scheduleA.saltFloorByStatus[status].authority);
+    refs.push(ruleset.scheduleA.saltMagiThresholdByStatus[status].authority);
+    refs.push(ruleset.scheduleA.sec68Bracket37ThresholdByStatus[status].authority);
+    refs.push(ruleset.seniorDeduction.magiThresholdByStatus[status].authority);
+    refs.push(ruleset.qbi.thresholdByStatus[status].authority);
+    refs.push(ruleset.qbi.phaseInRangeByStatus[status].authority);
+    refs.push(ruleset.childTaxCredit.phaseoutThresholdByStatus[status].authority);
+    refs.push(ruleset.capitalGains.netLossDeductionCapByStatus[status].authority);
   }
 
   refs.push(
@@ -48,7 +57,45 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     ruleset.scopeGates.kiddieTaxUnearnedIncomeThresholdDollars.authority,
     ruleset.scopeGates.eitc.investmentIncomeLimitDollars.authority,
     ruleset.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.authority,
-    ruleset.scopeGates.eitc.maxAgiMfjDollars.authority
+    ruleset.scopeGates.eitc.maxAgiMfjDollars.authority,
+    ruleset.scheduleA.medicalFloorBps.authority,
+    ruleset.scheduleA.saltPhaseoutRateBps.authority,
+    ruleset.scheduleA.charitableAgiFloorBps.authority,
+    ruleset.scheduleA.charitableCashAgiCeilingBps.authority,
+    ruleset.scheduleA.charitableNonCashAgiCeilingBps.authority,
+    ruleset.scheduleA.sec68Enabled.authority,
+    ruleset.scheduleA.sec68ReductionNumerator.authority,
+    ruleset.scheduleA.sec68ReductionDenominator.authority,
+    ruleset.seniorDeduction.enabled.authority,
+    ruleset.seniorDeduction.amountPerQualifyingIndividualDollars.authority,
+    ruleset.seniorDeduction.phaseoutRateBps.authority,
+    ruleset.selfEmployment.netEarningsFactorBps.authority,
+    ruleset.selfEmployment.oasdiSeRateBps.authority,
+    ruleset.selfEmployment.medicareSeRateBps.authority,
+    ruleset.selfEmployment.halfSeDeductionBps.authority,
+    ruleset.selfEmployment.seFilingThresholdDollars.authority,
+    ruleset.selfEmployment.simplifiedHomeOfficeRatePerSqFtDollars.authority,
+    ruleset.selfEmployment.simplifiedHomeOfficeMaxSqFt.authority,
+    ruleset.selfEmployment.sepMaxContributionDollars.authority,
+    ruleset.selfEmployment.sepEffectiveRateBps.authority,
+    ruleset.qbi.deductionRateBps.authority,
+    ruleset.qbi.activeMinimumDeductionDollars.authority,
+    ruleset.qbi.activeMinimumQbiThresholdDollars.authority,
+    ruleset.childTaxCredit.ctcPerChildDollars.authority,
+    ruleset.childTaxCredit.actcMaxPerChildDollars.authority,
+    ruleset.childTaxCredit.actcEarnedIncomeThresholdDollars.authority,
+    ruleset.childTaxCredit.actcEarnedIncomeRateBps.authority,
+    ruleset.childTaxCredit.odcPerDependentDollars.authority,
+    ruleset.childTaxCredit.phaseoutPerThousandDollars.authority,
+    ruleset.hsa.selfLimitDollars.authority,
+    ruleset.hsa.familyLimitDollars.authority,
+    ruleset.hsa.catchUpAge55Dollars.authority,
+    ruleset.hsa.dpcSelfMonthlyCapDollars.authority,
+    ruleset.hsa.dpcFamilyMonthlyCapDollars.authority,
+    ruleset.hsa.acaBronzeCatastrophicEligible.authority,
+    ruleset.capitalGains.unrecapturedSec1250RateBps.authority,
+    ruleset.capitalGains.collectibles28PctRateBps.authority,
+    ruleset.capitalGains.form8949DirectRowLimit.authority
   );
 
   for (const formId of FORM_IDS) {

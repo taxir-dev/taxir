@@ -21,6 +21,8 @@ export const HeaderSchema = z
     hasLivingParent: z.boolean().optional(),
     earnedIncomeExceedsHalfSupport: z.boolean().optional(),
     qualifyingChildrenCount: z.int().min(0).max(20).default(0),
+    taxpayerHasValidWorkSsnInd: z.boolean().default(true),
+    spouseHasValidWorkSsnInd: z.boolean().default(true),
     residencyStatus: ResidencyStatusSchema.default('US_CITIZEN_OR_RESIDENT'),
     residesAbroadInd: z.boolean().default(false),
   })

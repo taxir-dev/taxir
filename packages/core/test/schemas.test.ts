@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bizRef,
   cents,
   createProvenanceMapSchemaFor,
+  depRef,
   employerRef,
+  f1099rRef,
+  line8bLenderRef,
+  lotRef,
   payerRef,
   TaxIRReturnInputSchema,
   w2Ref,
@@ -172,5 +177,86 @@ describe('Tier 0 strict Zod v4 schemas & ProvenanceMap validation', () => {
         },
       }).success
     ).toBe(false);
+  });
+
+  it('parses strict Tier 1 slices (dependents, 1099-R, Schedule C, Form 8949 lots, HSA, Schedule A, 1-A V) and rejects duplicate *_refs', () => {
+    const tier1Payload = {
+      ...makeValidPayload(),
+      dependents: [
+        {
+          dep_ref: depRef('dep_1'),
+          relationshipCd: 'CHILD' as const,
+          ageTierTaxYearEnd: 'under_17' as const,
+        },
+      ],
+      income: {
+        ...makeValidPayload().income,
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('f1099r_1'),
+            payer_ref: payerRef('payer_ret_1'),
+            box1GrossDistributionCents: cents(1_500_000),
+            box2aTaxableAmountCents: cents(1_500_000),
+            iraSepSimpleInd: true,
+          },
+        ],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_1'),
+            principalBusinessActivityCd: '541511',
+            grossReceiptsCents: cents(12_000_000),
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_1'),
+              boxCategory: 'A' as const,
+              term: 'SHORT_TERM' as const,
+              dateSold: '2026-06-15',
+              proceedsCents: cents(500_000),
+              costBasisCents: cents(400_000),
+            },
+          ],
+        },
+      },
+      adjustments: {
+        hsa: [
+          {
+            coverageType: 'SELF' as const,
+            directContributionsCents: cents(440_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED' as const,
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(3_500_000),
+          mortgageInterestLine8bCents: cents(600_000),
+          line8b_lender_ref: line8bLenderRef('lender_1'),
+        },
+        seniorDeduction: {
+          hasValidSsnForSeniorDeduction: true,
+        },
+      },
+    };
+
+    const parsed = TaxIRReturnInputSchema.parse(tier1Payload);
+    expect(parsed.dependents).toHaveLength(1);
+    expect(parsed.income.scheduleC[0]?.biz_ref).toBe('biz_1');
+    expect(parsed.income.capitalAssets?.lots[0]?.lot_ref).toBe('lot_1');
+    expect(parsed.deductions.itemized?.line8b_lender_ref).toBe('lender_1');
+
+    const dupBiz = {
+      ...tier1Payload,
+      income: {
+        ...tier1Payload.income,
+        scheduleC: [
+          ...tier1Payload.income.scheduleC,
+          { ...tier1Payload.income.scheduleC[0]! },
+        ],
+      },
+    };
+    expect(TaxIRReturnInputSchema.safeParse(dupBiz).success).toBe(false);
   });
 });

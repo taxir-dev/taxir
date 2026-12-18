@@ -57,6 +57,9 @@ export type ForbiddenIdentityKey = (typeof FORBIDDEN_IDENTITY_KEYS)[number];
 export const ALLOWED_NON_IDENTITY_INDICATOR_KEYS: ReadonlySet<string> = new Set([
   'hasvalidworkssnind',
   'hasvalidssnforseniordeduction',
+  'spousehasvalidssnforseniordeduction',
+  'taxpayerhasvalidworkssnind',
+  'spousehasvalidworkssnind',
 ]);
 
 /** Single forbidden identity-key violation discovered during payload inspection. */

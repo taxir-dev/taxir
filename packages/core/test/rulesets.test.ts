@@ -115,6 +115,42 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2025.scopeGates.eitc.maxAgiMfjDollars.value[3]).toBe(68_675);
   });
 
+  it('verifies TY 2026 and TY 2025 Tier 1 ruleset parameters (OBBBA SALT, Sec 68, Senior, SE/SEP, QBI, CTC, HSA, CapGains)', () => {
+    const r2026 = getRuleset(2026);
+    expect(r2026.scheduleA.saltBaseCapByStatus.SINGLE.value).toBe(40_400);
+    expect(r2026.scheduleA.saltBaseCapByStatus.MFS.value).toBe(20_200);
+    expect(r2026.scheduleA.saltMagiThresholdByStatus.SINGLE.value).toBe(505_000);
+    expect(r2026.scheduleA.charitableAgiFloorBps.value).toBe(50);
+    expect(r2026.scheduleA.sec68Enabled.value).toBe(true);
+    expect(r2026.scheduleA.sec68Enabled.authority.status).toBe('IRS_DRAFT');
+    expect(r2026.scheduleA.sec68ReductionNumerator.value).toBe(2);
+    expect(r2026.scheduleA.sec68ReductionDenominator.value).toBe(37);
+
+    expect(r2026.seniorDeduction.amountPerQualifyingIndividualDollars.value).toBe(6_000);
+    expect(r2026.seniorDeduction.magiThresholdByStatus.MFS.value).toBeNull();
+    expect(r2026.selfEmployment.sepMaxContributionDollars.value).toBe(72_000);
+    expect(r2026.qbi.thresholdByStatus.SINGLE.value).toBe(201_750);
+    expect(r2026.qbi.thresholdByStatus.MFS.value).toBe(201_775);
+    expect(r2026.qbi.thresholdByStatus.MFJ.value).toBe(403_500);
+    expect(r2026.qbi.activeMinimumDeductionDollars.value).toBe(400);
+    expect(r2026.childTaxCredit.ctcPerChildDollars.value).toBe(2_200);
+    expect(r2026.childTaxCredit.actcMaxPerChildDollars.value).toBe(1_700);
+    expect(r2026.hsa.selfLimitDollars.value).toBe(4_400);
+    expect(r2026.hsa.familyLimitDollars.value).toBe(8_750);
+    expect(r2026.capitalGains.netLossDeductionCapByStatus.MFS.value).toBe(1_500);
+
+    const r2025 = getRuleset(2025);
+    expect(r2025.scheduleA.saltBaseCapByStatus.SINGLE.value).toBe(40_000);
+    expect(r2025.scheduleA.charitableAgiFloorBps.value).toBe(0);
+    expect(r2025.scheduleA.sec68Enabled.value).toBe(false);
+    expect(r2025.selfEmployment.sepMaxContributionDollars.value).toBe(70_000);
+    expect(r2025.qbi.thresholdByStatus.SINGLE.value).toBe(197_300);
+    expect(r2025.qbi.thresholdByStatus.MFJ.value).toBe(394_600);
+    expect(r2025.hsa.selfLimitDollars.value).toBe(4_300);
+    expect(r2025.hsa.familyLimitDollars.value).toBe(8_550);
+    expect(r2025.hsa.acaBronzeCatastrophicEligible.value).toBe(false);
+  });
+
   it('covers all FORM_IDS in CapabilityManifest and throws on unsupported tax years', () => {
     for (const year of [2025, 2026] as const) {
       const manifest = getRuleset(year).capabilityManifest;

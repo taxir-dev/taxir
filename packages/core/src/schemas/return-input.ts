@@ -4,38 +4,77 @@ import { SCHEMA_VERSION, TAX_YEAR } from '../types/index.js';
 import { SchemaVersionSchema, TaxYearSchema } from './primitives.js';
 import { ProvenanceMapSchema, validateProvenanceAgainstPayload } from './provenance.js';
 import {
+  AdjustmentsSliceSchema,
+  CapitalAssetsSliceSchema,
   DeductionsSchema,
+  DependentSchema,
   Dividends1099Schema,
   HeaderSchema,
   Interest1099Schema,
   PaymentsSchema,
+  Retirement1099RSchema,
   ScheduleBPartIIISchema,
+  ScheduleCSchema,
+  ScheduleSEOptionsSchema,
   ScopeTriggersSchema,
   W2Schema,
 } from './slices/index.js';
 
-/** Strict Tier 0 income container (`w2`, `interest1099`, `dividends1099`). */
+function enforceUniqueRefs<K extends string>(
+  items: ReadonlyArray<Record<K, string>>,
+  refKey: K,
+  basePath: readonly PropertyKey[],
+  ctx: z.RefinementCtx
+): void {
+  const seen = new Set<string>();
+  items.forEach((item, index) => {
+    const val = item[refKey];
+    if (seen.has(val)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...basePath, index, refKey],
+        message: `Duplicate ${refKey} "${val}"`,
+      });
+    } else {
+      seen.add(val);
+    }
+  });
+}
+
+/** Strict Tier 0 + Tier 1 income container. */
 export const TaxIRIncomeSchema = z
   .object({
     w2: z.array(W2Schema).default([]),
     interest1099: z.array(Interest1099Schema).default([]),
     dividends1099: z.array(Dividends1099Schema).default([]),
+    retirement1099R: z.array(Retirement1099RSchema).default([]),
+    scheduleC: z.array(ScheduleCSchema).default([]),
+    capitalAssets: CapitalAssetsSliceSchema.optional(),
   })
   .strict();
 
 export type TaxIRIncome = z.infer<typeof TaxIRIncomeSchema>;
 
 /**
- * Canonical zero-PII Tier 0 `TaxIRReturnInput` Zod v4 schema.
- * Enforces `.strict()`, unique `w2_ref`s, sidecar RFC 6901 `provenance` leaf validation,
- * and recursive zero-identity key rejection.
+ * Canonical zero-PII `TaxIRReturnInput` Zod v4 schema (Tier 0 + Tier 1).
+ * Enforces `.strict()`, unique `*_ref` identifiers, sidecar RFC 6901 `provenance`
+ * leaf validation, and recursive zero-identity key rejection.
  */
 export const TaxIRReturnInputSchema = z
   .object({
     schemaVersion: SchemaVersionSchema.default(SCHEMA_VERSION),
     taxYear: TaxYearSchema.default(TAX_YEAR),
     header: HeaderSchema,
-    income: TaxIRIncomeSchema.default({ w2: [], interest1099: [], dividends1099: [] }),
+    dependents: z.array(DependentSchema).default([]),
+    income: TaxIRIncomeSchema.default({
+      w2: [],
+      interest1099: [],
+      dividends1099: [],
+      retirement1099R: [],
+      scheduleC: [],
+    }),
+    selfEmployment: ScheduleSEOptionsSchema.optional(),
+    adjustments: AdjustmentsSliceSchema.optional(),
     deductions: DeductionsSchema.default({
       method: 'STANDARD',
       nonItemizerCashCharitableContributionsCents: 0 as never,
@@ -53,18 +92,18 @@ export const TaxIRReturnInputSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
-    const seenW2Refs = new Set<string>();
-    data.income.w2.forEach((slip, index) => {
-      if (seenW2Refs.has(slip.w2_ref)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['income', 'w2', index, 'w2_ref'],
-          message: `Duplicate w2_ref "${slip.w2_ref}"`,
-        });
-      } else {
-        seenW2Refs.add(slip.w2_ref);
-      }
-    });
+    enforceUniqueRefs(data.dependents, 'dep_ref', ['dependents'], ctx);
+    enforceUniqueRefs(data.income.w2, 'w2_ref', ['income', 'w2'], ctx);
+    enforceUniqueRefs(data.income.retirement1099R, 'f1099r_ref', ['income', 'retirement1099R'], ctx);
+    enforceUniqueRefs(data.income.scheduleC, 'biz_ref', ['income', 'scheduleC'], ctx);
+    if (data.income.capitalAssets !== undefined) {
+      enforceUniqueRefs(
+        data.income.capitalAssets.lots,
+        'lot_ref',
+        ['income', 'capitalAssets', 'lots'],
+        ctx
+      );
+    }
 
     if (data.provenance !== undefined) {
       validateProvenanceAgainstPayload(data, data.provenance, ctx, ['provenance']);

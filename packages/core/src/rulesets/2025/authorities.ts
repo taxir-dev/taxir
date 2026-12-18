@@ -14,7 +14,9 @@ export function auth2025(params: {
     | 'rev-proc-2025-32'
     | 'pl-119-21-obbba'
     | 'ssa-2025-oasdi'
-    | 'irs-f1040-2025-inst';
+    | 'irs-f1040-2025-inst'
+    | 'rev-proc-2024-25'
+    | 'irs-notice-2024-80';
   status: AuthorityStatus;
   irsFormLine?: string;
 }): AuthorityRef {

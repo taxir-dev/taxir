@@ -89,6 +89,85 @@ export interface CapabilityManifest {
   readonly forms: Readonly<Record<FormId, FormCapabilityEntry>>;
 }
 
+/** Schedule A OBBBA itemized deduction parameters (SALT cap/phaseout, 0.5% charity floor, IRC § 68). */
+export interface ScheduleARules {
+  readonly medicalFloorBps: AuthoritativeValue<RateBps>;
+  readonly saltBaseCapByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly saltFloorByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly saltMagiThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly saltPhaseoutRateBps: AuthoritativeValue<RateBps>;
+  readonly charitableAgiFloorBps: AuthoritativeValue<RateBps>;
+  readonly charitableCashAgiCeilingBps: AuthoritativeValue<RateBps>;
+  readonly charitableNonCashAgiCeilingBps: AuthoritativeValue<RateBps>;
+  readonly sec68Enabled: AuthoritativeValue<boolean>;
+  readonly sec68ReductionNumerator: AuthoritativeValue<number>;
+  readonly sec68ReductionDenominator: AuthoritativeValue<number>;
+  readonly sec68Bracket37ThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+}
+
+/** Schedule 1-A Part V additional $6,000 Senior Deduction parameters (TY 2025–2028). */
+export interface SeniorDeductionRules {
+  readonly enabled: AuthoritativeValue<boolean>;
+  readonly amountPerQualifyingIndividualDollars: AuthoritativeValue<WholeDollars>;
+  readonly phaseoutRateBps: AuthoritativeValue<RateBps>;
+  readonly magiThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>
+  >;
+}
+
+/** Schedule C & Schedule SE self-employment parameters. */
+export interface SelfEmploymentRules {
+  readonly netEarningsFactorBps: AuthoritativeValue<RateBps>;
+  readonly oasdiSeRateBps: AuthoritativeValue<RateBps>;
+  readonly medicareSeRateBps: AuthoritativeValue<RateBps>;
+  readonly halfSeDeductionBps: AuthoritativeValue<RateBps>;
+  readonly seFilingThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly simplifiedHomeOfficeRatePerSqFtDollars: AuthoritativeValue<WholeDollars>;
+  readonly simplifiedHomeOfficeMaxSqFt: AuthoritativeValue<number>;
+  readonly sepMaxContributionDollars: AuthoritativeValue<WholeDollars>;
+  readonly sepEffectiveRateBps: AuthoritativeValue<RateBps>;
+}
+
+/** IRC § 199A QBI (Form 8995 / 8995-A) thresholds, phase-in ranges, and OBBBA active minimum. */
+export interface QbiRules {
+  readonly deductionRateBps: AuthoritativeValue<RateBps>;
+  readonly thresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseInRangeByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly activeMinimumDeductionDollars: AuthoritativeValue<WholeDollars>;
+  readonly activeMinimumQbiThresholdDollars: AuthoritativeValue<WholeDollars>;
+}
+
+/** Schedule 8812 Child Tax Credit, ACTC, and Credit for Other Dependents parameters. */
+export interface ChildTaxCreditRules {
+  readonly ctcPerChildDollars: AuthoritativeValue<WholeDollars>;
+  readonly actcMaxPerChildDollars: AuthoritativeValue<WholeDollars>;
+  readonly actcEarnedIncomeThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly actcEarnedIncomeRateBps: AuthoritativeValue<RateBps>;
+  readonly odcPerDependentDollars: AuthoritativeValue<WholeDollars>;
+  readonly phaseoutThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseoutPerThousandDollars: AuthoritativeValue<WholeDollars>;
+}
+
+/** Form 8889 Health Savings Account (HSA) annual limits and OBBBA expansions. */
+export interface HsaRules {
+  readonly selfLimitDollars: AuthoritativeValue<WholeDollars>;
+  readonly familyLimitDollars: AuthoritativeValue<WholeDollars>;
+  readonly catchUpAge55Dollars: AuthoritativeValue<WholeDollars>;
+  readonly dpcSelfMonthlyCapDollars: AuthoritativeValue<WholeDollars>;
+  readonly dpcFamilyMonthlyCapDollars: AuthoritativeValue<WholeDollars>;
+  readonly acaBronzeCatastrophicEligible: AuthoritativeValue<boolean>;
+}
+
+/** Schedule D & Form 8949 capital gains/losses parameters. */
+export interface CapitalGainsRules {
+  readonly netLossDeductionCapByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly unrecapturedSec1250RateBps: AuthoritativeValue<RateBps>;
+  readonly collectibles28PctRateBps: AuthoritativeValue<RateBps>;
+  readonly form8949DirectRowLimit: AuthoritativeValue<number>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -99,5 +178,12 @@ export interface TaxYearRuleset {
   readonly nonItemizerCharitableCap: NonItemizerCharitableCap;
   readonly payroll: PayrollRules;
   readonly scopeGates: ScopeGateThresholds;
+  readonly scheduleA: ScheduleARules;
+  readonly seniorDeduction: SeniorDeductionRules;
+  readonly selfEmployment: SelfEmploymentRules;
+  readonly qbi: QbiRules;
+  readonly childTaxCredit: ChildTaxCreditRules;
+  readonly hsa: HsaRules;
+  readonly capitalGains: CapitalGainsRules;
   readonly capabilityManifest: CapabilityManifest;
 }

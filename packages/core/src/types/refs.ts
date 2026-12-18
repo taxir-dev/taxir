@@ -33,6 +33,9 @@ export type AssetRef = Brand<string, 'AssetRef'>;
 /** Opaque identifier uniquely referencing a Form 1099-R distribution slip. */
 export type F1099RRef = Brand<string, 'F1099RRef'>;
 
+/** Opaque identifier referencing an individual Schedule A Line 8b seller-financed mortgage lender. */
+export type Line8bLenderRef = Brand<string, 'Line8bLenderRef'>;
+
 /** Union of all canonical opaque `*_ref` identifier types. */
 export type OpaqueRef =
   | W2Ref
@@ -43,7 +46,8 @@ export type OpaqueRef =
   | RentalRef
   | DepRef
   | AssetRef
-  | F1099RRef;
+  | F1099RRef
+  | Line8bLenderRef;
 
 /**
  * Deterministic canonicalization key priority for sorting unordered entity/slip arrays.
@@ -57,6 +61,7 @@ export const CANONICAL_REF_KEYS = [
   'rental_ref',
   'dep_ref',
   'asset_ref',
+  'line8b_lender_ref',
   'payer_ref',
   'employer_ref',
 ] as const;
@@ -118,4 +123,9 @@ export function assetRef(value: string): AssetRef {
 /** Validates and brands an `F1099RRef`. */
 export function f1099rRef(value: string): F1099RRef {
   return makeRef<F1099RRef>(value, 'f1099r_ref');
+}
+
+/** Validates and brands a `Line8bLenderRef`. */
+export function line8bLenderRef(value: string): Line8bLenderRef {
+  return makeRef<Line8bLenderRef>(value, 'line8b_lender_ref');
 }

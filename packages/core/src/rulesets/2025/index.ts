@@ -4,6 +4,15 @@ import { ORDINARY_BRACKETS_2025, QDCGTW_2025 } from './brackets.js';
 import { CAPABILITY_MANIFEST_2025 } from './capabilities.js';
 import { PAYROLL_2025, SCOPE_GATES_2025 } from './payroll-and-gates.js';
 import { NON_ITEMIZER_CHARITABLE_CAP_2025, STANDARD_DEDUCTION_2025 } from './std-deduction.js';
+import {
+  CAPITAL_GAINS_2025,
+  CHILD_TAX_CREDIT_2025,
+  HSA_2025,
+  QBI_2025,
+  SCHEDULE_A_2025,
+  SELF_EMPLOYMENT_2025,
+  SENIOR_DEDUCTION_2025,
+} from './tier1.js';
 
 export const RULESET_2025: TaxYearRuleset = {
   taxYear: 2025,
@@ -14,6 +23,13 @@ export const RULESET_2025: TaxYearRuleset = {
   nonItemizerCharitableCap: NON_ITEMIZER_CHARITABLE_CAP_2025,
   payroll: PAYROLL_2025,
   scopeGates: SCOPE_GATES_2025,
+  scheduleA: SCHEDULE_A_2025,
+  seniorDeduction: SENIOR_DEDUCTION_2025,
+  selfEmployment: SELF_EMPLOYMENT_2025,
+  qbi: QBI_2025,
+  childTaxCredit: CHILD_TAX_CREDIT_2025,
+  hsa: HSA_2025,
+  capitalGains: CAPITAL_GAINS_2025,
   capabilityManifest: CAPABILITY_MANIFEST_2025,
 };
 
@@ -21,4 +37,5 @@ export * from './authorities.js';
 export * from './brackets.js';
 export * from './std-deduction.js';
 export * from './payroll-and-gates.js';
+export * from './tier1.js';
 export * from './capabilities.js';

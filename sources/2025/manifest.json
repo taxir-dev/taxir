@@ -42,6 +42,22 @@
       "status": "IRS_FINAL",
       "sha256": "PENDING_PIN",
       "lastCheckedAt": "2026-12-18"
+    },
+    "rev-proc-2024-25": {
+      "title": "IRS Revenue Procedure 2024-25 (TY 2025 HSA Contribution Limits: $4,300 / $8,550)",
+      "authorityType": "IRS_REV_PROC",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-24-25.pdf",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "irs-notice-2024-80": {
+      "title": "IRS Notice 2024-80 (TY 2025 IRC § 415(c) Defined Contribution / SEP Limit: $70,000)",
+      "authorityType": "IRS_NOTICE",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-24-80.pdf",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
     }
   }
 }

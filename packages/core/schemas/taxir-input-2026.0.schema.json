@@ -91,6 +91,14 @@
           "minimum": 0,
           "maximum": 20
         },
+        "taxpayerHasValidWorkSsnInd": {
+          "default": true,
+          "type": "boolean"
+        },
+        "spouseHasValidWorkSsnInd": {
+          "default": true,
+          "type": "boolean"
+        },
         "residencyStatus": {
           "default": "US_CITIZEN_OR_RESIDENT",
           "type": "string",
@@ -111,11 +119,79 @@
       ],
       "additionalProperties": false
     },
+    "dependents": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "dep_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "relationshipCd": {
+            "type": "string",
+            "enum": [
+              "CHILD",
+              "STEPCHILD",
+              "FOSTER_CHILD",
+              "SIBLING",
+              "PARENT",
+              "GRANDCHILD",
+              "OTHER_QUALIFYING_RELATIVE"
+            ]
+          },
+          "ageTierTaxYearEnd": {
+            "type": "string",
+            "enum": [
+              "under_17",
+              "17_to_18",
+              "student_19_to_23",
+              "other"
+            ]
+          },
+          "monthsLivedInHome": {
+            "default": 12,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "usCitizenOrResidentInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "hasValidWorkSsnInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "providedOwnHalfSupportInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "fullTimeStudentInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "permanentlyAndTotallyDisabledInd": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dep_ref",
+          "relationshipCd",
+          "ageTierTaxYearEnd"
+        ],
+        "additionalProperties": false
+      }
+    },
     "income": {
       "default": {
         "w2": [],
         "interest1099": [],
-        "dividends1099": []
+        "dividends1099": [],
+        "retirement1099R": [],
+        "scheduleC": []
       },
       "type": "object",
       "properties": {
@@ -462,6 +538,580 @@
             ],
             "additionalProperties": false
           }
+        },
+        "retirement1099R": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "f1099r_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "payer_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "box1GrossDistributionCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box2aTaxableAmountCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxableAmountNotDeterminedInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "totalDistributionInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "box3CapitalGainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box4FedTaxWithheldCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box5EmployeeContributionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box7DistributionCodeTxt": {
+                "default": "7",
+                "type": "string",
+                "pattern": "^[A-Z0-9]{1,2}$"
+              },
+              "iraSepSimpleInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isRolloverInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "stateTaxes": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "stateCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "stateDistributionCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "stateTaxWithheldCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "localDistributionCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "localTaxWithheldCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "stateCode"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "f1099r_ref",
+              "payer_ref",
+              "box1GrossDistributionCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "scheduleC": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "biz_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "principalBusinessActivityCd": {
+                "type": "string",
+                "pattern": "^\\d{6}$"
+              },
+              "accountingMethod": {
+                "default": "CASH",
+                "type": "string",
+                "enum": [
+                  "CASH",
+                  "ACCRUAL",
+                  "OTHER"
+                ]
+              },
+              "isSstbInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "materialParticipationInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "required1099FiledInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "statutoryEmployeeInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "grossReceiptsCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "returnsAndAllowancesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "costOfGoodsSoldCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "otherIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "advertisingExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "carAndTruckExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "contractLaborExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "insuranceExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "interestExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "legalAndProfessionalExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "officeExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "rentOrLeaseExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "repairsAndMaintenanceCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "suppliesExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxesAndLicensesExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "travelAndMealsDeductibleCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "utilitiesExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "wagesPaidExpenseCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "otherExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "simplifiedHomeOfficeSqFt": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "w2WagesPaidForQbiCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ubiaQualifiedPropertyCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "biz_ref",
+              "principalBusinessActivityCd",
+              "grossReceiptsCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "capitalAssets": {
+          "type": "object",
+          "properties": {
+            "lots": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "lot_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "payer_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "owner": {
+                    "default": "TAXPAYER",
+                    "type": "string",
+                    "enum": [
+                      "TAXPAYER",
+                      "SPOUSE"
+                    ]
+                  },
+                  "boxCategory": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C",
+                      "D",
+                      "E",
+                      "F"
+                    ]
+                  },
+                  "term": {
+                    "type": "string",
+                    "enum": [
+                      "SHORT_TERM",
+                      "LONG_TERM"
+                    ]
+                  },
+                  "assetClass": {
+                    "default": "equity",
+                    "type": "string",
+                    "enum": [
+                      "equity",
+                      "crypto",
+                      "collectible",
+                      "qsbs",
+                      "real_estate",
+                      "other"
+                    ]
+                  },
+                  "securitySymbolOrDesc": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "dateAcquired": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "dateSold": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "isVariousAcquiredDtInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "proceedsCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "costBasisCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "adjustmentCodes": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Z]$"
+                    }
+                  },
+                  "adjustmentAmtCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "unrecapturedSec1250GainCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "collectibles28PctGainCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "lot_ref",
+                  "boxCategory",
+                  "term",
+                  "dateSold",
+                  "proceedsCents",
+                  "costBasisCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "priorShortTermLossCarryoverCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "priorLongTermLossCarryoverCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "selfEmployment": {
+      "type": "object",
+      "properties": {
+        "exemptForm4361Ind": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exemptForm4029Ind": {
+          "default": false,
+          "type": "boolean"
+        },
+        "exemptTotalizationInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "optionalMethodInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "priorYearQbiLossCarryforwardCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "electsAggregationScheduleBInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasAgCoopScheduleDInd": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "adjustments": {
+      "type": "object",
+      "properties": {
+        "hsa": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "coverageType": {
+                "type": "string",
+                "enum": [
+                  "SELF",
+                  "FAMILY"
+                ]
+              },
+              "monthsEligible": {
+                "default": 12,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 12
+              },
+              "directContributionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "employerContributionsOverrideCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "distributionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "qualifiedMedicalExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lastMonthRuleTestingPeriodAppliedInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "acaBronzeOrCatastrophicHdhpInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "dpcArrangementMonthlyFeeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "coverageType"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "seHealthInsurancePremiumsCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sepSimpleQualifiedPlanContributionCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sepContributionRateBps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
         }
       },
       "additionalProperties": false
@@ -491,6 +1141,108 @@
         "qualifyingPublicCharityCashOnlyAttested": {
           "default": false,
           "type": "boolean"
+        },
+        "itemized": {
+          "type": "object",
+          "properties": {
+            "medicalAndDentalExpensesCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stateAndLocalIncomeOrSalesTaxCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stateAndLocalRealEstateTaxCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stateAndLocalPersonalPropertyTaxCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "mortgageInterestLine8aCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "mortgageInterestLine8bCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "line8b_lender_ref": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,23}$"
+            },
+            "mortgagePointsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "investmentInterestCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "charitableCashCurrentYearCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "charitableNonCashCurrentYearCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "charitableCashPre2026CarryoverCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "charitableNonCashPre2026CarryoverCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherItemizedDeductionsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "seniorDeduction": {
+          "type": "object",
+          "properties": {
+            "hasValidSsnForSeniorDeduction": {
+              "default": true,
+              "type": "boolean"
+            },
+            "spouseHasValidSsnForSeniorDeduction": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
