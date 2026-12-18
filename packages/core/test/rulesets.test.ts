@@ -123,6 +123,7 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
       }
       expect(manifest.forms.F1040.status).toBe('SUPPORTED');
       expect(manifest.forms.SCH_B.status).toBe('SUPPORTED');
+      expect(manifest.forms.SCH_3.status).toBe('SUPPORTED');
       expect(manifest.forms.FINCEN_114.status).toBe('WARNING_ONLY');
     }
 

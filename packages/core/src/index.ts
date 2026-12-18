@@ -4,3 +4,4 @@ export * from './boundary/index.js';
 export * from './rulesets/index.js';
 export * from './schemas/index.js';
 export * from './hash/index.js';
+export * from './contracts/index.js';

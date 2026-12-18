@@ -39,7 +39,7 @@ export const TaxIRReturnInputSchema = z
     deductions: DeductionsSchema.default({
       method: 'STANDARD',
       nonItemizerCashCharitableContributionsCents: 0 as never,
-      qualifyingPublicCharityCashOnlyAttested: true,
+      qualifyingPublicCharityCashOnlyAttested: false,
     }),
     payments: PaymentsSchema.default({
       estimatedTaxPaymentsCents: 0 as never,

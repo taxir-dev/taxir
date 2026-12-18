@@ -1,6 +1,6 @@
 import { CANONICAL_REF_KEYS } from '../types/index.js';
 
-const ANY_REF_KEY_PATTERN = /^[a-z0-9]+_ref$/;
+const ANY_REF_KEY_PATTERN = /^[a-z][a-z0-9_]*_ref$/;
 
 /**
  * Compares two strings strictly by UTF-16 code unit order per RFC 8785 §3.2.3.

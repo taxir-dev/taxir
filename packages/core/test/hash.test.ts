@@ -3,6 +3,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   canonicalizeRefArrays,
+  canonicalizeTaxIR,
   compareUtf16CodeUnits,
   computeAllDraftHashes,
   computeInputHash,
@@ -209,5 +210,15 @@ describe('Three-tier draft_hash & invariance guarantees', () => {
         }
       )
     );
+  });
+
+  it('sorts arrays keyed by multi-underscore *_ref identifiers such as line8b_lender_ref', () => {
+    const a = [
+      { line8b_lender_ref: 'lender_2', interestCents: 200 },
+      { line8b_lender_ref: 'lender_1', interestCents: 100 },
+    ];
+    const b = [...a].reverse();
+    expect(canonicalizeTaxIR(a)).toBe(canonicalizeTaxIR(b));
+    expect(canonicalizeRefArrays(a).map((x) => x.line8b_lender_ref)).toEqual(['lender_1', 'lender_2']);
   });
 });

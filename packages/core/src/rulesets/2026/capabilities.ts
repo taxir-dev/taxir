@@ -36,7 +36,12 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     SCH_1: entry('SCH_1', 'HARD_BLOCK', 1, 'Additional income and adjustments to income (Tier 1)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_1A: entry('SCH_1A', 'HARD_BLOCK', 1, 'OBBBA Senior / Tips / Overtime / Auto Interest (Tier 1 / 4)', 'ERR_OBBBA_SCH1A_UNSUPPORTED'),
     SCH_2: entry('SCH_2', 'HARD_BLOCK', 1, 'Additional taxes (SE, AMT, NIIT, Addl Medicare — Tier 1/2)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    SCH_3: entry('SCH_3', 'HARD_BLOCK', 1, 'Additional credits and payments (Tier 1+)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    SCH_3: entry(
+      'SCH_3',
+      'SUPPORTED',
+      0,
+      'Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported in Tier 0; Part I credits gated by individual form'
+    ),
     SCH_A: entry('SCH_A', 'HARD_BLOCK', 1, 'Itemized deductions (Tier 1)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_C: entry('SCH_C', 'HARD_BLOCK', 1, 'Profit or loss from business (Tier 1)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_D: entry('SCH_D', 'HARD_BLOCK', 1, 'Capital gains and losses (Tier 1)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),

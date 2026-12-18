@@ -10,7 +10,7 @@ export const DeductionsSchema = z
   .object({
     method: z.enum(DEDUCTION_METHODS).default('STANDARD'),
     nonItemizerCashCharitableContributionsCents: NonNegativeCentsSchema.default(ZERO_CENTS),
-    qualifyingPublicCharityCashOnlyAttested: z.boolean().default(true),
+    qualifyingPublicCharityCashOnlyAttested: z.boolean().default(false),
   })
   .strict();
 

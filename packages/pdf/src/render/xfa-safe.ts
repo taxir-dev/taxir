@@ -1,3 +1,4 @@
+import { cents as makeCents, roundCentsToDollars } from '@taxir/core';
 import {
   PDFDict,
   PDFDocument,
@@ -114,13 +115,11 @@ export async function loadXfaSafePdf(
 /**
  * Applies IRS `HALF_UP` whole-dollar rounding to an integer-cent amount.
  */
-export function centsToWholeDollars(cents: number): number {
-  if (!Number.isFinite(cents)) {
-    throw new RangeError(`Expected finite cents amount, received ${String(cents)}`);
+export function centsToWholeDollars(value: number): number {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`Expected safe integer cents amount, received ${String(value)}`);
   }
-  const absRounded = Math.floor((Math.abs(cents) + 50) / 100);
-  if (absRounded === 0) return 0;
-  return cents < 0 ? -absRounded : absRounded;
+  return roundCentsToDollars(makeCents(value));
 }
 
 /**

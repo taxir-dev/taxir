@@ -88,6 +88,7 @@ describe('Tier 0 strict Zod v4 schemas & ProvenanceMap validation', () => {
     expect(parsed.taxYear).toBe(2025);
     expect(parsed.income.w2).toEqual([]);
     expect(parsed.deductions.method).toBe('STANDARD');
+    expect(parsed.deductions.qualifyingPublicCharityCashOnlyAttested).toBe(false);
   });
 
   it('rejects unknown keys (.strict()), PII keys, and duplicate w2_ref values', () => {
