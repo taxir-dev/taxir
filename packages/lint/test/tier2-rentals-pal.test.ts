@@ -1,0 +1,238 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  OTHER_LINT_CODES,
+  SUPPORTED_TAX_YEARS,
+  TaxIRReturnInputSchema,
+  cents,
+  employerRef,
+  getRuleset,
+  rentalRef,
+  w2Ref,
+  wholeDollars,
+  type AuthorityManifest,
+  type ComputedForm8582Tier2,
+  type TaxIRReturnInput,
+  type TaxIRReturnInputRaw,
+  type TaxYear,
+} from '@taxir/core';
+import {
+  TIER2_RENTALS_PAL_LINT_CODES,
+  checkPalLossSuspendedCarryforward,
+  checkScheduleEPersonalUseVacationHomeLimit,
+  checkScheduleERealEstateProUnverified,
+  evaluateTier2RentalsPalLint,
+} from '../src/rules/tier2-rentals-pal.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const REPO_ROOT = resolve(__dirname, '../../..');
+
+function loadManifest(year: TaxYear): AuthorityManifest {
+  return JSON.parse(
+    readFileSync(resolve(REPO_ROOT, `sources/${year}/manifest.json`), 'utf8')
+  ) as AuthorityManifest;
+}
+
+function makeReturn(
+  overrides: Partial<TaxIRReturnInputRaw> = {},
+  taxYear: TaxYear = 2026
+): TaxIRReturnInput {
+  return TaxIRReturnInputSchema.parse({
+    taxYear,
+    header: {
+      filingStatus: 'SINGLE',
+      taxpayerAgeBand: '24_to_54',
+      ...overrides.header,
+    },
+    income: {
+      w2: [],
+      interest1099: [],
+      dividends1099: [],
+      ...overrides.income,
+    },
+    ...overrides,
+  });
+}
+
+describe('@taxir/lint Tier 2 Schedule E & Form 8582 PAL rules', () => {
+  it('registers all 3 frozen Tier 2 rentals/PAL codes in OTHER_LINT_CODES', () => {
+    for (const code of TIER2_RENTALS_PAL_LINT_CODES) {
+      expect(OTHER_LINT_CODES).toContain(code);
+    }
+  });
+
+  it('emits INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD when Form 8582 suspends loss (standalone and precomputed)', () => {
+    const highMagiLoss = makeReturn({
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(16_000_000), // $160,000 > $150k phaseout end
+          },
+        ],
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('prop_pal'),
+            rentsReceivedCents: cents(1_200_000),
+            mortgageInterestPaidBanksCents: cents(2_200_000), // -$10,000 loss
+          },
+        ],
+      },
+    });
+
+    const standalone = evaluateTier2RentalsPalLint(highMagiLoss);
+    expect(standalone.map((f) => f.code)).toEqual(['INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD']);
+    expect(standalone[0]?.severity).toBe('INFO');
+    expect(standalone[0]?.pointers).toEqual(['/income/scheduleERentals/0']);
+
+    // Low MAGI fully absorbed by $25k allowance -> NO suspended carryforward finding
+    const lowMagiAllowed = makeReturn({
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(7_500_000), // $75,000 <= $100k
+          },
+        ],
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('prop_ok'),
+            rentsReceivedCents: cents(1_200_000),
+            mortgageInterestPaidBanksCents: cents(2_200_000), // -$10,000 loss <= $25k allowance
+          },
+        ],
+      },
+    });
+    expect(evaluateTier2RentalsPalLint(lowMagiAllowed)).toEqual([]);
+
+    // Precomputed Form 8582 context overrides standalone estimator cleanly
+    const precomputed8582: ComputedForm8582Tier2 = {
+      isAttached: true,
+      totalRentalNetBeforePalDollars: wholeDollars(-30_000),
+      priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(0),
+      modifiedAgiForPalDollars: wholeDollars(75_000),
+      specialAllowanceMaxDollars: wholeDollars(25_000),
+      specialAllowanceAllowedDollars: wholeDollars(25_000),
+      allowablePassiveLossDollars: wholeDollars(25_000),
+      suspendedPassiveLossCarryforwardOutDollars: wholeDollars(5_000),
+      netScheduleEToSchedule1Line5Dollars: wholeDollars(-25_000),
+    };
+    const withContext = checkPalLossSuspendedCarryforward(
+      lowMagiAllowed,
+      getRuleset(2026),
+      precomputed8582
+    );
+    expect(withContext?.code).toBe('INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD');
+    expect(withContext?.message).toContain('$5,000');
+  });
+
+  it('emits WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT strictly when personalUseDays > max(14, trunc(10% * fairRentalDays))', () => {
+    const atBoundary = makeReturn({
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('vac_ok'),
+            propertyType: 'VACATION_SHORT_TERM',
+            fairRentalDays: 200,
+            personalUseDays: 20, // === max(14, 20) -> NOT triggered
+            rentsReceivedCents: cents(2_000_000),
+            repairsCents: cents(2_500_000),
+          },
+        ],
+      },
+    });
+    expect(checkScheduleEPersonalUseVacationHomeLimit(atBoundary, getRuleset(2026))).toEqual([]);
+
+    const overBoundary = makeReturn({
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('vac_limit'),
+            propertyType: 'VACATION_SHORT_TERM',
+            fairRentalDays: 200,
+            personalUseDays: 21, // > 20 -> triggered
+            rentsReceivedCents: cents(2_000_000),
+            repairsCents: cents(2_500_000),
+          },
+          {
+            rental_ref: rentalRef('vac_10d'),
+            propertyType: 'VACATION_SHORT_TERM',
+            fairRentalDays: 10,
+            personalUseDays: 15, // > 14 -> § 280A(g) triggered
+            rentsReceivedCents: cents(500_000),
+          },
+        ],
+      },
+    });
+    const findings = evaluateTier2RentalsPalLint(overBoundary);
+    expect(findings.map((f) => f.code)).toEqual([
+      'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
+      'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
+    ]);
+    expect(findings[0]?.severity).toBe('WARNING');
+    expect(findings[0]?.pointers).toEqual([
+      '/income/scheduleERentals/0/personalUseDays',
+      '/income/scheduleERentals/0/fairRentalDays',
+    ]);
+    expect(findings[1]?.message).toContain('280A(g)');
+  });
+
+  it('emits WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED when realEstateProfessionalInd is true and validates manifests across TY 2025 & TY 2026', () => {
+    for (const year of SUPPORTED_TAX_YEARS) {
+      const ruleset = getRuleset(year);
+      const manifest = loadManifest(year);
+
+      const reProInput = makeReturn(
+        {
+          income: {
+            w2: [
+              {
+                w2_ref: w2Ref('w2_1'),
+                employer_ref: employerRef('emp_1'),
+                box1WagesCents: cents(22_000_000),
+              },
+            ],
+            scheduleERentals: [
+              {
+                rental_ref: rentalRef('prop_repro'),
+                realEstateProfessionalInd: true,
+                rentsReceivedCents: cents(2_000_000),
+                repairsCents: cents(4_500_000), // -$25k non-passive loss -> no PAL suspension
+              },
+              {
+                rental_ref: rentalRef('prop_normal'),
+                realEstateProfessionalInd: false,
+                rentsReceivedCents: cents(1_500_000),
+                repairsCents: cents(2_000_000), // -$5k passive loss suspended at $220k MAGI
+              },
+            ],
+          },
+        },
+        year
+      );
+
+      const findings = evaluateTier2RentalsPalLint(reProInput, ruleset);
+      expect(findings.map((f) => f.code)).toEqual([
+        'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
+        'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',
+      ]);
+
+      const reProFindings = checkScheduleERealEstateProUnverified(reProInput, ruleset);
+      expect(reProFindings).toHaveLength(1);
+      expect(reProFindings[0]?.severity).toBe('WARNING');
+      expect(reProFindings[0]?.pointers).toEqual([
+        '/income/scheduleERentals/0/realEstateProfessionalInd',
+      ]);
+
+      for (const finding of findings) {
+        expect(finding.authorityRef.effectiveTaxYear).toBe(year);
+        expect(manifest.sources[finding.authorityRef.sourceId]).toBeDefined();
+      }
+    }
+  });
+});
