@@ -1,0 +1,180 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  buildTaxIRInputJsonSchema,
+  cents,
+  employerRef,
+  payerRef,
+  resolveJsonPointer,
+  TaxIRReturnInputSchema,
+  w2Ref,
+  type AuthorityManifest,
+  type TaxYear,
+} from '@taxir/core';
+import {
+  F1099_DIV_BOX_CATALOG,
+  F1099_INT_BOX_CATALOG,
+  getBoxByPointerPattern,
+  getBoxCatalog,
+  getBoxesForDocument,
+  TIER0_BOX_CATALOG,
+  W2_BOX_CATALOG,
+} from '../src/index.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const REPO_ROOT = resolve(__dirname, '../../..');
+
+function loadManifest(year: TaxYear): AuthorityManifest {
+  return JSON.parse(
+    readFileSync(resolve(REPO_ROOT, `sources/${year}/manifest.json`), 'utf8')
+  ) as AuthorityManifest;
+}
+
+function collectLeafPointersFromSchema(
+  schemaNode: Record<string, unknown>,
+  prefix: string,
+  out: string[]
+): void {
+  if (schemaNode.type === 'object' && schemaNode.properties !== undefined) {
+    const props = schemaNode.properties as Record<string, Record<string, unknown>>;
+    for (const [key, child] of Object.entries(props)) {
+      collectLeafPointersFromSchema(child, `${prefix}/${key}`, out);
+    }
+    return;
+  }
+
+  if (schemaNode.type === 'array' && schemaNode.items !== undefined) {
+    const indexToken = prefix.split('/').filter(Boolean).length <= 2 ? '{i}' : '{j}';
+    collectLeafPointersFromSchema(
+      schemaNode.items as Record<string, unknown>,
+      `${prefix}/${indexToken}`,
+      out
+    );
+    return;
+  }
+
+  out.push(prefix);
+}
+
+describe('Tier 0 authoritative box catalog', () => {
+  it('maps 100% of W-2, 1099-INT, and 1099-DIV leaf fields in TaxIRReturnInputSchema', () => {
+    const jsonSchema = buildTaxIRInputJsonSchema() as Record<string, unknown>;
+    const rootProps = jsonSchema.properties as Record<string, Record<string, unknown>>;
+    const incomeProps = rootProps.income!.properties as Record<string, Record<string, unknown>>;
+
+    const expectedW2Pointers: string[] = [];
+    collectLeafPointersFromSchema(incomeProps.w2!, '/income/w2', expectedW2Pointers);
+    expect(W2_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(expectedW2Pointers.sort());
+
+    const expectedIntPointers: string[] = [];
+    collectLeafPointersFromSchema(
+      incomeProps.interest1099!,
+      '/income/interest1099',
+      expectedIntPointers
+    );
+    expect(F1099_INT_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
+      expectedIntPointers.sort()
+    );
+
+    const expectedDivPointers: string[] = [];
+    collectLeafPointersFromSchema(
+      incomeProps.dividends1099!,
+      '/income/dividends1099',
+      expectedDivPointers
+    );
+    expect(F1099_DIV_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
+      expectedDivPointers.sort()
+    );
+
+    expect(TIER0_BOX_CATALOG).toHaveLength(
+      W2_BOX_CATALOG.length + F1099_INT_BOX_CATALOG.length + F1099_DIV_BOX_CATALOG.length
+    );
+  });
+
+  it('resolves every catalog pointerPattern against a populated TaxIRReturnInput via resolveJsonPointer', () => {
+    const sampleReturn = TaxIRReturnInputSchema.parse({
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(95_000_00),
+            box12: [{ code: 'D', amountCents: cents(5_000_00) }],
+            box14: [{ code: 'SDI', amountCents: cents(200_00) }],
+            stateTaxes: [{ stateCode: 'CA', stateWagesCents: cents(95_000_00) }],
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('bank_1'),
+            box1InterestIncomeCents: cents(250_00),
+            foreignCountryCd: 'CA',
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('brok_1'),
+            box1aOrdinaryDividendsCents: cents(1_200_00),
+            foreignCountryCd: 'GB',
+          },
+        ],
+      },
+    });
+
+    for (const entry of TIER0_BOX_CATALOG) {
+      const concretePointer = entry.pointerPattern.replace('{i}', '0').replace('{j}', '0');
+      const resolved = resolveJsonPointer(sampleReturn, concretePointer);
+      expect(resolved.ok, `Expected ${concretePointer} to resolve`).toBe(true);
+      if (resolved.ok) {
+        expect(resolved.isLeaf).toBe(true);
+      }
+    }
+  });
+
+  it('encodes required guardrails on W-2 Box 12/14, 1099-INT Box 4/6/9, and 1099-DIV Box 1b/4/5/7', () => {
+    const box12Code = getBoxByPointerPattern('/income/w2/{i}/box12/{j}/code');
+    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TP'))).toBe(true);
+    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TT'))).toBe(true);
+    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.triggerCodes?.includes('W'))).toBe(true);
+
+    const box14Code = getBoxByPointerPattern('/income/w2/{i}/box14/{j}/code');
+    expect(box14Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TTOC'))).toBe(true);
+
+    const intBox6 = getBoxByPointerPattern('/income/interest1099/{i}/box6ForeignTaxPaidCents');
+    expect(intBox6?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.blockedFormIds?.includes('F1116'))).toBe(true);
+
+    const divBox7 = getBoxByPointerPattern('/income/dividends1099/{i}/box7ForeignTaxPaidCents');
+    expect(divBox7?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.blockedFormIds?.includes('F1116'))).toBe(true);
+
+    const divBox1b = getBoxByPointerPattern('/income/dividends1099/{i}/box1bQualifiedDividendsCents');
+    expect(divBox1b?.guardrails.some((g) => g.lintCode === 'ERR_DIV_QUALIFIED_EXCEEDS_ORDINARY')).toBe(true);
+
+    const intBox4 = getBoxByPointerPattern('/income/interest1099/{i}/box4FedTaxWithheldCents');
+    expect(intBox4?.guardrails.some((g) => g.lintCode === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED')).toBe(true);
+  });
+
+  it('filters by document type and validates AuthorityRefs against sources/<year>/manifest.json', () => {
+    expect(getBoxesForDocument('W2')).toHaveLength(W2_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1099_INT')).toHaveLength(F1099_INT_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1099_DIV')).toHaveLength(F1099_DIV_BOX_CATALOG.length);
+
+    for (const year of [2025, 2026] as const) {
+      const manifest = loadManifest(year);
+      const catalog = getBoxCatalog(year);
+      const ids = new Set<string>();
+      for (const entry of catalog) {
+        expect(ids.has(entry.id)).toBe(false);
+        ids.add(entry.id);
+        expect(entry.authorityRef.effectiveTaxYear).toBe(year);
+        expect(manifest.sources[entry.authorityRef.sourceId]).toBeDefined();
+      }
+    }
+  });
+});
