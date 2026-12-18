@@ -150,8 +150,8 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/income/w2/*/box2FedTaxWithheldCents': calcEntry('Aggregated and rounded HALF_UP onto Form 1040 Line 25a'),
   '/income/w2/*/box3SsWagesCents': calcEntry('Tracked in ExcessSsDiagnostic and W-2 consistency lint'),
   '/income/w2/*/box4SsTaxWithheldCents': calcEntry('Aggregated per owner/employer for Schedule 3 Line 11 Excess SS'),
-  '/income/w2/*/box5MedicareWagesCents': lintEntry('Evaluates W-2 consistency & Form 8959 Additional Medicare Tax gate'),
-  '/income/w2/*/box6MedicareTaxWithheldCents': lintEntry('Evaluates W-2 Box 5/6 consistency check'),
+  '/income/w2/*/box5MedicareWagesCents': calcEntry('Aggregated for Form 8959 Part I Additional Medicare Tax and W-2 consistency lint'),
+  '/income/w2/*/box6MedicareTaxWithheldCents': calcEntry('Aggregated for Form 8959 Part V Line 24 excess Medicare withholding credit'),
   '/income/w2/*/box7SsTipsCents': lintEntry('Evaluates W-2 tip consistency and OBBBA tips scope gate'),
   '/income/w2/*/box8AllocatedTipsCents': lintEntry('Evaluates uncollected/allocated tips scope gate'),
   '/income/w2/*/box10DependentCareBenefitsCents': lintEntry('Evaluates Form 2441 dependent care benefits scope gate'),
@@ -179,7 +179,7 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/income/interest1099/*/box6ForeignTaxPaidCents': lintEntry('Flags Form 1116 / § 904(j) Foreign Tax Credit scope gate'),
   '/income/interest1099/*/foreignCountryCd': metaEntry('ISO-2 country code for foreign interest reporting'),
   '/income/interest1099/*/box8TaxExemptInterestCents': calcEntry('Aggregated onto Form 1040 Line 2a'),
-  '/income/interest1099/*/box9SpecifiedPrivateActivityBondInterestCents': lintEntry('Flags Form 6251 AMT preference scope gate'),
+  '/income/interest1099/*/box9SpecifiedPrivateActivityBondInterestCents': calcEntry('Included on Form 6251 Line 2g specified private activity bond interest AMT preference'),
 
   // Income -> 1099-DIV
   '/income/dividends1099/*/payer_ref': metaEntry('Opaque payer grouping ref for canonicalization & hydration'),

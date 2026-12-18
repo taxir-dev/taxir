@@ -36,7 +36,12 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
     expect(assessment.supported).toBe(true);
     expect(assessment.blockedForms).toEqual([]);
     expect(assessment.requiredForms.map((f) => f.formId)).toEqual(['F1040']);
-    expect(assessment.optionalForms.map((f) => f.formId)).toEqual(['SCH_B', 'SCH_3']);
+    expect(assessment.optionalForms.map((f) => f.formId)).toEqual([
+      'SCH_B',
+      'SCH_3',
+      'F8959',
+      'SCH_2',
+    ]);
     expect(assessment.requiredDocuments.map((d) => d.docType)).toEqual([
       'W2',
       '1099_INT',
@@ -58,7 +63,12 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
     });
 
     expect(assessment.supported).toBe(true);
-    expect(assessment.requiredForms.map((f) => f.formId)).toEqual(['F1040', 'SCH_B', 'SCH_3']);
+    expect(assessment.requiredForms.map((f) => f.formId)).toEqual([
+      'F1040',
+      'SCH_B',
+      'SCH_3',
+      'F4868',
+    ]);
   });
 
   it('emits non-blocking WARN_FBAR_REQUIRED when foreign accounts exist or exceed $10,000', () => {
@@ -150,7 +160,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-        signals: { hasRentalRealEstate: true },
+        signals: { hasForeignTaxesPaid: true },
       },
     ];
 
@@ -198,11 +208,11 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       wantsToItemizeDeductions: true,
     });
     const blockedFormIds = new Set(mixed.blockedForms.map((b) => b.formId));
-    expect(blockedFormIds).toEqual(new Set(['SCH_E', 'F8582', 'F2555', 'F1116']));
+    expect(blockedFormIds).toEqual(new Set(['F2555', 'F1116']));
 
     const requiredFormIds = new Set(mixed.requiredForms.map((f) => f.formId));
     expect(requiredFormIds).toEqual(
-      new Set(['F1040', 'SCH_1', 'SCH_D', 'F8889', 'SCH_8812', 'SCH_A'])
+      new Set(['F1040', 'SCH_1', 'SCH_D', 'SCH_E', 'F8889', 'SCH_8812', 'SCH_A'])
     );
     expect(mixed.optionalForms.some((f) => f.formId === 'F8949')).toBe(true);
 

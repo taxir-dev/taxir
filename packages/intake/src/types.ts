@@ -119,6 +119,27 @@ export interface IntakeSignals {
   readonly nonException1LotCount?: number;
   readonly has1099DivCapGainDistributions?: boolean;
   readonly hasUnrecapturedSec1250OrCollectibles28PctGain?: boolean;
+  // Wave 3 Tier 2: Schedule E Rentals / Form 8582 PAL, Forms 8959 / 8960 / 6251 / 4868
+  readonly rentalPropertyCount?: number;
+  readonly hasPassiveRentalLosses?: boolean;
+  readonly hasPriorYearPassiveLossCarryforward?: boolean;
+  readonly hasActiveParticipationInRental?: boolean;
+  readonly claimsRealEstateProfessional?: boolean;
+  readonly hasVacationHomePersonalUse?: boolean;
+  readonly mfsLivedApartAllYear?: boolean;
+  readonly hasNewDepreciableRentalAsset?: boolean;
+  readonly approximateMagiUsd?: number;
+  readonly hasAdditionalMedicareTax8959?: boolean;
+  readonly approximateMedicareWagesUsd?: number;
+  readonly approximateNetSeEarningsUsd?: number;
+  readonly hasNiit8960?: boolean;
+  readonly approximateNetInvestmentIncomeUsd?: number;
+  readonly hasAmtPreferenceItems6251?: boolean;
+  readonly hasPrivateActivityBondInterest?: boolean;
+  readonly hasHighSaltItemizedDeductions?: boolean;
+  readonly hasIsoExercise3921?: boolean;
+  readonly requestingExtension4868?: boolean;
+  readonly outOfCountryOnDueDateInd?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */
@@ -204,6 +225,8 @@ export type BoxUnitSemantic =
   | 'Form8949Box'
   | 'CapitalGainTerm'
   | 'CapitalAssetClass'
+  | 'RentalPropertyType'
+  | 'Days'
   | 'Text';
 
 /** Guardrail trigger attached to an information-return box in the box catalog. */
@@ -277,6 +300,10 @@ export const RULE_FACT_TOPICS = [
   'amt',
   'niit',
   'medicare_surtax',
+  'rental_real_estate',
+  'passive_activity',
+  'real_estate_professional',
+  'vacation_home_personal_use',
   'feie',
   'ftc',
 ] as const;

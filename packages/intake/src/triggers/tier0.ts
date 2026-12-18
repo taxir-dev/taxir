@@ -34,6 +34,14 @@ import {
   assessTier1SeQbiCreditsIntake,
   buildTier1SeQbiCreditsFormTriggers,
 } from './tier1-se-qbi-credits.js';
+import {
+  assessTier2RentalsPalIntake,
+  buildTier2RentalsPalFormTriggers,
+} from './tier2-rentals-pal.js';
+import {
+  assessTier2SurtaxesAmtIntake,
+  buildTier2SurtaxesAmtFormTriggers,
+} from './tier2-surtaxes-amt.js';
 
 function normalizeCodes(codes: readonly string[] | undefined): Set<string> {
   const result = new Set<string>();
@@ -350,22 +358,7 @@ export function assessIntake(
     );
   }
 
-  // 9. Complex Out-of-Scope Tier 2–4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
-  if (signals.hasRentalRealEstate === true) {
-    addBlockedForm(
-      'SCH_E',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Rental real estate and royalty income/loss (Schedule E) requires Tier 2 support.',
-      getFormAuthority(taxYear, 'SCH_E')
-    );
-    addBlockedForm(
-      'F8582',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Passive activity loss limitations (Form 8582) require Tier 2 support.',
-      getFormAuthority(taxYear, 'F8582')
-    );
-  }
-
+  // 9. Complex Out-of-Scope Tier 3–4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
   if (signals.hasForeignEarnedIncomeOrPresence === true) {
     addBlockedForm(
       'F2555',
@@ -513,15 +506,19 @@ export function assessIntake(
     );
   }
 
-  // 12. Merge Wave 2 Tier 1 discovery modules (2A SE/QBI/Credits, 2B OBBBA Itemized, 2C Investments)
+  // 12. Merge Wave 2 Tier 1 + Wave 3 Tier 2 discovery modules
   const seQbiAssessment = assessTier1SeQbiCreditsIntake(signals, taxYear);
   const obbbaAssessment = assessObbbaItemizedIntake(signals, taxYear);
   const investAssessment = assessTier1InvestmentsIntake(signals, taxYear);
+  const tier2RentalsAssessment = assessTier2RentalsPalIntake(signals, taxYear);
+  const tier2SurtaxesAssessment = assessTier2SurtaxesAmtIntake(signals, taxYear);
 
   for (const reqForm of [
     ...seQbiAssessment.requiredForms,
     ...obbbaAssessment.requiredForms,
     ...investAssessment.requiredForms,
+    ...tier2RentalsAssessment.requiredForms,
+    ...tier2SurtaxesAssessment.requiredForms,
   ]) {
     if (reqForm.formId === 'F1040' && isNonresidentOrDual) {
       continue;
@@ -533,11 +530,17 @@ export function assessIntake(
     ...seQbiAssessment.optionalForms,
     ...obbbaAssessment.optionalForms,
     ...investAssessment.optionalForms,
+    ...tier2RentalsAssessment.optionalForms,
+    ...tier2SurtaxesAssessment.optionalForms,
   ]) {
     addOptionalForm(optForm.formId, optForm.reason, optForm.authorityRef);
   }
 
-  for (const blocked of obbbaAssessment.blockedForms) {
+  for (const blocked of [
+    ...obbbaAssessment.blockedForms,
+    ...tier2RentalsAssessment.blockedForms,
+    ...tier2SurtaxesAssessment.blockedForms,
+  ]) {
     addBlockedForm(blocked.formId, blocked.lintCode, blocked.reason, blocked.authorityRef);
   }
 
@@ -545,6 +548,8 @@ export function assessIntake(
     ...seQbiAssessment.warnings,
     ...obbbaAssessment.warnings,
     ...investAssessment.warnings,
+    ...tier2RentalsAssessment.warnings,
+    ...tier2SurtaxesAssessment.warnings,
   ]) {
     addWarning(warn);
   }
@@ -553,6 +558,8 @@ export function assessIntake(
     ...seQbiAssessment.requiredDocuments,
     ...obbbaAssessment.requiredDocuments,
     ...investAssessment.requiredDocuments,
+    ...tier2RentalsAssessment.requiredDocuments,
+    ...tier2SurtaxesAssessment.requiredDocuments,
   ]) {
     addDocument(doc.docType, doc.required, doc.targetForms, doc.reason, doc.authorityRef);
   }
@@ -719,25 +726,24 @@ export function buildTier0FormTriggers(
     },
     {
       triggerId: 'gate_complex_forms',
-      formId: 'SCH_E',
+      formId: 'F2555',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
-        'hasRentalRealEstate === true',
         'hasForeignEarnedIncomeOrPresence === true',
         'hasForeignTaxesPaid === true',
         'hasScheduleK1 === true',
         'hasForm8938SpecifiedForeignAssets === true',
       ],
-      reason: 'Tier 2–4 forms and schedules outside Tier 0/Tier 1 scope are deterministically blocked.',
-      authorityRef: getFormAuthority(taxYear, 'SCH_E'),
+      reason: 'Tier 3–4 forms and schedules outside Tier 0–2 scope are deterministically blocked.',
+      authorityRef: getFormAuthority(taxYear, 'F2555'),
     },
   ];
 }
 
 /**
- * Builds the complete declarative form-trigger catalog across Tier 0 and all Tier 1
- * Wave 2A/2B/2C schedules and advisories, deduplicated by `triggerId`.
+ * Builds the complete declarative form-trigger catalog across Tier 0, Tier 1,
+ * and Tier 2 schedules and advisories, deduplicated by `triggerId`.
  */
 export function buildAllFormTriggers(
   taxYear: TaxYear = TAX_YEAR
@@ -750,6 +756,8 @@ export function buildAllFormTriggers(
     ...buildTier1SeQbiCreditsFormTriggers(taxYear),
     ...buildTier1ObbbaItemizedFormTriggers(taxYear),
     ...buildTier1InvestmentFormTriggers(taxYear),
+    ...buildTier2RentalsPalFormTriggers(taxYear),
+    ...buildTier2SurtaxesAmtFormTriggers(taxYear),
   ]) {
     if (seen.has(trigger.triggerId)) {
       continue;

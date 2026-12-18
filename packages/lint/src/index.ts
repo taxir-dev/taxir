@@ -38,6 +38,25 @@ import {
   type CapitalAssetsLintFinding,
 } from './rules/capital-assets.js';
 import {
+  TIER2_RENTALS_PAL_LINT_CODES,
+  checkPalLossSuspendedCarryforward,
+  checkScheduleEPersonalUseVacationHomeLimit,
+  checkScheduleERealEstateProUnverified,
+  evaluateTier2RentalsPalLint,
+  type Tier2RentalsPalLintCode,
+  type Tier2RentalsPalLintContext,
+  type Tier2RentalsPalLintFinding,
+} from './rules/tier2-rentals-pal.js';
+import {
+  TIER2_SURTAXES_AMT_LINT_CODES,
+  checkForm6251SaltDrivenAmtApplied,
+  checkForm8959Qss200kThresholdApplied,
+  checkForm8960Qss250kThresholdApplied,
+  evaluateTier2SurtaxesAmtLint,
+  type Tier2SurtaxesAmtLintCode,
+  type Tier2SurtaxesAmtLintContext,
+} from './rules/tier2-surtaxes-amt.js';
+import {
   checkCharitableFloorCarryoverAddBack,
   checkMfsSpouseItemizesValidation,
   checkSaltCapPhaseoutApplied,
@@ -122,12 +141,26 @@ export function lintReturn(
   });
   const obbbaItemizedFindings = evaluateObbbaItemizedLint(input, ruleset, computed?.forms.pass3);
   const capitalAssetsFindings = evaluateCapitalAssetsLint(input, ruleset);
+  const tier2RentalsPalFindings = evaluateTier2RentalsPalLint(input, ruleset, {
+    scheduleE: computed?.forms.scheduleE,
+    form8582: computed?.forms.form8582,
+  });
+  const tier2SurtaxesAmtFindings = evaluateTier2SurtaxesAmtLint(input, ruleset, {
+    form8959: computed?.forms.form8959,
+    form8960: computed?.forms.form8960,
+    form6251: computed?.forms.form6251,
+    pass3: computed?.forms.pass3,
+    regularTaxLine16Dollars: computed?.forms.f1040.line16Tax,
+    agiDollars: computed?.forms.f1040.line11AdjustedGrossIncome,
+  });
 
   const findings: LintFinding[] = [...scopeFindings, ...anomalyFindings];
   for (const finding of [
     ...tier1SeQbiCreditsFindings,
     ...obbbaItemizedFindings,
     ...capitalAssetsFindings,
+    ...tier2RentalsPalFindings,
+    ...tier2SurtaxesAmtFindings,
   ]) {
     appendFindingWithMerge(findings, finding);
   }
@@ -206,6 +239,16 @@ export {
   checkSpecialRateBucketsLongTermOnly,
   checkForm8949Exception2StatementAdvisory,
   checkScheduleDTaxWorksheetAdvisory,
+  TIER2_RENTALS_PAL_LINT_CODES,
+  evaluateTier2RentalsPalLint,
+  checkPalLossSuspendedCarryforward,
+  checkScheduleEPersonalUseVacationHomeLimit,
+  checkScheduleERealEstateProUnverified,
+  TIER2_SURTAXES_AMT_LINT_CODES,
+  evaluateTier2SurtaxesAmtLint,
+  checkForm8959Qss200kThresholdApplied,
+  checkForm8960Qss250kThresholdApplied,
+  checkForm6251SaltDrivenAmtApplied,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,
@@ -225,5 +268,10 @@ export type {
   ObbbaItemizedLintFinding,
   CapitalAssetsLintCode,
   CapitalAssetsLintFinding,
+  Tier2RentalsPalLintCode,
+  Tier2RentalsPalLintFinding,
+  Tier2RentalsPalLintContext,
+  Tier2SurtaxesAmtLintCode,
+  Tier2SurtaxesAmtLintContext,
   IrsRejectCode,
 };

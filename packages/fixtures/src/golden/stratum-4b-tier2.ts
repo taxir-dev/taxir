@@ -333,12 +333,14 @@ export function computeForm8582Reference(
   let nonPassiveRealEstateNet = ZERO_DOLLARS;
   let nonPassiveRoyaltiesNet = ZERO_DOLLARS;
 
+  let priorAbsorbedByFormerPassive = ZERO_DOLLARS;
   for (const detail of schE.details) {
     const net = detail.computed.netIncomeOrLossBeforePalDollars;
     const prior = detail.computed.priorYearUnallowedLossDollars;
 
     if (detail.isRoyalty) {
       nonPassiveRoyaltiesNet = addDollars(nonPassiveRoyaltiesNet, net);
+      passivePriorPropertyUnallowed = addDollars(passivePriorPropertyUnallowed, prior);
       continue;
     }
 
@@ -347,6 +349,7 @@ export function computeForm8582Reference(
       // Any prior-year suspended passive loss on that property can still offset its current positive income.
       if (prior > 0 && net > 0) {
         const priorUsed = minDollars(prior, net);
+        priorAbsorbedByFormerPassive = addDollars(priorAbsorbedByFormerPassive, priorUsed);
         nonPassiveRealEstateNet = addDollars(nonPassiveRealEstateNet, subDollars(net, priorUsed));
         const remainingPrior = subDollars(prior, priorUsed);
         if (remainingPrior > 0) {
@@ -389,22 +392,26 @@ export function computeForm8582Reference(
   }
   const activeNetAfterPrior = subDollars(activePassiveNet, activePriorUnallowed);
 
-  // Form 8582 Line 7 MAGI: AGI figured without any passive activity loss
+  // Form 8582 Line 7 MAGI: AGI figured without passive loss or IRC § 469(c)(7) RE Pro loss
   const netNonPassiveSchE = addDollars(nonPassiveRealEstateNet, nonPassiveRoyaltiesNet);
+  const nonPassiveIncomeForMagi = addDollars(
+    maxDollars(ZERO_DOLLARS, nonPassiveRealEstateNet),
+    nonPassiveRoyaltiesNet
+  );
   const positivePassiveNetForMagi = maxDollars(ZERO_DOLLARS, overallPassiveNetAfterPrior);
   const modifiedAgiForPalDollars = maxDollars(
     ZERO_DOLLARS,
-    addDollars(nonRentalNonPassiveAgiDollars, netNonPassiveSchE, positivePassiveNetForMagi)
+    addDollars(nonRentalNonPassiveAgiDollars, nonPassiveIncomeForMagi, positivePassiveNetForMagi)
   );
 
   const mfsLivedTogether =
     status === 'MFS' && !(input.passiveActivity?.mfsLivedApartAllYearInd ?? false);
-  const specialAllowanceMaxDollars = mfsLivedTogether
+  const statutoryAllowanceCap = mfsLivedTogether
     ? ZERO_DOLLARS
     : passiveRules.specialAllowanceByStatus[status].value;
 
   let phasedOutAllowance = ZERO_DOLLARS;
-  if (specialAllowanceMaxDollars > 0) {
+  if (statutoryAllowanceCap > 0) {
     const phaseoutStart = passiveRules.magiPhaseoutStartByStatus[status].value;
     const excessMagi = maxDollars(ZERO_DOLLARS, subDollars(modifiedAgiForPalDollars, phaseoutStart));
     const phaseoutReduction = multiplyDollarsByRateBpsToDollars(
@@ -413,17 +420,21 @@ export function computeForm8582Reference(
     );
     phasedOutAllowance = maxDollars(
       ZERO_DOLLARS,
-      subDollars(specialAllowanceMaxDollars, phaseoutReduction)
+      subDollars(statutoryAllowanceCap, phaseoutReduction)
     );
   }
 
+  const specialAllowanceEligible =
+    hasActivePassiveRental && activeNetAfterPrior < 0 && overallPassiveNetAfterPrior < 0;
+  const specialAllowanceMaxDollars = specialAllowanceEligible ? phasedOutAllowance : ZERO_DOLLARS;
+
   let specialAllowanceAllowedDollars = ZERO_DOLLARS;
-  if (phasedOutAllowance > 0 && activeNetAfterPrior < 0 && overallPassiveNetAfterPrior < 0) {
+  if (specialAllowanceMaxDollars > 0) {
     const activeLossMag = wholeDollarsFromBigInt(-BigInt(activeNetAfterPrior));
     const overallLossMag = wholeDollarsFromBigInt(-BigInt(overallPassiveNetAfterPrior));
     specialAllowanceAllowedDollars = minDollars(
       minDollars(activeLossMag, overallLossMag),
-      phasedOutAllowance
+      specialAllowanceMaxDollars
     );
   }
 
@@ -446,15 +457,19 @@ export function computeForm8582Reference(
     }
   }
 
+  const priorYearUnallowedPassiveLossAppliedDollars = addDollars(
+    priorAbsorbedByFormerPassive,
+    minDollars(totalPriorUnallowedDollars, allowablePassiveLossDollars)
+  );
   const netScheduleEToSchedule1Line5Dollars = addDollars(netPassiveAfterPal, netNonPassiveSchE);
   const isAttached =
-    passiveLossesSum > 0 || totalPriorUnallowedDollars > 0;
+    passiveLossesSum > 0 || totalPriorUnallowedDollars > 0 || priorAbsorbedByFormerPassive > 0;
 
   return Object.freeze({
     summary: Object.freeze({
       isAttached,
       totalRentalNetBeforePalDollars: schE.summary.totalRentalNetBeforePalDollars,
-      priorYearUnallowedPassiveLossAppliedDollars: totalPriorUnallowedDollars,
+      priorYearUnallowedPassiveLossAppliedDollars,
       modifiedAgiForPalDollars,
       specialAllowanceMaxDollars,
       specialAllowanceAllowedDollars,
@@ -875,10 +890,23 @@ export function computeForm4868Reference(
 ): ComputedForm4868Tier2 {
   const ext = input.extension4868;
   const payingCents = ext?.amountPaidWithExtensionCents ?? input.payments.extensionPaymentCents;
+  const outOfCountryOnDueDateInd = Boolean(ext?.outOfCountryOnDueDateInd);
   const isAttached =
     Boolean(ext?.requestingExtensionInd) ||
+    outOfCountryOnDueDateInd ||
     payingCents > 0 ||
-    input.payments.extensionPaymentCents > 0;
+    ext?.estimatedTotalTaxLiabilityCents !== undefined;
+
+  if (!isAttached) {
+    return Object.freeze({
+      isAttached: false,
+      estimatedTotalTaxDollars: ZERO_DOLLARS,
+      totalPaymentsDollars: ZERO_DOLLARS,
+      balanceDueDollars: ZERO_DOLLARS,
+      amountPayingWithExtensionDollars: ZERO_DOLLARS,
+      outOfCountryOnDueDateInd: false,
+    });
+  }
 
   const estimatedTotalTaxDollars =
     ext?.estimatedTotalTaxLiabilityCents !== undefined
@@ -897,7 +925,7 @@ export function computeForm4868Reference(
     totalPaymentsDollars: preExtensionPaymentsDollars,
     balanceDueDollars,
     amountPayingWithExtensionDollars,
-    outOfCountryOnDueDateInd: Boolean(ext?.outOfCountryOnDueDateInd),
+    outOfCountryOnDueDateInd,
   });
 }
 
@@ -936,21 +964,22 @@ export function evaluateTier2LintReference(params: {
   }
   if (
     input.header.filingStatus === 'QSS' &&
-    form8960.netInvestmentIncomeDollars > 0 &&
-    form8960.magiWithForm2555AddBackDollars >
-      ruleset.additionalMedicareTax.thresholdByStatus.QSS.value &&
-    form8960.magiWithForm2555AddBackDollars <= ruleset.niit.thresholdByStatus.QSS.value
+    form8960.isAttached &&
+    form8960.netInvestmentIncomeTaxLine17Dollars > 0
   ) {
     codes.push('INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED');
   }
-  if (scheduleA.isAttached && scheduleA.effectiveSaltCapDollars < ruleset.scheduleA.saltBaseCapByStatus[input.header.filingStatus].value && scheduleA.totalSaltPaidDollars > scheduleA.effectiveSaltCapDollars) {
+  if (
+    scheduleA.isAttached &&
+    scheduleA.effectiveSaltCapDollars < ruleset.scheduleA.saltBaseCapByStatus[input.header.filingStatus].value &&
+    scheduleA.totalSaltPaidDollars > scheduleA.effectiveSaltCapDollars
+  ) {
     codes.push('INFO_SALT_CAP_PHASEOUT_APPLIED');
   }
   if (
     form6251.amtTaxLine11Dollars > 0 &&
     form6251.saltAddBackDollars > 0 &&
-    form6251.otherAmtAdjustmentsDollars === 0 &&
-    form6251.privateActivityBondInterestDollars === 0
+    scheduleA.isAttached
   ) {
     codes.push('INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED');
   }
@@ -1592,13 +1621,13 @@ function makeZeroSchE(): ComputedScheduleETier2 {
   };
 }
 
-function makeZeroForm8582(magi = 0, maxAllow = 25_000): ComputedForm8582Tier2 {
+function makeZeroForm8582(magi = 0, _maxAllow = 0): ComputedForm8582Tier2 {
   return {
     isAttached: false,
     totalRentalNetBeforePalDollars: wholeDollars(0),
     priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(0),
     modifiedAgiForPalDollars: wholeDollars(magi),
-    specialAllowanceMaxDollars: wholeDollars(maxAllow),
+    specialAllowanceMaxDollars: wholeDollars(0),
     specialAllowanceAllowedDollars: wholeDollars(0),
     allowablePassiveLossDollars: wholeDollars(0),
     suspendedPassiveLossCarryforwardOutDollars: wholeDollars(0),
@@ -1632,12 +1661,12 @@ function makeZeroForm8960(threshold: number, nii: number, magi: number): Compute
   };
 }
 
-function makeZeroForm4868(estTax: number, totalPayments: number): ComputedForm4868Tier2 {
+function makeZeroForm4868(_estTax = 0, _totalPayments = 0): ComputedForm4868Tier2 {
   return {
     isAttached: false,
-    estimatedTotalTaxDollars: wholeDollars(estTax),
-    totalPaymentsDollars: wholeDollars(totalPayments),
-    balanceDueDollars: wholeDollars(Math.max(0, estTax - totalPayments)),
+    estimatedTotalTaxDollars: wholeDollars(0),
+    totalPaymentsDollars: wholeDollars(0),
+    balanceDueDollars: wholeDollars(0),
     amountPayingWithExtensionDollars: wholeDollars(0),
     outOfCountryOnDueDateInd: false,
   };
@@ -1961,7 +1990,7 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
         totalRentalNetBeforePalDollars: wholeDollars(-20_000),
         priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(8_000),
         modifiedAgiForPalDollars: wholeDollars(124_000),
-        specialAllowanceMaxDollars: wholeDollars(25_000),
+        specialAllowanceMaxDollars: wholeDollars(13_000),
         specialAllowanceAllowedDollars: wholeDollars(13_000),
         allowablePassiveLossDollars: wholeDollars(13_000),
         suspendedPassiveLossCarryforwardOutDollars: wholeDollars(15_000),
@@ -2318,10 +2347,7 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       },
       form4868: makeZeroForm4868(30_564, 31_054),
       attachedForms: ['F1040', 'SCH_B', 'SCH_2', 'F8959'],
-      expectedTier2LintCodes: [
-        'INFO_FORM_8959_QSS_200K_THRESHOLD_APPLIED',
-        'INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED',
-      ],
+      expectedTier2LintCodes: ['INFO_FORM_8959_QSS_200K_THRESHOLD_APPLIED'],
     },
   },
 
@@ -2542,7 +2568,7 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       },
       form4868: makeZeroForm4868(328_269, 112_250),
       attachedForms: ['F1040', 'SCH_2', 'SCH_A', 'SCH_D', 'F8959', 'F8960', 'F6251'],
-      expectedTier2LintCodes: ['INFO_SALT_CAP_PHASEOUT_APPLIED'],
+      expectedTier2LintCodes: ['INFO_SALT_CAP_PHASEOUT_APPLIED', 'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED'],
     },
   },
 
@@ -2651,8 +2677,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
         isAttached: false,
         totalRentalNetBeforePalDollars: wholeDollars(-30_000),
         priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(0),
-        modifiedAgiForPalDollars: wholeDollars(246_000),
-        specialAllowanceMaxDollars: wholeDollars(25_000),
+        modifiedAgiForPalDollars: wholeDollars(276_000),
+        specialAllowanceMaxDollars: wholeDollars(0),
         specialAllowanceAllowedDollars: wholeDollars(0),
         allowablePassiveLossDollars: wholeDollars(0),
         suspendedPassiveLossCarryforwardOutDollars: wholeDollars(0),
@@ -2764,7 +2790,7 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       form8582: {
         isAttached: true,
         totalRentalNetBeforePalDollars: wholeDollars(-20_000),
-        priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(8_000),
+        priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(0),
         modifiedAgiForPalDollars: wholeDollars(60_000),
         specialAllowanceMaxDollars: wholeDollars(0),
         specialAllowanceAllowedDollars: wholeDollars(0),
@@ -2852,9 +2878,9 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       form8582: {
         isAttached: true,
         totalRentalNetBeforePalDollars: wholeDollars(-20_000),
-        priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(8_000),
+        priorYearUnallowedPassiveLossAppliedDollars: wholeDollars(7_500),
         modifiedAgiForPalDollars: wholeDollars(60_000),
-        specialAllowanceMaxDollars: wholeDollars(12_500),
+        specialAllowanceMaxDollars: wholeDollars(7_500),
         specialAllowanceAllowedDollars: wholeDollars(7_500),
         allowablePassiveLossDollars: wholeDollars(7_500),
         suspendedPassiveLossCarryforwardOutDollars: wholeDollars(20_500),
@@ -3192,7 +3218,7 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       },
       form4868: makeZeroForm4868(293_367, 112_250),
       attachedForms: ['F1040', 'SCH_2', 'SCH_A', 'SCH_D', 'F8959', 'F8960', 'F6251'],
-      expectedTier2LintCodes: ['INFO_SALT_CAP_PHASEOUT_APPLIED'],
+      expectedTier2LintCodes: ['INFO_SALT_CAP_PHASEOUT_APPLIED', 'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED'],
     },
   },
 ];

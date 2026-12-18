@@ -54,6 +54,7 @@ export interface Form8960Tier2Params {
   readonly scheduleD?: ComputedScheduleDTier1;
   readonly scheduleE?: ComputedScheduleETier2;
   readonly form8582?: ComputedForm8582Tier2;
+  readonly netPassiveRentalAndRoyaltiesDollars?: WholeDollars;
   readonly scheduleA?: ComputedScheduleATier1;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly record?: AuditTraceRecorder;
@@ -357,11 +358,13 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
       : (params.capitalGainDistributionsDollars ?? snapshot!.line7aCapitalGainOrLossDollars);
 
   const netPassiveRentalDollars =
-    params.form8582 !== undefined
-      ? params.form8582.netScheduleEToSchedule1Line5Dollars
-      : params.scheduleE !== undefined
-        ? maxDollars(ZERO_DOLLARS, params.scheduleE.totalRentalNetBeforePalDollars)
-        : (snapshot?.netScheduleELine5Dollars ?? ZERO_DOLLARS);
+    params.netPassiveRentalAndRoyaltiesDollars !== undefined
+      ? params.netPassiveRentalAndRoyaltiesDollars
+      : params.form8582 !== undefined
+        ? params.form8582.netScheduleEToSchedule1Line5Dollars
+        : params.scheduleE !== undefined
+          ? maxDollars(ZERO_DOLLARS, params.scheduleE.totalRentalNetBeforePalDollars)
+          : (snapshot?.netScheduleELine5Dollars ?? ZERO_DOLLARS);
 
   const grossInvestmentIncomeDollars = addDollars(
     taxableInterestDollars,

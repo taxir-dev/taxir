@@ -278,20 +278,12 @@ export function computeForm8582Tier2(
   );
 
   if (extraReturnLevelPriorDollars > 0) {
-    let remainingExtra = extraReturnLevelPriorDollars;
-    // Former-passive RE Pro income (if any) can absorb return-level prior-year passive carryforward first under § 469(f)(1)(A).
-    if (reProNonPassiveNet > 0 && !hasActivePassiveRental && line1aIncome === 0 && line3aIncome === 0) {
-      const absorbed = minDollars(reProNonPassiveNet, remainingExtra);
-      formerPassivePriorLossAbsorbed = addDollars(formerPassivePriorLossAbsorbed, absorbed);
-      reProNonPassiveNet = subDollars(reProNonPassiveNet, absorbed);
-      remainingExtra = subDollars(remainingExtra, absorbed);
-    }
-    if (remainingExtra > 0) {
-      if (hasActivePassiveRental) {
-        line1cPriorLossMag = addDollars(line1cPriorLossMag, remainingExtra);
-      } else {
-        line3cPriorLossMag = addDollars(line3cPriorLossMag, remainingExtra);
-      }
+    // Only property-attributed prior passive losses absorb same-activity RE Pro income under IRC § 469(f)(1)(A);
+    // unattributed return-level prior passive carryforwards remain in the Form 8582 passive loss pool.
+    if (hasActivePassiveRental) {
+      line1cPriorLossMag = addDollars(line1cPriorLossMag, extraReturnLevelPriorDollars);
+    } else {
+      line3cPriorLossMag = addDollars(line3cPriorLossMag, extraReturnLevelPriorDollars);
     }
   }
 

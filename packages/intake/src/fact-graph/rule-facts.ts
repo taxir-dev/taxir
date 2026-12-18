@@ -6,6 +6,8 @@ import {
 } from '@taxir/core';
 import { getFormAuthority } from '../authorities.js';
 import { getObbbaItemizedRuleFacts } from '../triggers/tier1-obbba-itemized.js';
+import { getTier2RentalsPalRuleFacts } from '../triggers/tier2-rentals-pal.js';
+import { getTier2SurtaxesAmtRuleFacts } from '../triggers/tier2-surtaxes-amt.js';
 import type { RuleFactCard, RuleFactQuery } from '../types.js';
 
 function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
@@ -294,14 +296,18 @@ function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
     authorityRef: ruleset.hsa.selfLimitDollars.authority,
   });
 
-  // 8. Wave 2B OBBBA Itemized & Schedule 1-A Part V Rule Facts (salt_cap, sec68, senior_deduction)
+  // 8. Wave 2B & Wave 3 Tier 2 Rule Facts
   const seenFactIds = new Set(cards.map((c) => c.factId));
-  for (const card of getObbbaItemizedRuleFacts({}, taxYear)) {
+  for (const card of [
+    ...getObbbaItemizedRuleFacts({}, taxYear),
+    ...getTier2RentalsPalRuleFacts({}, taxYear),
+    ...getTier2SurtaxesAmtRuleFacts({}, taxYear),
+  ]) {
     if (seenFactIds.has(card.factId)) {
       continue;
     }
     seenFactIds.add(card.factId);
-    cards.push(card);
+    cards.push(card as RuleFactCard);
   }
 
   return cards;

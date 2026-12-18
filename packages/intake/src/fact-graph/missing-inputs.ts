@@ -15,6 +15,8 @@ import { getFormAuthority, makeFormLineAuthority } from '../authorities.js';
 import { getInvestmentMissingInputs } from '../triggers/tier1-investments.js';
 import { getObbbaItemizedMissingInputs } from '../triggers/tier1-obbba-itemized.js';
 import { getTier1SeQbiCreditsMissingInputs } from '../triggers/tier1-se-qbi-credits.js';
+import { getTier2RentalsPalMissingInputs } from '../triggers/tier2-rentals-pal.js';
+import { getTier2SurtaxesAmtMissingInputs } from '../triggers/tier2-surtaxes-amt.js';
 import { assessIntake } from '../triggers/tier0.js';
 import type {
   IntakeSignals,
@@ -407,9 +409,6 @@ export function getMissingInputs(
       taxableInterestCents += nonNegativeIntOrZero(slip?.box3UsSavingsBondsTreasuryCents);
       taxExemptInterestCents += nonNegativeIntOrZero(slip?.box8TaxExemptInterestCents);
 
-      if (nonNegativeIntOrZero(slip?.box9SpecifiedPrivateActivityBondInterestCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
       if (nonNegativeIntOrZero(slip?.box6ForeignTaxPaidCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
         if (!isIsoCountryCode(slip?.foreignCountryCd)) {
@@ -852,10 +851,6 @@ export function getMissingInputs(
   }
 
   const complexTriggerKeys = [
-    'hasRentalOrRoyaltyScheduleE',
-    'hasAdditionalMedicareTax8959',
-    'hasNiit8960',
-    'hasAmtPreferenceItems6251',
     'claimsForm2555Feie',
     'claimsForm1116Ftc',
     'hasForm8938SpecifiedForeignAssets',
@@ -879,12 +874,18 @@ export function getMissingInputs(
     }
   }
 
-  // Merge Wave 2 Tier 1 branch-pruned missing inputs
+  // Merge Wave 2 Tier 1 + Wave 3 Tier 2 branch-pruned missing inputs
   const sePlan = getTier1SeQbiCreditsMissingInputs(partialReturn, signals);
   const obbbaPlan = getObbbaItemizedMissingInputs(partialReturn, signals);
   const investPlan = getInvestmentMissingInputs(partialReturn, signals);
+  const tier2RentalsPlan = getTier2RentalsPalMissingInputs(partialReturn, signals);
+  const tier2SurtaxesPlan = getTier2SurtaxesAmtMissingInputs(partialReturn, signals);
 
-  for (const code of obbbaPlan.activeBlockedCodes) {
+  for (const code of [
+    ...obbbaPlan.activeBlockedCodes,
+    ...tier2RentalsPlan.activeBlockedCodes,
+    ...tier2SurtaxesPlan.activeBlockedCodes,
+  ]) {
     blockedSet.add(code);
   }
 
@@ -900,6 +901,8 @@ export function getMissingInputs(
     ...sePlan.missingInputs,
     ...obbbaPlan.missingInputs,
     ...investPlan.missingInputs,
+    ...tier2RentalsPlan.missingInputs,
+    ...tier2SurtaxesPlan.missingInputs,
   ]) {
     if (!seenMissingPointers.has(item.pointer)) {
       seenMissingPointers.add(item.pointer);
@@ -912,6 +915,8 @@ export function getMissingInputs(
     ...sePlan.prunedBranches,
     ...obbbaPlan.prunedBranches,
     ...investPlan.prunedBranches,
+    ...tier2RentalsPlan.prunedBranches,
+    ...tier2SurtaxesPlan.prunedBranches,
   ]) {
     if (!seenBranchIds.has(branch.branchId)) {
       seenBranchIds.add(branch.branchId);
@@ -921,7 +926,7 @@ export function getMissingInputs(
 
   const activeBlockedCodes = HARD_STOP_LINT_CODES.filter((code) => blockedSet.has(code));
 
-  // 7. Resolved Tier 0 + Tier 1 Forms
+  // 7. Resolved Tier 0 + Tier 1 + Tier 2 Forms
   const resolvedFormSet = new Set<FormId>();
   if (!blockedSet.has('ERR_1040NR_OR_DUAL_STATUS')) {
     resolvedFormSet.add('F1040');
@@ -958,7 +963,12 @@ export function getMissingInputs(
     });
   }
 
-  for (const formId of [...obbbaPlan.resolvedForms, ...investPlan.resolvedForms]) {
+  for (const formId of [
+    ...obbbaPlan.resolvedForms,
+    ...investPlan.resolvedForms,
+    ...tier2RentalsPlan.resolvedForms,
+    ...tier2SurtaxesPlan.resolvedForms,
+  ]) {
     if (formId === 'F1040' && blockedSet.has('ERR_1040NR_OR_DUAL_STATUS')) {
       continue;
     }

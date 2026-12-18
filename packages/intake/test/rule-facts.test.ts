@@ -44,6 +44,13 @@ describe('getRuleFacts authoritative threshold and rule cards', () => {
           'qbi',
           'ctc',
           'hsa',
+          'amt',
+          'niit',
+          'medicare_surtax',
+          'rental_real_estate',
+          'passive_activity',
+          'real_estate_professional',
+          'vacation_home_personal_use',
         ])
       );
 

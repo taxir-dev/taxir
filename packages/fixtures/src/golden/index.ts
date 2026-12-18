@@ -6,12 +6,18 @@ import {
   STRATUM_4A_VARIANT_CASES,
   type Stratum4aGoldenCase,
 } from './stratum-4a-investments.js';
+import {
+  STRATUM_4B_GOLDEN_RETURNS,
+  STRATUM_4B_VARIANT_CASES,
+  type Stratum4bGoldenCase,
+} from './stratum-4b-tier2.js';
 import { STRATUM_6_GUARDRAIL_RETURNS, ALL_STRATUM_6_CASES, type Stratum6GuardrailCase } from './stratum-6-guardrails.js';
 
 export * from './stratum-1-tier0.js';
 export * from './stratum-2-obbba.js';
 export * from './stratum-3-se-qbi-credits.js';
 export * from './stratum-4a-investments.js';
+export * from './stratum-4b-tier2.js';
 export * from './stratum-6-guardrails.js';
 
 /** Complete Stratum 4a case suite (6 primary returns + 2 boundary variants = 8 cases). */
@@ -56,4 +62,23 @@ export const ALL_WAVE2_GOLDEN_CASES: readonly Wave2GoldenCase[] = [
   ...ALL_STRATUM_3_CASES,
   ...ALL_STRATUM_4A_CASES,
   ...ALL_STRATUM_6_CASES,
+];
+
+/** Union of all Wave 3 golden cases across Strata 1, 2, 3, 4a, 4b, and 6. */
+export type Wave3GoldenCase = Wave2GoldenCase | Stratum4bGoldenCase;
+
+/** Union of all 58 Wave 3 primary golden returns (`50 Wave 2 + 8 Stratum 4b = 58 / 80`). */
+export type Wave3PrimaryGoldenCase = Wave3GoldenCase;
+
+/** All 58 Wave 3 primary golden returns (`58 / 80` Tier 2 target milestone). */
+export const WAVE3_PRIMARY_GOLDEN_RETURNS: readonly Wave3PrimaryGoldenCase[] = [
+  ...WAVE2_PRIMARY_GOLDEN_RETURNS,
+  ...STRATUM_4B_GOLDEN_RETURNS,
+];
+
+/** Complete Wave 3 golden matrix (58 primary + 51 variants/paired TY2025 = 109 cases). */
+export const ALL_WAVE3_GOLDEN_CASES: readonly Wave3GoldenCase[] = [
+  ...ALL_WAVE2_GOLDEN_CASES,
+  ...STRATUM_4B_GOLDEN_RETURNS,
+  ...STRATUM_4B_VARIANT_CASES,
 ];

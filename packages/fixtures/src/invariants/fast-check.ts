@@ -539,6 +539,21 @@ export function assertAccountingConservation(
     fail(`Taxable income mismatch: ${f.line15TaxableIncome} !== ${expectedTi}`);
   }
 
+  if (f.line18TaxPlusSchedule2 !== undefined) {
+    const expected18 = f.line16Tax + (f.line17Schedule2PartITax ?? 0);
+    if (f.line18TaxPlusSchedule2 !== expected18) {
+      fail(`line18=${f.line18TaxPlusSchedule2} !== line16 (${f.line16Tax}) + line17 (${f.line17Schedule2PartITax ?? 0})`);
+    }
+    const expected22 = Math.max(0, f.line18TaxPlusSchedule2 - (f.line21TotalCredits ?? 0));
+    if ((f.line22TaxAfterCredits ?? f.line18TaxPlusSchedule2) !== expected22) {
+      fail(`line22=${f.line22TaxAfterCredits} !== max(0, line18 - line21)`);
+    }
+    const expected24 = expected22 + (f.line23OtherTaxes ?? 0);
+    if (f.line24TotalTax !== expected24) {
+      fail(`line24=${f.line24TotalTax} !== line22 (${expected22}) + line23 (${f.line23OtherTaxes ?? 0})`);
+    }
+  }
+
   const expected25a = roundCentsToDollars(
     sumCents(input.income.w2.map((w) => w.box2FedTaxWithheldCents))
   );
@@ -549,7 +564,9 @@ export function assertAccountingConservation(
       sumCents(input.income.retirement1099R.map((r) => r.box4FedTaxWithheldCents))
     )
   );
-  const expected25c = roundCentsToDollars(input.payments.otherFederalWithholdingCents);
+  const expected25c =
+    roundCentsToDollars(input.payments.otherFederalWithholdingCents) +
+    (computed.forms.form8959?.excessBox6MedicareWithholdingCreditLine24Dollars ?? 0);
   if (f.line25aWithheldW2 !== expected25a) {
     fail(`line25a=${f.line25aWithheldW2} !== expected ${expected25a}`);
   }

@@ -26,3 +26,23 @@ export {
   type Tier1InvestmentSignals,
   type Tier1InvestmentWarning,
 } from './tier1-investments.js';
+export {
+  TIER2_RENTALS_PAL_RULE_FACT_TOPICS,
+  assessTier2RentalsPalIntake,
+  buildTier2RentalsPalFormTriggers,
+  getTier2RentalsPalMissingInputs,
+  getTier2RentalsPalRuleFacts,
+  type Tier2RentalsPalIntakeAssessment,
+  type Tier2RentalsPalMissingInputPlan,
+  type Tier2RentalsPalRuleFactCard,
+  type Tier2RentalsPalRuleFactQuery,
+  type Tier2RentalsPalRuleFactTopic,
+  type Tier2RentalsPalSignals,
+} from './tier2-rentals-pal.js';
+export {
+  assessTier2SurtaxesAmtIntake,
+  buildTier2SurtaxesAmtFormTriggers,
+  getTier2SurtaxesAmtMissingInputs,
+  getTier2SurtaxesAmtRuleFacts,
+  type Tier2SurtaxesAmtSignals,
+} from './tier2-surtaxes-amt.js';

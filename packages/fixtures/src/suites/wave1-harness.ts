@@ -140,6 +140,8 @@ export function computedReturnToForm1040PdfInput(
     line14TotalDeductions: f.line14TotalDeductions,
     line15TaxableIncome: f.line15TaxableIncome,
     line16Tax: f.line16Tax,
+    line17Schedule2Line3Tax: f.line17Schedule2PartITax ?? 0,
+    line18TaxPlusSchedule2: f.line18TaxPlusSchedule2 ?? f.line16Tax,
     line19ChildTaxCredit: f.line19ChildTaxCredit ?? 0,
     line21TotalCredits: f.line21TotalCredits ?? 0,
     line22TaxAfterCredits: f.line22TaxAfterCredits ?? f.line16Tax,

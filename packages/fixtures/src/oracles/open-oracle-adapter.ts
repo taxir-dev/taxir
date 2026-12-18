@@ -188,6 +188,123 @@ function computeTier0ReferenceDeductionsDollars(
   return wholeDollars(standardDed + line12f + seniorDeduction);
 }
 
+function computeTier0OnlyStandardDeductionDollars(
+  input: TaxIRReturnInput
+): WholeDollars {
+  const ruleset = getRuleset(input.taxYear);
+  const { header } = input;
+  const status = header.filingStatus;
+  if (status === 'MFS' && header.spouseItemizes) {
+    return wholeDollars(0);
+  }
+  const base = ruleset.standardDeduction.baseByStatus[status].value;
+  const perCondition = ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].value;
+  let conditionCount = 0;
+  if (header.taxpayerAgeBand === '65_or_older') conditionCount += 1;
+  if (header.isBlind) conditionCount += 1;
+  if (status === 'MFJ') {
+    if (header.spouseAgeBand === '65_or_older') conditionCount += 1;
+    if (header.spouseIsBlind) conditionCount += 1;
+  }
+  const w2Wages = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
+  if (header.canBeClaimedAsDependent) {
+    const depMin = ruleset.standardDeduction.dependentMinimumDollars.value;
+    const depAddon = ruleset.standardDeduction.dependentEarnedIncomeAddonDollars.value;
+    return wholeDollars(Math.min(base, Math.max(depMin, w2Wages + depAddon)) + conditionCount * perCondition);
+  }
+  return wholeDollars(base + conditionCount * perCondition);
+}
+
+function computeReferenceTier2SurtaxAndAmt(params: {
+  readonly input: TaxIRReturnInput;
+  readonly agiDollars: WholeDollars;
+  readonly stdDedLine12eDollars: WholeDollars;
+  readonly totalDeductionsDollars: WholeDollars;
+  readonly regularTaxDollars: WholeDollars;
+  readonly niiGrossDollars: number;
+  readonly prefDollars: WholeDollars;
+}): { readonly amtTaxDollars: WholeDollars; readonly niitTaxDollars: WholeDollars } {
+  const {
+    input,
+    agiDollars,
+    stdDedLine12eDollars,
+    totalDeductionsDollars,
+    regularTaxDollars,
+    niiGrossDollars,
+    prefDollars,
+  } = params;
+  const ruleset = getRuleset(input.taxYear);
+  const status = input.header.filingStatus;
+
+  const niitThresh = ruleset.niit.thresholdByStatus[status].value;
+  const taxableNiiBase = Math.min(Math.max(0, niiGrossDollars), Math.max(0, agiDollars - niitThresh));
+  const niitTaxDollars = wholeDollarsFromBigInt(
+    roundRationalHalfUp(BigInt(taxableNiiBase) * BigInt(ruleset.niit.rateBps.value), 10_000n)
+  );
+
+  const amtRules = ruleset.amt;
+  const unflooredRegTi = agiDollars - totalDeductionsDollars;
+  const regularTiFloored = Math.max(0, unflooredRegTi);
+  let amti = unflooredRegTi + stdDedLine12eDollars;
+  const baseExemption = amtRules.exemptionByStatus[status].value;
+  const phaseoutStart = amtRules.phaseoutThresholdByStatus[status].value;
+  const phaseoutBps = amtRules.phaseoutRateBps.value;
+
+  if (status === 'MFS') {
+    const span = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(baseExemption) * 10_000n, BigInt(phaseoutBps)));
+    const cutoff = phaseoutStart + span;
+    if (amti > cutoff) {
+      const rawAdd = wholeDollarsFromBigInt(
+        roundRationalHalfUp(BigInt(amti - cutoff) * BigInt(phaseoutBps), 10_000n)
+      );
+      amti += Math.min(baseExemption, rawAdd);
+    }
+  }
+
+  const phaseoutRed = Math.min(
+    baseExemption,
+    wholeDollarsFromBigInt(
+      roundRationalHalfUp(BigInt(Math.max(0, amti - phaseoutStart)) * BigInt(phaseoutBps), 10_000n)
+    )
+  );
+  const amtExcess = Math.max(0, amti - (baseExemption - phaseoutRed));
+
+  let tmtDollars = 0;
+  if (amtExcess > 0) {
+    const split = amtRules.rate28ThresholdByStatus[status].value;
+    const rate26 = BigInt(amtRules.rate26Bps.value);
+    const rate28 = BigInt(amtRules.rate28Bps.value);
+    const bracketNum = (amt: number): bigint =>
+      BigInt(Math.min(amt, split)) * rate26 + BigInt(Math.max(0, amt - split)) * rate28;
+    const flatTmt = wholeDollarsFromBigInt(roundRationalHalfUp(bracketNum(amtExcess), 10_000n));
+
+    if (prefDollars <= 0) {
+      tmtDollars = flatTmt;
+    } else {
+      const qdcgtw = ruleset.qdcgtw[status];
+      const line16 = Math.min(amtExcess, prefDollars);
+      const line17 = Math.max(0, amtExcess - line16);
+      const line18Num = bracketNum(line17);
+      const regOrd = regularTiFloored <= 0 ? 0 : Math.max(0, regularTiFloored - prefDollars);
+      const room0 = Math.max(0, qdcgtw.zeroRateCeilingDollars - regOrd);
+      const at0 = Math.min(line16, room0);
+      const remAfter0 = line16 - at0;
+      const room15 = Math.max(0, qdcgtw.fifteenRateCeilingDollars - (regOrd + room0));
+      const at15 = Math.min(remAfter0, room15);
+      const at20 = Math.max(0, remAfter0 - at15);
+      const partIIITmt = wholeDollarsFromBigInt(
+        roundRationalHalfUp(line18Num + BigInt(at15) * 1500n + BigInt(at20) * 2000n, 10_000n)
+      );
+      tmtDollars = Math.min(flatTmt, partIIITmt);
+    }
+  }
+
+  return {
+    amtTaxDollars: wholeDollars(Math.max(0, tmtDollars - regularTaxDollars)),
+    niitTaxDollars,
+  };
+}
+
 /**
  * Pure TypeScript reference continuous-bracket oracle driver (always available offline).
  * Models academic microsimulation semantics: continuous ordinary bracket algebra
@@ -221,6 +338,7 @@ export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
       );
 
       const agiDollars = wholeDollars(wages + taxableInt + ordDiv + capGainDist);
+      const stdDedLine12e = computeTier0OnlyStandardDeductionDollars(input);
       const standardDeductionDollars = computeTier0ReferenceDeductionsDollars(input, agiDollars);
       const taxableIncomeDollars = wholeDollars(Math.max(0, agiDollars - standardDeductionDollars));
       const prefDollars = wholeDollars(qualDiv + Math.max(0, capGainDist));
@@ -240,6 +358,16 @@ export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
               ruleset
             );
 
+      const { amtTaxDollars, niitTaxDollars } = computeReferenceTier2SurtaxAndAmt({
+        input,
+        agiDollars,
+        stdDedLine12eDollars: stdDedLine12e,
+        totalDeductionsDollars: standardDeductionDollars,
+        regularTaxDollars,
+        niiGrossDollars: taxableInt + ordDiv + capGainDist,
+        prefDollars,
+      });
+
       return {
         engineId: 'reference-continuous',
         taxYear: input.taxYear,
@@ -247,7 +375,7 @@ export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
         standardDeductionDollars,
         taxableIncomeDollars,
         regularTaxDollars,
-        totalTaxDollars: regularTaxDollars,
+        totalTaxDollars: wholeDollars(regularTaxDollars + amtTaxDollars + niitTaxDollars),
       };
     },
   };
@@ -651,15 +779,20 @@ export async function runDifferentialOracleComparison(params: {
     ['totalTax', f1040.line24TotalTax, oracleOutput.totalTaxDollars],
   ];
 
+  const amtAbsorbsMidpointDelta = (f1040.line17Schedule2PartITax ?? 0) > 0;
   const reconciliations = pairs.map(([lineId, actualDollars, oracleDollars]) =>
     reconcileOracleDelta({
       lineId,
       actualDollars,
       oracleDollars,
-      taxableIncomeDollars: f1040.line15TaxableIncome,
+      taxableIncomeDollars:
+        lineId === 'totalTax' && amtAbsorbsMidpointDelta
+          ? wholeDollars(0)
+          : f1040.line15TaxableIncome,
       filingStatus: input.header.filingStatus,
       ruleset,
-      preferentialIncomeDollars: prefIncome,
+      preferentialIncomeDollars:
+        lineId === 'totalTax' && amtAbsorbsMidpointDelta ? wholeDollars(0) : prefIncome,
       registeredGap: registeredGaps?.[lineId],
     })
   );

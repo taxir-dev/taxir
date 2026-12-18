@@ -314,7 +314,8 @@ describe('Form 1040 Tier 0 calculateReturn (TY 2026 & TY 2025)', () => {
     expect(computed.forms.schedule3.line11ExcessSocialSecurityWithheldDollars).toBe(961);
     expect(f.line31Schedule3Line15Payments).toBe(1_361);
     expect(f.line33TotalPayments).toBe(30_611);
-    expect(computed.attachedForms).toEqual(['F1040', 'SCH_B', 'SCH_3']);
+    expect(computed.forms.form8960?.netInvestmentIncomeTaxLine17Dollars).toBe(160);
+    expect(computed.attachedForms).toEqual(['F1040', 'SCH_B', 'SCH_3', 'SCH_2', 'F8960']);
 
     expect(computed.stateHandoff).toEqual({
       federalAgiDollars: 204_200,

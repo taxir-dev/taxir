@@ -776,21 +776,27 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
         input: makeCleanReturn({
           income: {
             w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box9SpecifiedPrivateActivityBondInterestCents: cents(10_000) }],
-            dividends1099: [],
-          },
-        }),
-        expectedForm: 'F6251',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
             interest1099: [],
             dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box7ForeignTaxPaidCents: cents(500) }],
           },
         }),
         expectedForm: 'F1116',
+      },
+      {
+        input: makeCleanReturn({
+          income: {
+            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+            scheduleERentals: [
+              {
+                rental_ref: 'rental_1' as never,
+                propertyType: 'SINGLE_FAMILY',
+                newCurrentYearDepreciableAssetInd: true,
+                rentsReceivedCents: cents(2_000_000),
+              },
+            ],
+          },
+        }),
+        expectedForm: 'F4562',
       },
     ];
 
@@ -801,7 +807,24 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(finding?.blockedFormIds).toContain(expectedForm);
     }
 
-    const promotedTier1Flags = [
+    // Form 6251 Line 2g (1099-INT Box 9 Private Activity Bond interest) is supported in Tier 2
+    const pabReport = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [
+            {
+              payer_ref: payerRef('p_1'),
+              box1InterestIncomeCents: cents(50_000),
+              box9SpecifiedPrivateActivityBondInterestCents: cents(10_000),
+            },
+          ],
+        },
+      })
+    );
+    expect(pabReport.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+
+    const promotedTier1And2Flags = [
       'hasScheduleC',
       'hasCapitalAssetSales',
       'hasRetirementDistributions1099R',
@@ -809,18 +832,18 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasItemizedDeductionsScheduleA',
       'claimsChildOrDependentCredits8812',
       'hasQbiDeduction8995',
-    ] as const;
-
-    for (const flag of promotedTier1Flags) {
-      const report = lintReturn(makeCleanReturn({ scopeTriggers: { [flag]: true } }));
-      expect(report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
-    }
-
-    const tier2To4Flags = [
       'hasRentalOrRoyaltyScheduleE',
       'hasAdditionalMedicareTax8959',
       'hasNiit8960',
       'hasAmtPreferenceItems6251',
+    ] as const;
+
+    for (const flag of promotedTier1And2Flags) {
+      const report = lintReturn(makeCleanReturn({ scopeTriggers: { [flag]: true } }));
+      expect(report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
+
+    const tier3To4Flags = [
       'claimsForm2555Feie',
       'claimsForm1116Ftc',
       'hasForm8938SpecifiedForeignAssets',
@@ -837,7 +860,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasScheduleFOrH',
     ] as const;
 
-    for (const flag of tier2To4Flags) {
+    for (const flag of tier3To4Flags) {
       const report = lintReturn(makeCleanReturn({ scopeTriggers: { [flag]: true } }));
       expect(report.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
       expect(report.hardBlocked).toBe(true);

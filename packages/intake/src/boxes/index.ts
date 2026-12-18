@@ -5,6 +5,7 @@ import { F1099_B_BOX_CATALOG, get1099BBoxCatalog } from './f1099-b.js';
 import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
+import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
 
 export { W2_BOX_CATALOG, getW2BoxCatalog } from './w2.js';
@@ -31,8 +32,16 @@ export {
   type Form1099BBoxGuardrailTrigger,
   type Form1099BBoxUnitSemantic,
 } from './f1099-b.js';
+export {
+  SCHEDULE_E_BOX_CATALOG,
+  getScheduleEBoxCatalog,
+  getScheduleEBoxByPointer,
+  type ScheduleEBoxCatalogEntry,
+  type ScheduleEBoxDocType,
+  type ScheduleEBoxUnitSemantic,
+} from './schedule-e.js';
 
-/** Returns the complete Tier 0 + Tier 1 box catalog for `taxYear`. */
+/** Returns the complete Tier 0 + Tier 1 + Tier 2 box catalog for `taxYear`. */
 export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogEntry[] {
   return [
     ...getW2BoxCatalog(taxYear),
@@ -41,6 +50,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...get1099RBoxCatalog(taxYear),
     ...getForm1098BoxCatalog(taxYear),
     ...get1099BBoxCatalog(taxYear),
+    ...getScheduleEBoxCatalog(taxYear),
   ];
 }
 
@@ -57,6 +67,9 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F1098_BOX_CATALOG,
   ...F1099_B_BOX_CATALOG,
 ];
+
+/** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
+export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SCHEDULE_E_BOX_CATALOG];
 
 /** Returns catalog entries for a single information return or itemized receipt type. */
 export function getBoxesForDocument(
@@ -75,7 +88,10 @@ export function getBoxesForDocument(
     case '1098':
     case 'CHARITABLE_RECEIPT':
     case 'PAYMENT_RECORD':
-      return getForm1098BoxesByDocType(docType, taxYear);
+      return [
+        ...getForm1098BoxesByDocType(docType, taxYear),
+        ...getScheduleEBoxCatalog(taxYear).filter((entry) => entry.docType === docType),
+      ];
     case '1099_B':
       return get1099BBoxCatalog(taxYear);
   }

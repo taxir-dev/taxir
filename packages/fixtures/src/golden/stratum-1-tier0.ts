@@ -125,6 +125,10 @@ function makeF1040(
     | 'line10AdjustmentsToIncome'
     | 'line12fNonItemizerCharitableDeduction'
     | 'line13aSchedule1APartV'
+    | 'line17Schedule2PartITax'
+    | 'line18TaxPlusSchedule2'
+    | 'line22TaxAfterCredits'
+    | 'line23OtherTaxes'
     | 'line25bWithheld1099'
     | 'line25cWithheldOther'
     | 'line26EstimatedTaxPayments'
@@ -140,6 +144,10 @@ function makeF1040(
     line10AdjustmentsToIncome?: number;
     line12fNonItemizerCharitableDeduction?: number;
     line13aSchedule1APartV?: number;
+    line17Schedule2PartITax?: number;
+    line18TaxPlusSchedule2?: number;
+    line22TaxAfterCredits?: number;
+    line23OtherTaxes?: number;
     line25bWithheld1099?: number;
     line25cWithheldOther?: number;
     line26EstimatedTaxPayments?: number;
@@ -167,6 +175,18 @@ function makeF1040(
     line14TotalDeductions: wholeDollars(fields.line14TotalDeductions),
     line15TaxableIncome: wholeDollars(fields.line15TaxableIncome),
     line16Tax: wholeDollars(fields.line16Tax),
+    ...(fields.line17Schedule2PartITax !== undefined
+      ? { line17Schedule2PartITax: wholeDollars(fields.line17Schedule2PartITax) }
+      : {}),
+    ...(fields.line18TaxPlusSchedule2 !== undefined
+      ? { line18TaxPlusSchedule2: wholeDollars(fields.line18TaxPlusSchedule2) }
+      : {}),
+    ...(fields.line22TaxAfterCredits !== undefined
+      ? { line22TaxAfterCredits: wholeDollars(fields.line22TaxAfterCredits) }
+      : {}),
+    ...(fields.line23OtherTaxes !== undefined
+      ? { line23OtherTaxes: wholeDollars(fields.line23OtherTaxes) }
+      : {}),
     line24TotalTax: wholeDollars(fields.line24TotalTax),
     line25aWithheldW2: wholeDollars(fields.line25aWithheldW2),
     line25bWithheld1099: wholeDollars(fields.line25bWithheld1099 ?? 0),
@@ -769,23 +789,24 @@ export const STRATUM_1_GOLDEN_RETURNS: readonly Stratum1GoldenCase[] = [
         line14TotalDeductions: 32_200,
         line15TaxableIncome: 650_000,
         line16Tax: 89_987,
-        line24TotalTax: 89_987,
+        line17Schedule2PartITax: 0,
+        line18TaxPlusSchedule2: 89_987,
+        line22TaxAfterCredits: 89_987,
+        line23OtherTaxes: 16_424,
+        line24TotalTax: 106_411,
         line25aWithheldW2: 10_000,
         line25dTotalWithheld: 10_000,
         line26EstimatedTaxPayments: 75_000,
         line33TotalPayments: 85_000,
         line34Overpaid: 0,
         line35aRefunded: 0,
-        line37AmountYouOwe: 4_987,
+        line37AmountYouOwe: 21_411,
         taxComputationMethod: 'QDCGTW',
       }),
       scheduleB: makeSchB({ isAttached: true, partI: 0, partII: 550_000 }),
       schedule3: makeSch3({ isAttached: false }),
-      attachedForms: ['F1040', 'SCH_B'],
-      expectedLint: {
-        ...defaultCleanLint(),
-        allowTier2NiitScopeGateInTier0: true,
-      },
+      attachedForms: ['F1040', 'SCH_B', 'SCH_2', 'F8960'],
+      expectedLint: defaultCleanLint(),
     },
   },
 
@@ -1587,23 +1608,24 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
         line14TotalDeductions: 16_100,
         line15TaxableIncome: 600_000,
         line16Tax: 88_663,
-        line24TotalTax: 88_663,
+        line17Schedule2PartITax: 298,
+        line18TaxPlusSchedule2: 88_961,
+        line22TaxAfterCredits: 88_961,
+        line23OtherTaxes: 15_812,
+        line24TotalTax: 104_773,
         line25aWithheldW2: 5_000,
         line25dTotalWithheld: 5_000,
         line26EstimatedTaxPayments: 80_000,
         line33TotalPayments: 85_000,
         line34Overpaid: 0,
         line35aRefunded: 0,
-        line37AmountYouOwe: 3_663,
+        line37AmountYouOwe: 19_773,
         taxComputationMethod: 'QDCGTW',
       }),
       scheduleB: makeSchB({ isAttached: true, partI: 0, partII: 500_000 }),
       schedule3: makeSch3({ isAttached: false }),
-      attachedForms: ['F1040', 'SCH_B'],
-      expectedLint: {
-        ...defaultCleanLint(),
-        allowTier2NiitScopeGateInTier0: true,
-      },
+      attachedForms: ['F1040', 'SCH_B', 'SCH_2', 'F8960', 'F6251'],
+      expectedLint: defaultCleanLint(),
     },
   },
   {

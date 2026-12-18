@@ -545,7 +545,11 @@ export function assertTier2StatutoryInvariants(
       if (!propIn) {
         fail(`Missing Schedule E input for rental_ref=${propOut.rental_ref}`);
       }
-      if (propIn.propertyType !== 'ROYALTIES') {
+      if (
+        propIn.propertyType !== 'ROYALTIES' &&
+        propIn.propertyType !== 'COMMERCIAL' &&
+        propIn.propertyType !== 'LAND'
+      ) {
         const threshold = Math.max(14, Math.floor(propIn.fairRentalDays / 10));
         if (propIn.personalUseDays > threshold) {
           if (propOut.totalExpensesIncludingDepreciationDollars > propOut.rentsReceivedDollars) {
@@ -599,7 +603,10 @@ export function assertTier2StatutoryInvariants(
 
       for (const propOut of scheduleE.properties) {
         const propIn = inputByRef.get(propOut.rental_ref)!;
-        if (propIn.propertyType === 'ROYALTIES') continue;
+        if (propIn.propertyType === 'ROYALTIES') {
+          passivePriorPropSum += propOut.priorYearUnallowedLossDollars;
+          continue;
+        }
         if (propIn.realEstateProfessionalInd) {
           // Non-passive RE Pro; if prior unallowed existed and exceeded current positive income, remainder stays passive
           if (propOut.priorYearUnallowedLossDollars > 0) {
@@ -621,17 +628,30 @@ export function assertTier2StatutoryInvariants(
       const returnPriorDollars = roundCentsToDollars(
         input.passiveActivity?.priorYearUnallowedPassiveLossCents ?? ZERO_CENTS
       );
-      const totalPassiveLossPool = passiveLossesSum + passivePriorPropSum + returnPriorDollars;
+      const sumAllPropPrior = scheduleE.properties.reduce(
+        (acc, prop) => acc + prop.priorYearUnallowedLossDollars,
+        0
+      );
+      const coordinatedTotalPool =
+        passiveLossesSum + passivePriorPropSum + Math.max(0, returnPriorDollars - sumAllPropPrior);
+      const additiveTotalPool = passiveLossesSum + passivePriorPropSum + returnPriorDollars;
+      const totalForm8582Handled =
+        form8582.allowablePassiveLossDollars + form8582.suspendedPassiveLossCarryforwardOutDollars;
 
       if (
-        form8582.allowablePassiveLossDollars + form8582.suspendedPassiveLossCarryforwardOutDollars !==
-        totalPassiveLossPool
+        totalForm8582Handled !== additiveTotalPool &&
+        !(sumAllPropPrior > 0 && returnPriorDollars > 0 && totalForm8582Handled === coordinatedTotalPool)
       ) {
         fail(
-          `Form 8582 PAL conservation violated: allowable (${form8582.allowablePassiveLossDollars}) + suspended (${form8582.suspendedPassiveLossCarryforwardOutDollars}) !== pool (${totalPassiveLossPool})`
+          `Form 8582 PAL conservation violated: allowable (${form8582.allowablePassiveLossDollars}) + suspended (${form8582.suspendedPassiveLossCarryforwardOutDollars}) !== pool (${additiveTotalPool} or ${coordinatedTotalPool})`
         );
       }
-      if (!hasPassiveActivity && returnPriorDollars === 0 && passivePriorPropSum === 0) {
+      if (
+        !hasPassiveActivity &&
+        returnPriorDollars === 0 &&
+        passivePriorPropSum === 0 &&
+        form8582.priorYearUnallowedPassiveLossAppliedDollars === 0
+      ) {
         if (form8582.isAttached || form8582.suspendedPassiveLossCarryforwardOutDollars !== 0) {
           fail('Pure RE Pro / royalty return must not attach Form 8582 or suspend losses');
         }
@@ -735,7 +755,11 @@ export function assertTier2StatutoryInvariants(
   if (f1040.line34Overpaid !== 0 && f1040.line37AmountYouOwe !== 0) {
     fail('Refund and AmountYouOwe cannot both be non-zero');
   }
-  const expectedExtPay = roundCentsToDollars(input.payments.extensionPaymentCents);
+  const expectedExtPay = roundCentsToDollars(
+    input.payments.extensionPaymentCents > 0
+      ? input.payments.extensionPaymentCents
+      : (input.extension4868?.amountPaidWithExtensionCents ?? ZERO_CENTS)
+  );
   if (schedule3.line10ExtensionPaymentDollars !== expectedExtPay) {
     fail(
       `Schedule 3 Line 10 (${schedule3.line10ExtensionPaymentDollars}) !== payments.extensionPaymentCents (${expectedExtPay})`

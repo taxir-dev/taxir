@@ -99,3 +99,14 @@ export {
   type Tier1SupportingStatementsOptions,
   type RenderedTier1SupportingStatements,
 } from './forms/tier1-statements.js';
+
+export {
+  SCHEDULE_E_DIRECT_PROPERTY_LIMIT,
+  SCHEDULE_E_OVERFLOW_STATEMENT_FILENAME,
+  buildScheduleEOverflowSpecs,
+  renderScheduleEStatementPdf,
+  type BuildScheduleEOverflowSpecsParams,
+  type ScheduleEOverflowStatementInput,
+  type ScheduleEStatementOptions,
+  type RenderedScheduleEStatement,
+} from './forms/schedule-e-statement.js';

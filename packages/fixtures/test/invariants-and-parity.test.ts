@@ -22,6 +22,11 @@ import {
   type LintReport,
   type TaxIRReturnInput,
 } from '@taxir/core';
+import {
+  computeForm6251Tier2,
+  computeForm8959Tier2,
+  computeForm8960Tier2,
+} from '@taxir/calc';
 import { renderForm1040Pdf } from '@taxir/pdf';
 import {
   arbitraryBoundaryProbeReturnInput,
@@ -179,7 +184,31 @@ function referenceTier0CalculateReturn(
         useTaxTableBelowCeiling: true,
       })
     : computeIrsTaxTableTaxDollars(l15, status, ruleset);
-  const l24 = l16;
+
+  const f8959 = computeForm8959Tier2({ input, ruleset });
+  const f8960 = computeForm8960Tier2({
+    input,
+    ruleset,
+    agiDollars: l11,
+    taxableInterestDollars: l2b,
+    ordinaryDividendsDollars: l3b,
+    capitalGainDistributionsDollars: l7a,
+  });
+  const f6251 = computeForm6251Tier2({
+    input,
+    ruleset,
+    agiDollars: l11,
+    line3aQualifiedDividendsDollars: l3a,
+    line7aCapitalGainDistributionsDollars: l7a,
+    regularTaxLine16Dollars: l16,
+  });
+  const l17 = f6251.amtTaxLine11Dollars;
+  const l18 = wholeDollars(l16 + l17);
+  const l22 = l18;
+  const l23 = wholeDollars(
+    f8959.totalAdditionalMedicareTaxLine18Dollars + f8960.netInvestmentIncomeTaxLine17Dollars
+  );
+  const l24 = wholeDollars(l22 + l23);
 
   const l25a = wholeDollars(roundSlips(input.income.w2.map((w) => w.box2FedTaxWithheldCents)));
   const l25b = wholeDollars(
@@ -190,7 +219,10 @@ function referenceTier0CalculateReturn(
       )
     )
   );
-  const l25c = roundCentsToDollars(input.payments.otherFederalWithholdingCents);
+  const l25c = wholeDollars(
+    roundCentsToDollars(input.payments.otherFederalWithholdingCents) +
+      f8959.excessBox6MedicareWithholdingCreditLine24Dollars
+  );
   const l25d = wholeDollars(l25a + l25b + l25c);
   const l26 = roundCentsToDollars(
     addCents(
@@ -247,11 +279,16 @@ function referenceTier0CalculateReturn(
   const l37 = wholeDollars(Math.max(0, l24 - l33));
 
   const schAAttached = status === 'MFS' && Boolean(input.header.spouseItemizes);
+  const sch2Attached = l17 > 0 || l23 > 0;
   const attachedForms: FormId[] = ['F1040'];
   if (schBAttached) attachedForms.push('SCH_B');
   if (s3Attached) attachedForms.push('SCH_3');
   if (l13a > 0) attachedForms.push('SCH_1A');
+  if (sch2Attached) attachedForms.push('SCH_2');
   if (schAAttached) attachedForms.push('SCH_A');
+  if (f8959.isAttached) attachedForms.push('F8959');
+  if (f8960.isAttached) attachedForms.push('F8960');
+  if (f6251.isAttached) attachedForms.push('F6251');
 
   const forms = {
     f1040: {
@@ -271,6 +308,10 @@ function referenceTier0CalculateReturn(
       line14TotalDeductions: l14,
       line15TaxableIncome: l15,
       line16Tax: l16,
+      line17Schedule2PartITax: l17,
+      line18TaxPlusSchedule2: l18,
+      line22TaxAfterCredits: l22,
+      line23OtherTaxes: l23,
       line24TotalTax: l24,
       line25aWithheldW2: l25a,
       line25bWithheld1099: l25b,
@@ -285,6 +326,9 @@ function referenceTier0CalculateReturn(
       line37AmountYouOwe: l37,
       taxComputationMethod,
     },
+    form8959: f8959,
+    form8960: f8960,
+    form6251: f6251,
     scheduleB: {
       isAttached: schBAttached,
       partITotalInterestDollars: l2b,

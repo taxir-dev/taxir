@@ -143,16 +143,10 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
   ERR_UNSUPPORTED_COMPLEX_FORM: {
     code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     severity: 'HARD_BLOCK',
-    title: 'Unsupported Complex Form or Schedule (Tier 2–4)',
+    title: 'Unsupported Complex Form or Schedule (Tier 3–4)',
     summary:
-      'Return involves one or more schedules, deductions, credits, or cross-border forms outside the Tier 0/Tier 1 calculation engine.',
+      'Return involves one or more Tier 3–4 schedules, deductions, credits, or cross-border forms outside the Tier 0–2 calculation engine.',
     blockedFormIds: [
-      'SCH_E',
-      'F8582',
-      'F8959',
-      'F8960',
-      'F6251',
-      'F4868',
       'F1116',
       'F2555',
       'F8938',
@@ -687,13 +681,13 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'hasItemizedDeductionsScheduleA'
     | 'claimsChildOrDependentCredits8812'
     | 'hasQbiDeduction8995'
+    | 'hasRentalOrRoyaltyScheduleE'
+    | 'hasAdditionalMedicareTax8959'
+    | 'hasNiit8960'
+    | 'hasAmtPreferenceItems6251'
   >;
   readonly forms: readonly FormId[];
 }> = [
-  { key: 'hasRentalOrRoyaltyScheduleE', forms: ['SCH_E', 'F8582'] },
-  { key: 'hasAdditionalMedicareTax8959', forms: ['F8959'] },
-  { key: 'hasNiit8960', forms: ['F8960'] },
-  { key: 'hasAmtPreferenceItems6251', forms: ['F6251'] },
   { key: 'claimsForm2555Feie', forms: ['F2555'] },
   { key: 'claimsForm1116Ftc', forms: ['F1116'] },
   { key: 'hasForm8938SpecifiedForeignAssets', forms: ['F8938'] },
@@ -730,16 +724,19 @@ export function checkUnsupportedComplexFormsGate(
       pointers.push(`/income/interest1099/${idx}/box6ForeignTaxPaidCents`);
       blockedForms.push('F1116');
     }
-    if (slip.box9SpecifiedPrivateActivityBondInterestCents > 0) {
-      pointers.push(`/income/interest1099/${idx}/box9SpecifiedPrivateActivityBondInterestCents`);
-      blockedForms.push('F6251');
-    }
   });
 
   input.income.dividends1099.forEach((slip, idx) => {
     if (slip.box7ForeignTaxPaidCents > 0) {
       pointers.push(`/income/dividends1099/${idx}/box7ForeignTaxPaidCents`);
       blockedForms.push('F1116');
+    }
+  });
+
+  input.income.scheduleERentals.forEach((prop, idx) => {
+    if (prop.newCurrentYearDepreciableAssetInd === true) {
+      pointers.push(`/income/scheduleERentals/${idx}/newCurrentYearDepreciableAssetInd`);
+      blockedForms.push('F4562');
     }
   });
 
@@ -761,7 +758,7 @@ export function checkUnsupportedComplexFormsGate(
   return {
     code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     severity: 'HARD_BLOCK',
-    message: `Return requires unsupported Tier 2–4 form(s): ${dedupedForms.join(', ')}.`,
+    message: `Return requires unsupported Tier 3–4 form(s): ${dedupedForms.join(', ')}.`,
     pointers,
     blockedFormIds: dedupedForms,
     authorityRef: form1040Authority(

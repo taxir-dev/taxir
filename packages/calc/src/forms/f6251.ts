@@ -148,11 +148,20 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     isoSpreadDollars
   );
 
-  const amtiBeforeMfsAddBackDollars = addDollars(
-    regularTaxableIncomeUnflooredDollars,
-    saltAddBackDollars,
-    privateActivityBondInterestDollars,
-    otherAmtAdjustmentsDollars
+  // IRC § 56(b)(1)(F): IRC § 68 overall itemized deduction reduction does not apply for AMT.
+  const sec68RestoreDollars =
+    pass3.selectedMethod === 'ITEMIZED'
+      ? pass3.scheduleA.sec68ReductionDollars
+      : ZERO_DOLLARS;
+
+  const amtiBeforeMfsAddBackDollars = subDollars(
+    addDollars(
+      regularTaxableIncomeUnflooredDollars,
+      saltAddBackDollars,
+      privateActivityBondInterestDollars,
+      otherAmtAdjustmentsDollars
+    ),
+    sec68RestoreDollars
   );
 
   const exemptionBeforePhaseoutDollars = amtRules.exemptionByStatus[filingStatus].value;

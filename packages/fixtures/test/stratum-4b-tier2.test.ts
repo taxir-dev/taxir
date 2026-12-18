@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calculateReturn } from '@taxir/calc';
 import {
   assertNoForbiddenIdentityKeys,
   getRuleset,
@@ -80,6 +81,46 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
       expect(actual.tier2LintCodes, `${item.id} tier2LintCodes mismatch`).toEqual(
         item.expected.expectedTier2LintCodes
       );
+
+      // Live @taxir/calc & @taxir/lint convergence check
+      const liveCalc = calculateReturn(item.input);
+      const liveLint = lintReturn(item.input, liveCalc);
+      expect(liveLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
+      expect(liveLint.passed, `${item.id} live lint passed`).toBe(true);
+      expect(liveCalc.forms.f1040, `${item.id} live f1040 mismatch`).toEqual(item.expected.f1040);
+      expect(liveCalc.forms.schedule1, `${item.id} live schedule1 mismatch`).toEqual(
+        item.expected.schedule1
+      );
+      expect(liveCalc.forms.schedule2, `${item.id} live schedule2 mismatch`).toEqual(
+        item.expected.schedule2
+      );
+      expect(liveCalc.forms.schedule3, `${item.id} live schedule3 mismatch`).toEqual(
+        item.expected.schedule3
+      );
+      expect(liveCalc.forms.scheduleE, `${item.id} live scheduleE mismatch`).toEqual(
+        item.expected.scheduleE
+      );
+      expect(liveCalc.forms.form8582, `${item.id} live form8582 mismatch`).toEqual(
+        item.expected.form8582
+      );
+      expect(liveCalc.forms.form8959, `${item.id} live form8959 mismatch`).toEqual(
+        item.expected.form8959
+      );
+      expect(liveCalc.forms.form8960, `${item.id} live form8960 mismatch`).toEqual(
+        item.expected.form8960
+      );
+      expect(liveCalc.forms.form6251, `${item.id} live form6251 mismatch`).toEqual(
+        item.expected.form6251
+      );
+      expect(liveCalc.forms.form4868, `${item.id} live form4868 mismatch`).toEqual(
+        item.expected.form4868
+      );
+      expect([...liveCalc.attachedForms].sort(), `${item.id} live attachedForms mismatch`).toEqual(
+        [...item.expected.attachedForms].sort()
+      );
+      expect(liveLint.findings.map((f) => f.code), `${item.id} live lint codes mismatch`).toEqual(
+        item.expected.expectedTier2LintCodes
+      );
     }
   });
 
@@ -92,7 +133,7 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
     expect(mfsTogether.expected.form8582.specialAllowanceMaxDollars).toBe(0);
     expect(mfsTogether.expected.form8582.allowablePassiveLossDollars).toBe(0);
     expect(mfsTogether.expected.form8582.suspendedPassiveLossCarryforwardOutDollars).toBe(28_000);
-    expect(mfsApart.expected.form8582.specialAllowanceMaxDollars).toBe(12_500);
+    expect(mfsApart.expected.form8582.specialAllowanceMaxDollars).toBe(7_500);
     expect(mfsApart.expected.form8582.allowablePassiveLossDollars).toBe(7_500);
     expect(mfsApart.expected.form8582.suspendedPassiveLossCarryforwardOutDollars).toBe(20_500);
 
