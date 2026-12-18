@@ -104,6 +104,7 @@ const packageSrcFiles = walk(join(ROOT, 'packages'), (file) => {
 
 const piiRegex = new RegExp(`\\b(${FORBIDDEN_PII_IDENTIFIERS.join('|')})\\b`);
 const importRegex = /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])([^'"]+)['"]/;
+const networkPrimitiveRegex = /\b(fetch\s*\(|XMLHttpRequest|WebSocket)\b/;
 
 for (const file of packageSrcFiles) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
@@ -122,6 +123,12 @@ for (const file of packageSrcFiles) {
       const mod = impMatch[1];
       if (FORBIDDEN_IMPORTS.some((f) => mod === f || mod.startsWith(f))) {
         violations.push(`${rel}:${lineNo} forbidden side-effect/external import "${mod}"`);
+      }
+    }
+    if (!rel.startsWith('packages/fixtures/')) {
+      const netMatch = line.match(networkPrimitiveRegex);
+      if (netMatch) {
+        violations.push(`${rel}:${lineNo} forbidden runtime network primitive "${netMatch[1].trim()}"`);
       }
     }
     if (isStableRelease && /['"]IRS_DRAFT['"]/.test(line)) {

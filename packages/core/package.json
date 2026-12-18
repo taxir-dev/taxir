@@ -12,7 +12,14 @@
   "bugs": {
     "url": "https://github.com/taxir-dev/taxir/issues"
   },
-  "keywords": ["tax", "taxir", "irs", "form-1040", "zod", "json-schema"],
+  "keywords": [
+    "tax",
+    "taxir",
+    "irs",
+    "form-1040",
+    "zod",
+    "json-schema"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -22,12 +29,25 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fast-check": "^5.0.1",
+    "vitest": "^5.1.2"
   }
 }

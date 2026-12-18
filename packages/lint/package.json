@@ -12,7 +12,14 @@
   "bugs": {
     "url": "https://github.com/taxir-dev/taxir/issues"
   },
-  "keywords": ["tax", "taxir", "irs", "form-1040", "mef", "validation"],
+  "keywords": [
+    "tax",
+    "taxir",
+    "irs",
+    "form-1040",
+    "mef",
+    "validation"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -22,16 +29,24 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@taxir/core": "workspace:*",
-    "@taxir/calc": "workspace:*"
+    "@taxir/calc": "workspace:*",
+    "@taxir/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }
