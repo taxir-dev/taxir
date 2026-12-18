@@ -44,7 +44,7 @@
 
 ### 2.3 IRS Tax Table (`< $100,000`) vs. Tax Computation Worksheet (`>= $100,000`)
 Under **IRC § 3** and IRS Form 1040 Line 16 instructions, regular ordinary income tax computation splits strictly at **`$100,000`** taxable income:
-* **Taxable Income `< $100,000` (IRS Tax Table Required):** `@taxir/calc` MUST compute regular tax via the stepped IRS Tax Table midpoint rule—not continuous bracket algebra (`ti * rate - const`). Intervals step in **`$50` increments** from `$3,000` to `$99,999` (and smaller `$25` / lower increments under `$3,000`, with `$0–$4 → $0`, pinned against official IRS Form 1040 Tax Table methodology), evaluating ordinary tax at each interval's exact midpoint `(low + high) / 2` and rounding `HALF_UP` to whole dollars. Omitting the Tax Table causes legitimate **`$1–$12`** mismatches vs. IRS calculations (`F1040-035`).
+* **Taxable Income `< $100,000` (IRS Tax Table Required):** `@taxir/calc` MUST compute regular tax via the stepped IRS Tax Table midpoint rule—not continuous bracket algebra (`ti * rate - const`). Interval granularity follows official IRS Form 1040 Tax Table methodology: **`$0–$4 → $0`**, **`$5–$14` (midpoint `$10`)**, **`$15–$24` (midpoint `$20`)**, **`$25` steps from `$25` to `$2,999`**, and **`$50` steps from `$3,000` to `$99,999`**, evaluating ordinary tax at each interval's exact midpoint `(low + high) / 2` and rounding `HALF_UP` to whole dollars. Omitting the Tax Table causes legitimate **`$1–$12`** mismatches vs. IRS calculations (`F1040-035`).
 * **Taxable Income `>= $100,000` (Tax Computation Worksheet Required):** Evaluate `(taxableIncome * marginalRate) - bracketSubtraction` using exact integer/rational intermediate arithmetic and apply IRS `HALF_UP` whole-dollar rounding once at the final worksheet output line.
 * **Special Worksheets (`QDCGTW` / `Schedule D` / `FEITW`):** Whenever preferential-rate or `Form 2555` worksheets invoke regular-tax lookup on a sub-amount `< $100,000`, follow the worksheet's exact instruction (Tax Table for `< $100,000`, Tax Computation Worksheet for `>= $100,000`).
 
@@ -122,6 +122,13 @@ V1 does **not** implement `IRC § 224` (Qualified Tips / W-2 Box 12 `TP` + Box 1
 * **Additional Medicare Tax (`Form 8959`, 0.9%) vs. NIIT (`Form 8960`, 3.8%):**
   * **QSS Parity Asymmetry:** `QSS` threshold is **$200,000** on `Form 8959` (`Single/HOH/QSS = $200k`, `MFJ = $250k`, `MFS = $125k`), but **$250,000** on `Form 8960` (`Single/HOH = $200k`, `MFJ/QSS = $250k`, `MFS = $125k`).
   * `Form 8960 Line 13` MAGI MUST add back `Form 2555` excluded foreign earned income & housing (`IRC § 1411(d)`).
+* **Schedule B Threshold & Part III:** Attached when aggregate ordinary interest or ordinary dividends exceed **$1,500**, or when the taxpayer holds foreign financial accounts / foreign trusts (`Lines 7a/7b/8`).
+* **Excess Social Security Tax Withheld (`Schedule 3 Line 11`):** TY 2026 maximum OASDI withholding is **$11,439.00** (`6.2% × $184,500`) per taxpayer. Excess withholding is refundable on `Schedule 3 Line 11` **only** when summed across **2+ distinct `employer_ref`s** (single-employer over-withholding emits a `@taxir/lint` advisory to reclaim directly from the employer).
+* **Form 8938 (FATCA) Reporting Thresholds:**
+  * Residing in the U.S.: `Single/HOH/MFS` **> $50,000** year-end or **> $75,000** any day; `MFJ` **> $100,000** year-end or **> $150,000** any day.
+  * Residing Abroad (`Form 2555` / qualifying foreign residence): `Single/HOH/MFS` **> $200,000** year-end or **> $300,000** any day; `MFJ` **> $400,000** year-end or **> $600,000** any day.
+* **Form 8606 Parts I–II (Nondeductible Traditional IRA / Backdoor Roth Pro-Rata):** Compute `nontaxableRatio = totalNondeductibleBasis / (yearEndTradSepSimpleIraValue + totalDistributions + totalRothConversions)` in exact `BigInt` rationals, rounding to 5 decimal places per IRS Form 8606 Line 10 instructions before multiplying distributions/conversions.
+* **EITC Scope-Gate Ceiling Parameters (`@taxir/lint`):** `rulesets/2026/` pins Rev. Proc. 2025-32 EITC maximum AGI ceilings by qualifying-children count (`0 / 1 / 2 / 3+` × Single/HOH/QSS vs. MFJ) alongside the **$12,200** investment-income limit so `ERR_EIC_ELIGIBLE_UNSUPPORTED` evaluates deterministically.
 
 ---
 

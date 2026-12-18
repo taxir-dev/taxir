@@ -55,8 +55,10 @@ Determines which Federal forms/schedules are required, conditionally optional, o
 ```ts
 export interface IntakeSignals {
   filingStatus?: FilingStatus;
-  ageBand?: 'under_65' | '65_or_older';
-  spouseAgeBand?: 'under_65' | '65_or_older';
+  ageBand?: 'under_19' | '19_to_23' | '24_to_54' | '55_to_64' | '65_or_older';
+  spouseAgeBand?: 'under_19' | '19_to_23' | '24_to_54' | '55_to_64' | '65_or_older';
+  isFullTimeStudent?: boolean;
+  spouseIsFullTimeStudent?: boolean;
   isBlind?: boolean;
   spouseIsBlind?: boolean;
   canBeClaimedAsDependent?: boolean;
@@ -90,6 +92,8 @@ export interface IntakeAssessment {
   authorityRefs: AuthorityRef[];
 }
 ```
+
+> **Units Note:** `IntakeSignals` accepts coarse pre-extraction whole-dollar signals (`maxForeignAccountAggregateUsd`) for discovery triage, whereas `TaxIRReturnInput` strictly stores integer `Cents` (`*Cents`).
 
 ### 3.2 `getMissingInputs(partialReturn, signals?)` — Branch-Pruned Fact Graph
 Performs deterministic completeness analysis over a partial `TaxIRReturnInput`, inspired by the IRS Direct File Fact Graph. Instead of dumping every field in the JSON Schema, it **prunes inactive branches** based on verified facts and ruleset thresholds (for example, omitting `Form 8995-A` W-2/UBIA fields when taxable income is below the `$201,750` / `$403,500` threshold, omitting `Form 2555` housing questions when domestic, and skipping `Schedule A` itemization details unless itemizing exceeds the standard deduction or is explicitly elected):

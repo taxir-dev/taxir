@@ -4,6 +4,9 @@ Engineering architecture, roadmap, authoritative source governance, verification
 
 ## Documents
 
+- **[Zero-Identity Boundary & Three-Tier Data Classification](./zero-identity-boundary.md)** — Rule of Inclusion, Tier 1/2/3 separation, opaque `*_ref` contracts, form-by-form field audit, and AST semantic classes.
+- **[Downstream Consumer Archetypes & Integration Contracts](./consumer-contracts.md)** — Generic open-source contracts for conversational AI agents, decoupled e-file/MeF transmitters, professional reviewer portals, and state-tax plugins.
+- **[Self-Contained Engineering & Parallel Execution Plan](./engineering-plan.md)** — Disjoint per-form module layout, 5-wave Contract-Freeze → Fan-Out → Converge execution schedule, and 80-return golden matrix coverage.
 - **[Roadmap & Iterative Expansion Plan](./roadmap.md)** — Federal-only V1 scope, IRS Publication 4801/1304 statistics-driven Tier 0 → Tier 4 coverage ladder, multi-year ruleset extensibility, and phased engineering milestones.
 - **[Authoritative Sources & Correctness Architecture](./authority-and-verification.md)** — 4-tier primary-source legal provenance (`AuthorityRef`, USLM XML, eCFR, IRS Rev. Procs & MeF rules) and 7-layer correctness enforcement (multi-oracle differential testing, property-based invariants, integer-cents arithmetic, closed-world linting, DAG audit traces, mutation testing).
 - **[Tax Year 2026 Federal Specification](./ty2026-spec.md)** — Verified TY 2026 brackets, IRS Tax Table (`< $100k`) vs. Worksheet rules, P.L. 119-21 (OBBBA) formulas, Pass 0–7 calculation DAG & credit ordering, Form 8949 Exception 1/2 rules, `@taxir/lint` scope guardrails, and post-submission IRS reject remediation catalog.

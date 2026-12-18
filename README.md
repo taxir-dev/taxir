@@ -2,7 +2,7 @@
 
 > **Repository Boundary (Non-Negotiable):** This repository is **100% Open Source** (Apache-2.0 / MIT), hosted under the **`taxir-dev`** GitHub organization (`taxir.dev`).
 > - **ZERO Taxpayer PII** types, fixtures, or schemas.
-> - **ZERO** `TaxWith.si` branding, upsell prompts, or commercial credentials.
+> - **ZERO** commercial branding, upsell prompts, or filing-service credentials.
 > - **ZERO** IRS X.509 certs, SOR schemas, network calls, or database dependencies.
 
 ## Packages
@@ -24,4 +24,5 @@ pnpm add @taxir/core@alpha @taxir/calc@alpha @taxir/lint@alpha @taxir/intake@alp
 
 ## Docs
 
-- `docs/` — Engineering documentation for `taxir.dev`.
+- [`docs/`](./docs/README.md) — Engineering specifications, TY 2026 tax law rules, zero-identity boundary, consumer contracts, and parallel build plan.
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md) — Self-contained contributor and AI-agent workflow guide (`check:boundary`, worktrees, and two-key authority review).

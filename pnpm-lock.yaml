@@ -37,6 +37,9 @@ importers:
       '@taxir/lint':
         specifier: workspace:*
         version: link:../lint
+      '@taxir/pdf':
+        specifier: workspace:*
+        version: link:../pdf
 
   packages/intake:
     dependencies:

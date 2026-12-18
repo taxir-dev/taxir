@@ -12,6 +12,7 @@
     "@taxir/core": "workspace:*",
     "@taxir/calc": "workspace:*",
     "@taxir/lint": "workspace:*",
-    "@taxir/intake": "workspace:*"
+    "@taxir/intake": "workspace:*",
+    "@taxir/pdf": "workspace:*"
   }
 }

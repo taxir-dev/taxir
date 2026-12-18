@@ -1,0 +1,12 @@
+# Two-Key Governance (see docs/authority-and-verification.md §1.2)
+# Active maintainer handle is listed below; add dedicated
+# @taxir-dev/systems-engineers and @taxir-dev/tax-reviewers teams as org grows.
+
+* @simon-ji
+
+# Rulesets & calculation passes require Systems Engineer + Tax Domain Reviewer sign-off:
+/packages/core/src/rulesets/ @simon-ji
+/packages/calc/ @simon-ji
+/packages/lint/ @simon-ji
+/packages/intake/ @simon-ji
+/sources/ @simon-ji

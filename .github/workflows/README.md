@@ -28,6 +28,12 @@ Or configure via CLI (`npm >= 11.15.0`) after an initial publish:
 npm trust github <package> --file release.yml --repo taxir-dev/taxir --allow-stage-publish --yes
 ```
 
-### Planned CI Checks
-- Typecheck, build, and differential QA oracle test suite
-- Secret/PII/branding boundary guardrails (`gitleaks` + forbidden-term check ensuring zero `TaxWith.si` or IRS secret references)
+## CI Workflow (`ci.yml`)
+
+Runs on every `pull_request` and push to `main`:
+- `pnpm check:boundary` — Enforces zero-PII, zero-network/DB, zero-secret, and zero-commercial-branding guardrails.
+- `pnpm typecheck`, `pnpm build`, and `pnpm test` across all 6 workspace packages.
+
+### Planned CI Extensions
+- Differential QA oracle test suite (`@taxir/fixtures`) and `gitleaks` secret scanning.
+- Stable release tag gate (`pnpm check:boundary --release-tag <tag>`) verifying zero `IRS_DRAFT` rules or unpinned `sources/<year>/manifest.json` entries on stable tags.

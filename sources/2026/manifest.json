@@ -1,0 +1,55 @@
+{
+  "taxYear": 2026,
+  "schemaVersion": "2026.0",
+  "note": "Primary Tier-1 government authorities for TY 2026. Replace PENDING_PIN sha256 values with verified archive digests and promote IRS_DRAFT -> IRS_FINAL before cutting stable v2026.0.0.",
+  "sources": {
+    "rev-proc-2025-32": {
+      "title": "IRS Revenue Procedure 2025-32 (TY 2026 Inflation Adjustments)",
+      "authorityType": "IRS_REV_PROC",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "pl-119-21-obbba": {
+      "title": "Public Law 119-21 (One Big Beautiful Bill Act — IRC Amendments)",
+      "authorityType": "PUBLIC_LAW",
+      "canonicalUrl": "https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "ssa-2026-oasdi": {
+      "title": "SSA Contribution and Benefit Base (2026 OASDI Wage Base $184,500)",
+      "authorityType": "SSA_NOTICE",
+      "canonicalUrl": "https://www.ssa.gov/oact/cola/cbb.html",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "irs-f1040-2026-draft": {
+      "title": "IRS Form 1040 (TY 2026 Draft & Instructions)",
+      "authorityType": "IRS_FORM_DRAFT",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-dft/f1040--dft.pdf",
+      "status": "IRS_DRAFT",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "irs-sch1a-2026-draft": {
+      "title": "IRS Schedule 1-A (Form 1040) Additional Deductions (TY 2026 Draft)",
+      "authorityType": "IRS_FORM_DRAFT",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-dft/f1040s1a--dft.pdf",
+      "status": "IRS_DRAFT",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    },
+    "irs-pub-1436-2026": {
+      "title": "IRS Publication 1436 MeF Test Package (ATS) Scenarios",
+      "authorityType": "IRS_PUBLICATION",
+      "canonicalUrl": "https://www.irs.gov/e-file-providers/modernized-e-file-mef-assurance-testing-system-ats-updates",
+      "status": "IRS_DRAFT",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-18"
+    }
+  }
+}
