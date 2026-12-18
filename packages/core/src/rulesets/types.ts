@@ -168,6 +168,37 @@ export interface CapitalGainsRules {
   readonly form8949DirectRowLimit: AuthoritativeValue<number>;
 }
 
+/** Schedule E Part I & Form 8582 Passive Activity Loss parameters. */
+export interface PassiveRentalRules {
+  readonly specialAllowanceByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly magiPhaseoutStartByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseoutRateBps: AuthoritativeValue<RateBps>;
+  readonly scheduleEDirectPropertyLimit: AuthoritativeValue<number>;
+}
+
+/** Form 8959 Additional Medicare Tax (0.9%) parameters. */
+export interface AdditionalMedicareTaxRules {
+  readonly rateBps: AuthoritativeValue<RateBps>;
+  readonly employerWithholdingThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly thresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+}
+
+/** Form 8960 Net Investment Income Tax (3.8%) parameters. */
+export interface NiitRules {
+  readonly rateBps: AuthoritativeValue<RateBps>;
+  readonly thresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+}
+
+/** Form 6251 Core Alternative Minimum Tax (AMT) parameters. */
+export interface AmtRules {
+  readonly rate26Bps: AuthoritativeValue<RateBps>;
+  readonly rate28Bps: AuthoritativeValue<RateBps>;
+  readonly exemptionByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseoutThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseoutRateBps: AuthoritativeValue<RateBps>;
+  readonly rate28ThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -185,5 +216,9 @@ export interface TaxYearRuleset {
   readonly childTaxCredit: ChildTaxCreditRules;
   readonly hsa: HsaRules;
   readonly capitalGains: CapitalGainsRules;
+  readonly passiveRental: PassiveRentalRules;
+  readonly additionalMedicareTax: AdditionalMedicareTaxRules;
+  readonly niit: NiitRules;
+  readonly amt: AmtRules;
   readonly capabilityManifest: CapabilityManifest;
 }

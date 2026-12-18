@@ -9,12 +9,17 @@ import {
   DeductionsSchema,
   DependentSchema,
   Dividends1099Schema,
+  Form4868ExtensionSchema,
+  Form6251CoreAmtOptionsSchema,
+  Form8960OptionsSchema,
   HeaderSchema,
   Interest1099Schema,
+  PassiveActivityOptionsSchema,
   PaymentsSchema,
   Retirement1099RSchema,
   ScheduleBPartIIISchema,
   ScheduleCSchema,
+  ScheduleERentalPropertySchema,
   ScheduleSEOptionsSchema,
   ScopeTriggersSchema,
   W2Schema,
@@ -49,6 +54,7 @@ export const TaxIRIncomeSchema = z
     dividends1099: z.array(Dividends1099Schema).default([]),
     retirement1099R: z.array(Retirement1099RSchema).default([]),
     scheduleC: z.array(ScheduleCSchema).default([]),
+    scheduleERentals: z.array(ScheduleERentalPropertySchema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
   })
   .strict();
@@ -72,8 +78,10 @@ export const TaxIRReturnInputSchema = z
       dividends1099: [],
       retirement1099R: [],
       scheduleC: [],
+      scheduleERentals: [],
     }),
     selfEmployment: ScheduleSEOptionsSchema.optional(),
+    passiveActivity: PassiveActivityOptionsSchema.optional(),
     adjustments: AdjustmentsSliceSchema.optional(),
     deductions: DeductionsSchema.default({
       method: 'STANDARD',
@@ -86,6 +94,9 @@ export const TaxIRReturnInputSchema = z
       extensionPaymentCents: 0 as never,
       otherFederalWithholdingCents: 0 as never,
     }),
+    amt: Form6251CoreAmtOptionsSchema.optional(),
+    niit: Form8960OptionsSchema.optional(),
+    extension4868: Form4868ExtensionSchema.optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -96,6 +107,12 @@ export const TaxIRReturnInputSchema = z
     enforceUniqueRefs(data.income.w2, 'w2_ref', ['income', 'w2'], ctx);
     enforceUniqueRefs(data.income.retirement1099R, 'f1099r_ref', ['income', 'retirement1099R'], ctx);
     enforceUniqueRefs(data.income.scheduleC, 'biz_ref', ['income', 'scheduleC'], ctx);
+    enforceUniqueRefs(
+      data.income.scheduleERentals,
+      'rental_ref',
+      ['income', 'scheduleERentals'],
+      ctx
+    );
     if (data.income.capitalAssets !== undefined) {
       enforceUniqueRefs(
         data.income.capitalAssets.lots,

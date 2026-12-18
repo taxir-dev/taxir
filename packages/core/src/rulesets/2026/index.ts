@@ -13,6 +13,12 @@ import {
   SELF_EMPLOYMENT_2026,
   SENIOR_DEDUCTION_2026,
 } from './tier1.js';
+import {
+  ADDITIONAL_MEDICARE_TAX_2026,
+  AMT_2026,
+  NIIT_2026,
+  PASSIVE_RENTAL_2026,
+} from './tier2.js';
 
 export const RULESET_2026: TaxYearRuleset = {
   taxYear: 2026,
@@ -30,6 +36,10 @@ export const RULESET_2026: TaxYearRuleset = {
   childTaxCredit: CHILD_TAX_CREDIT_2026,
   hsa: HSA_2026,
   capitalGains: CAPITAL_GAINS_2026,
+  passiveRental: PASSIVE_RENTAL_2026,
+  additionalMedicareTax: ADDITIONAL_MEDICARE_TAX_2026,
+  niit: NIIT_2026,
+  amt: AMT_2026,
   capabilityManifest: CAPABILITY_MANIFEST_2026,
 };
 
@@ -38,4 +48,5 @@ export * from './brackets.js';
 export * from './std-deduction.js';
 export * from './payroll-and-gates.js';
 export * from './tier1.js';
+export * from './tier2.js';
 export * from './capabilities.js';

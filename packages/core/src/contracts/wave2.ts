@@ -168,10 +168,11 @@ export interface ComputedScheduleDTier1 {
   readonly requiresScheduleDTaxWorksheet: boolean;
 }
 
-/** Schedule 1 (Form 1040) additional income & adjustments summary (Tier 1). */
+/** Schedule 1 (Form 1040) additional income & adjustments summary (Tier 1 + Tier 2). */
 export interface ComputedSchedule1Tier1 {
   readonly isAttached: boolean;
   readonly line3BusinessIncomeOrLossDollars: WholeDollars;
+  readonly line5RentalRealEstateRoyaltiesDollars?: WholeDollars;
   readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
   readonly line10TotalAdditionalIncomeDollars: WholeDollars;
   readonly line13HsaDeductionDollars: WholeDollars;
@@ -182,9 +183,13 @@ export interface ComputedSchedule1Tier1 {
   readonly line26TotalAdjustmentsDollars: WholeDollars;
 }
 
-/** Schedule 2 (Form 1040) additional taxes summary (Tier 1). */
+/** Schedule 2 (Form 1040) additional taxes summary (Tier 1 + Tier 2). */
 export interface ComputedSchedule2Tier1 {
   readonly isAttached: boolean;
+  readonly line1AmtTaxDollars?: WholeDollars;
+  readonly line3PartITotalDollars?: WholeDollars;
   readonly line4SelfEmploymentTaxDollars: WholeDollars;
+  readonly line11AdditionalMedicareTaxDollars?: WholeDollars;
+  readonly line12NetInvestmentIncomeTaxDollars?: WholeDollars;
   readonly line21TotalOtherTaxesDollars: WholeDollars;
 }

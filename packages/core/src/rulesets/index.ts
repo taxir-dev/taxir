@@ -41,6 +41,13 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     refs.push(ruleset.qbi.phaseInRangeByStatus[status].authority);
     refs.push(ruleset.childTaxCredit.phaseoutThresholdByStatus[status].authority);
     refs.push(ruleset.capitalGains.netLossDeductionCapByStatus[status].authority);
+    refs.push(ruleset.passiveRental.specialAllowanceByStatus[status].authority);
+    refs.push(ruleset.passiveRental.magiPhaseoutStartByStatus[status].authority);
+    refs.push(ruleset.additionalMedicareTax.thresholdByStatus[status].authority);
+    refs.push(ruleset.niit.thresholdByStatus[status].authority);
+    refs.push(ruleset.amt.exemptionByStatus[status].authority);
+    refs.push(ruleset.amt.phaseoutThresholdByStatus[status].authority);
+    refs.push(ruleset.amt.rate28ThresholdByStatus[status].authority);
   }
 
   refs.push(
@@ -95,7 +102,15 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     ruleset.hsa.acaBronzeCatastrophicEligible.authority,
     ruleset.capitalGains.unrecapturedSec1250RateBps.authority,
     ruleset.capitalGains.collectibles28PctRateBps.authority,
-    ruleset.capitalGains.form8949DirectRowLimit.authority
+    ruleset.capitalGains.form8949DirectRowLimit.authority,
+    ruleset.passiveRental.phaseoutRateBps.authority,
+    ruleset.passiveRental.scheduleEDirectPropertyLimit.authority,
+    ruleset.additionalMedicareTax.rateBps.authority,
+    ruleset.additionalMedicareTax.employerWithholdingThresholdDollars.authority,
+    ruleset.niit.rateBps.authority,
+    ruleset.amt.rate26Bps.authority,
+    ruleset.amt.rate28Bps.authority,
+    ruleset.amt.phaseoutRateBps.authority
   );
 
   for (const formId of FORM_IDS) {

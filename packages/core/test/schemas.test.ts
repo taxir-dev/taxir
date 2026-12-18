@@ -9,6 +9,7 @@ import {
   line8bLenderRef,
   lotRef,
   payerRef,
+  rentalRef,
   TaxIRReturnInputSchema,
   w2Ref,
 } from '../src/index.js';
@@ -258,5 +259,62 @@ describe('Tier 0 strict Zod v4 schemas & ProvenanceMap validation', () => {
       },
     };
     expect(TaxIRReturnInputSchema.safeParse(dupBiz).success).toBe(false);
+  });
+
+  it('validates Wave 3 Tier 2 Schedule E rentals, passiveActivity, amt, niit, extension4868, and unique rental_ref', () => {
+    const base = makeValidPayload();
+    const tier2Payload = {
+      ...base,
+      income: {
+        ...base.income,
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('rental_1'),
+            propertyType: 'SINGLE_FAMILY' as const,
+            rentsReceivedCents: cents(2_400_000),
+            mortgageInterestPaidBanksCents: cents(1_200_000),
+            taxesCents: cents(400_000),
+            priorYearContinuingDepreciationCents: cents(800_000),
+          },
+        ],
+      },
+      passiveActivity: {
+        mfsLivedApartAllYearInd: true,
+        priorYearUnallowedPassiveLossCents: cents(300_000),
+      },
+      amt: {
+        otherAmtAdjustmentsCents: cents(-50_000),
+        priorYearTaxRefundIncludedInIncomeCents: cents(100_000),
+      },
+      niit: {
+        investmentExpensesAllocableToNiiCents: cents(25_000),
+        form2555ExcludedForeignIncomeCents: cents(5_000_000),
+      },
+      extension4868: {
+        requestingExtensionInd: true,
+        outOfCountryOnDueDateInd: false,
+        estimatedTotalTaxLiabilityCents: cents(3_000_000),
+        amountPaidWithExtensionCents: cents(500_000),
+      },
+    };
+
+    const parsed = TaxIRReturnInputSchema.parse(tier2Payload);
+    expect(parsed.income.scheduleERentals).toHaveLength(1);
+    expect(parsed.income.scheduleERentals[0]?.rental_ref).toBe('rental_1');
+    expect(parsed.passiveActivity?.mfsLivedApartAllYearInd).toBe(true);
+    expect(parsed.niit?.form2555ExcludedForeignIncomeCents).toBe(5_000_000);
+    expect(parsed.extension4868?.requestingExtensionInd).toBe(true);
+
+    const dupRental = {
+      ...tier2Payload,
+      income: {
+        ...tier2Payload.income,
+        scheduleERentals: [
+          ...tier2Payload.income.scheduleERentals,
+          { ...tier2Payload.income.scheduleERentals[0]! },
+        ],
+      },
+    };
+    expect(TaxIRReturnInputSchema.safeParse(dupRental).success).toBe(false);
   });
 });

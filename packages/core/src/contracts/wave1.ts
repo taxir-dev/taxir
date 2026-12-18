@@ -23,6 +23,14 @@ import type {
   ComputedScheduleDTier1,
   ComputedScheduleSETier1,
 } from './wave2.js';
+import type {
+  ComputedForm4868Tier2,
+  ComputedForm6251Tier2,
+  ComputedForm8582Tier2,
+  ComputedForm8959Tier2,
+  ComputedForm8960Tier2,
+  ComputedScheduleETier2,
+} from './wave3.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -82,6 +90,8 @@ export interface ComputedForm1040Tier0 {
   readonly line14TotalDeductions: WholeDollars;
   readonly line15TaxableIncome: WholeDollars;
   readonly line16Tax: WholeDollars;
+  readonly line17Schedule2PartITax?: WholeDollars;
+  readonly line18TaxPlusSchedule2?: WholeDollars;
   readonly line19ChildTaxCredit?: WholeDollars;
   readonly line21TotalCredits?: WholeDollars;
   readonly line22TaxAfterCredits?: WholeDollars;
@@ -171,6 +181,12 @@ export interface ComputedFederalReturn {
     readonly form1099R?: Computed1099RSummaryTier1;
     readonly form8949?: ComputedForm8949Tier1;
     readonly scheduleD?: ComputedScheduleDTier1;
+    readonly scheduleE?: ComputedScheduleETier2;
+    readonly form8582?: ComputedForm8582Tier2;
+    readonly form8959?: ComputedForm8959Tier2;
+    readonly form8960?: ComputedForm8960Tier2;
+    readonly form6251?: ComputedForm6251Tier2;
+    readonly form4868?: ComputedForm4868Tier2;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -226,6 +242,12 @@ export const OTHER_LINT_CODES = [
   'ERR_F8949_SPECIAL_RATE_BUCKET_SHORT_TERM',
   'INFO_F8949_EXCEPTION_2_STATEMENT_REQUIRED',
   'INFO_SCH_D_TAX_WORKSHEET_REQUIRED',
+  'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
+  'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
+  'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',
+  'INFO_FORM_8959_QSS_200K_THRESHOLD_APPLIED',
+  'INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED',
+  'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

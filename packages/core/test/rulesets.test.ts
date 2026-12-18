@@ -149,6 +149,23 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2025.hsa.selfLimitDollars.value).toBe(4_300);
     expect(r2025.hsa.familyLimitDollars.value).toBe(8_550);
     expect(r2025.hsa.acaBronzeCatastrophicEligible.value).toBe(false);
+
+    // Tier 2: QSS Parity Asymmetry ($200k Form 8959 vs $250k Form 8960) & TY 2026 OBBBA AMT vs TY 2025
+    expect(r2026.additionalMedicareTax.thresholdByStatus.QSS.value).toBe(200_000);
+    expect(r2026.niit.thresholdByStatus.QSS.value).toBe(250_000);
+    expect(r2026.amt.exemptionByStatus.SINGLE.value).toBe(90_100);
+    expect(r2026.amt.exemptionByStatus.MFJ.value).toBe(140_200);
+    expect(r2026.amt.phaseoutThresholdByStatus.SINGLE.value).toBe(500_000);
+    expect(r2026.amt.phaseoutThresholdByStatus.MFJ.value).toBe(1_000_000);
+    expect(r2026.amt.phaseoutRateBps.value).toBe(5_000);
+    expect(r2026.passiveRental.specialAllowanceByStatus.SINGLE.value).toBe(25_000);
+    expect(r2026.passiveRental.specialAllowanceByStatus.MFS.value).toBe(12_500);
+
+    expect(r2025.amt.exemptionByStatus.SINGLE.value).toBe(88_100);
+    expect(r2025.amt.exemptionByStatus.MFJ.value).toBe(137_000);
+    expect(r2025.amt.phaseoutThresholdByStatus.SINGLE.value).toBe(626_350);
+    expect(r2025.amt.phaseoutThresholdByStatus.MFJ.value).toBe(1_252_700);
+    expect(r2025.amt.phaseoutRateBps.value).toBe(2_500);
   });
 
   it('covers all FORM_IDS in CapabilityManifest and throws on unsupported tax years', () => {

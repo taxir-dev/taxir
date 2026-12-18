@@ -191,7 +191,8 @@
         "interest1099": [],
         "dividends1099": [],
         "retirement1099R": [],
-        "scheduleC": []
+        "scheduleC": [],
+        "scheduleERentals": []
       },
       "type": "object",
       "properties": {
@@ -848,6 +849,171 @@
             "additionalProperties": false
           }
         },
+        "scheduleERentals": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rental_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "propertyType": {
+                "default": "SINGLE_FAMILY",
+                "type": "string",
+                "enum": [
+                  "SINGLE_FAMILY",
+                  "MULTI_FAMILY",
+                  "VACATION_SHORT_TERM",
+                  "COMMERCIAL",
+                  "LAND",
+                  "ROYALTIES",
+                  "SELF_RENTAL",
+                  "OTHER"
+                ]
+              },
+              "fairRentalDays": {
+                "default": 365,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 366
+              },
+              "personalUseDays": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 366
+              },
+              "activeParticipationInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "realEstateProfessionalInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "rentsReceivedCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "advertisingCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "autoAndTravelCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cleaningAndMaintenanceCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "commissionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "insuranceCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "legalAndProfessionalCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "managementFeesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "mortgageInterestPaidBanksCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "otherInterestCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "repairsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "suppliesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "utilitiesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearContinuingDepreciationCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "newCurrentYearDepreciableAssetInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "otherExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearUnallowedLossCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "rental_ref",
+              "rentsReceivedCents"
+            ],
+            "additionalProperties": false
+          }
+        },
         "capitalAssets": {
           "type": "object",
           "properties": {
@@ -1018,6 +1184,22 @@
         "hasAgCoopScheduleDInd": {
           "default": false,
           "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "passiveActivity": {
+      "type": "object",
+      "properties": {
+        "mfsLivedApartAllYearInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "priorYearUnallowedPassiveLossCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "additionalProperties": false
@@ -1275,6 +1457,67 @@
           "maximum": 9007199254740991
         },
         "otherFederalWithholdingCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "amt": {
+      "type": "object",
+      "properties": {
+        "otherAmtAdjustmentsCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "priorYearTaxRefundIncludedInIncomeCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "niit": {
+      "type": "object",
+      "properties": {
+        "investmentExpensesAllocableToNiiCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "form2555ExcludedForeignIncomeCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "extension4868": {
+      "type": "object",
+      "properties": {
+        "requestingExtensionInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "outOfCountryOnDueDateInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "estimatedTotalTaxLiabilityCents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "amountPaidWithExtensionCents": {
           "default": 0,
           "type": "integer",
           "minimum": 0,

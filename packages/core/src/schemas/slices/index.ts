@@ -10,4 +10,6 @@ export * from './adjustments.js';
 export * from './deductions.js';
 export * from './payments.js';
 export * from './schedule-b.js';
+export * from './schedule-e.js';
+export * from './tier2-surtaxes-amt.js';
 export * from './scope-triggers.js';
