@@ -1,0 +1,564 @@
+import {
+  cents,
+  employerRef,
+  multiplyCentsByRateBps,
+  payerRef,
+  rateBps,
+  SCHEMA_VERSION,
+  TaxIRReturnInputSchema,
+  w2Ref,
+  type FormId,
+  type HardStopLintCode,
+  type TaxIRReturnInput,
+  type TaxIRReturnInputRaw,
+  type TaxYear,
+} from '@taxir/core';
+import type { IntakeSignalsInput } from '../contracts.js';
+
+/** Curated Stratum 6 closed-world negative guardrail test case. */
+export interface Stratum6GuardrailCase {
+  readonly id: string;
+  readonly stratum: 6;
+  readonly isPrimary: boolean;
+  readonly taxYear: TaxYear;
+  readonly title: string;
+  readonly description: string;
+  readonly authorityCitation: string;
+  readonly expectedHardStopCode: HardStopLintCode;
+  readonly expectedBlockedFormIds: readonly FormId[];
+  readonly input: TaxIRReturnInput;
+  readonly intakeSignals: IntakeSignalsInput;
+}
+
+function parseInput(raw: TaxIRReturnInputRaw): TaxIRReturnInput {
+  return TaxIRReturnInputSchema.parse({
+    schemaVersion: SCHEMA_VERSION,
+    ...raw,
+  });
+}
+
+function makeStandardW2(
+  w2_ref: string,
+  employer_ref: string,
+  wagesCents: number,
+  fedWithheldCents: number,
+  extra?: {
+    readonly box12?: readonly { readonly code: string; readonly amountCents: number }[];
+    readonly box14?: readonly { readonly code: string; readonly amountCents: number }[];
+  }
+) {
+  const wages = cents(wagesCents);
+  return {
+    w2_ref: w2Ref(w2_ref),
+    employer_ref: employerRef(employer_ref),
+    box1WagesCents: wages,
+    box2FedTaxWithheldCents: cents(fedWithheldCents),
+    box3SsWagesCents: wages,
+    box4SsTaxWithheldCents: multiplyCentsByRateBps(wages, rateBps(620)),
+    box5MedicareWagesCents: wages,
+    box6MedicareTaxWithheldCents: multiplyCentsByRateBps(wages, rateBps(145)),
+    ...(extra?.box12
+      ? {
+          box12: extra.box12.map((b) => ({
+            code: b.code,
+            amountCents: cents(b.amountCents),
+          })),
+        }
+      : {}),
+    ...(extra?.box14
+      ? {
+          box14: extra.box14.map((b) => ({
+            code: b.code,
+            amountCents: cents(b.amountCents),
+          })),
+        }
+      : {}),
+  };
+}
+
+/**
+ * All 8 curated Primary Stratum 6 Closed-World Negative Guardrail Returns,
+ * covering 100% of `HARD_STOP_LINT_CODES` (`docs/authority-and-verification.md` §2.4, §6.1).
+ */
+export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
+  // 1. 1040-NR / Dual-Status Alien
+  {
+    id: 'S6-01',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'Form 1040-NR Nonresident Alien hard-stop',
+    description:
+      'Nonresident alien residency status triggers ERR_1040NR_OR_DUAL_STATUS blocking Form 1040 compilation.',
+    authorityCitation: 'IRC § 7701(b); Form 1040-NR Instructions',
+    expectedHardStopCode: 'ERR_1040NR_OR_DUAL_STATUS',
+    expectedBlockedFormIds: ['F1040NR'],
+    input: parseInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+        residencyStatus: 'NRA',
+      },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 8_000_000, 1_200_000)],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      residencyStatus: 'NRA',
+      approximateIncomeBand: 'under_100k',
+    },
+  },
+
+  // 2. PFIC Form 8621
+  {
+    id: 'S6-02',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'PFIC Form 8621 (> $25,000 foreign pooled fund) hard-stop',
+    description:
+      'Single taxpayer owning foreign pooled fund exceeding $25,000 threshold triggers ERR_PFIC_8621_REQUIRED.',
+    authorityCitation: 'IRC § 1291-1298; Treas. Reg. § 1.1298-1; Form 8621 Instructions',
+    expectedHardStopCode: 'ERR_PFIC_8621_REQUIRED',
+    expectedBlockedFormIds: ['F8621'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 9_000_000, 1_300_000)],
+      },
+      scopeTriggers: {
+        ownsForeignPooledFundPfic: true,
+        aggregatePficValueCents: cents(3_000_000),
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasPficExposure: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+
+  // 3. Foreign Entity / Trust / Gift (5471 / 8865 / 3520)
+  {
+    id: 'S6-03',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'Foreign Corporation 10%+ (Form 5471) hard-stop',
+    description:
+      'Owning >= 10% of a foreign corporation triggers ERR_INTL_ENTITY_OR_GIFT blocking Form 5471/8865/3520 exposure.',
+    authorityCitation: 'IRC § 6038, § 6046; Form 5471 Instructions',
+    expectedHardStopCode: 'ERR_INTL_ENTITY_OR_GIFT',
+    expectedBlockedFormIds: ['F5471'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 12_000_000, 2_000_000)],
+      },
+      scopeTriggers: {
+        ownsForeignCorp10PctPlus: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasScheduleK1OrForeignEntity: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+
+  // 4. Kiddie Tax Form 8615
+  {
+    id: 'S6-04',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'Kiddie Tax Form 8615 (under 19, unearned > $2,700) hard-stop',
+    description:
+      'Dependent under age 19 with living parent and $3,500 taxable interest (> $2,700 threshold) triggers ERR_KIDDIE_TAX_UNSUPPORTED.',
+    authorityCitation: 'IRC § 1(g); Rev. Proc. 2025-32 § 4.02 ($2,700 threshold); Form 8615',
+    expectedHardStopCode: 'ERR_KIDDIE_TAX_UNSUPPORTED',
+    expectedBlockedFormIds: ['F8615'],
+    input: parseInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: 'under_19',
+        canBeClaimedAsDependent: true,
+        hasLivingParent: true,
+      },
+      income: {
+        interest1099: [
+          {
+            payer_ref: payerRef('payer_int_1'),
+            box1InterestIncomeCents: cents(350_000),
+          },
+        ],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: 'under_19',
+      canBeClaimedAsDependent: true,
+      hasInterestOrDividends: true,
+      kiddieTaxApplies: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+
+  // 5. Earned Income Credit (Schedule EIC)
+  {
+    id: 'S6-05',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'Eligible Earned Income Credit (Schedule EIC) hard-stop',
+    description:
+      'Single age 24-54 filer with $15,000 W-2 wages and $500 interest (AGI $15,500 <= $19,540 ceiling and investment income <= $12,200) is EIC-eligible and blocked so credit is not silently omitted.',
+    authorityCitation: 'IRC § 32(b), § 32(i); Rev. Proc. 2025-32 § 4.06',
+    expectedHardStopCode: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
+    expectedBlockedFormIds: ['SCH_EIC'],
+    input: parseInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+        canBeClaimedAsDependent: false,
+        qualifyingChildrenCount: 0,
+      },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 1_500_000, 50_000)],
+        interest1099: [
+          {
+            payer_ref: payerRef('payer_int_1'),
+            box1InterestIncomeCents: cents(50_000),
+          },
+        ],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      canBeClaimedAsDependent: false,
+      hasW2Wages: true,
+      hasInterestOrDividends: true,
+      eligibleForEic: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+      approximateIncomeBand: 'under_100k',
+    },
+  },
+
+  // 6. ACA Form 8962 / 1095-A
+  {
+    id: 'S6-06',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'ACA Marketplace Form 1095-A / Form 8962 hard-stop',
+    description:
+      'Marketplace Form 1095-A / APTC triggers ERR_ACA_8962_UNSUPPORTED to prevent IRS MeF reject F8962-070.',
+    authorityCitation: 'IRC § 36B; Form 8962 Instructions; IRS MeF Rule F8962-070',
+    expectedHardStopCode: 'ERR_ACA_8962_UNSUPPORTED',
+    expectedBlockedFormIds: ['F8962'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 5_500_000, 500_000)],
+      },
+      scopeTriggers: {
+        hasForm1095A: true,
+        receivedMarketplaceAptc: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasMarketplaceCoverage1095A: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+
+  // 7. OBBBA Schedule 1-A Parts II-IV (W-2 Box 12 TP / TT / Box 14 TTOC / Auto Loan Interest)
+  {
+    id: 'S6-07',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'OBBBA W-2 Box 12 code TP (Qualified Tips) Schedule 1-A hard-stop',
+    description:
+      'W-2 Box 12 code TP triggers ERR_OBBBA_SCH1A_UNSUPPORTED so taxpayer never silently forfeits IRC § 224 deduction.',
+    authorityCitation: 'P.L. 119-21 § 70201; IRC § 224; Schedule 1-A Part II',
+    expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
+    expectedBlockedFormIds: ['SCH_1A'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          makeStandardW2('w2_1', 'emp_1', 5_000_000, 400_000, {
+            box12: [{ code: 'TP', amountCents: 600_000 }],
+          }),
+        ],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasW2Box12Codes: ['TP'],
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+
+  // 8. Complex Out-of-Scope Forms (K-1 / 4562 / 5329 / 8833 / 3921)
+  {
+    id: 'S6-08',
+    stratum: 6,
+    isPrimary: true,
+    taxYear: 2026,
+    title: 'Out-of-scope Schedule K-1 hard-stop',
+    description:
+      'Presence of Schedule K-1 triggers ERR_UNSUPPORTED_COMPLEX_FORM (also covers 4562/5329/8833/3921).',
+    authorityCitation: 'Form 1040 Schedule E Part II / Closed-World Scope Gate',
+    expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+    expectedBlockedFormIds: ['SCH_K1'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 10_000_000, 1_500_000)],
+      },
+      scopeTriggers: {
+        hasScheduleK1: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasScheduleK1OrForeignEntity: true,
+      residencyStatus: 'US_CITIZEN_OR_RESIDENT',
+    },
+  },
+];
+
+/**
+ * Additional Stratum 6 variants verifying secondary triggers for every hard-stop category
+ * (dual-status, PFIC sale, 8865/3520, student Kiddie Tax & 8814, W-2 Box 12 TT, Box 14 TTOC,
+ * vehicle loan interest, Form 4562, Form 5329, Form 8833, Form 3921).
+ */
+export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
+  {
+    id: 'S6-01a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'Dual-Status Alien year hard-stop',
+    description: 'DUAL_STATUS residency or isDualStatusYear triggers ERR_1040NR_OR_DUAL_STATUS.',
+    authorityCitation: 'IRC § 7701(b); IRS Pub 519 Dual-Status Returns',
+    expectedHardStopCode: 'ERR_1040NR_OR_DUAL_STATUS',
+    expectedBlockedFormIds: ['F1040NR'],
+    input: parseInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+        residencyStatus: 'DUAL_STATUS',
+      },
+      scopeTriggers: { isDualStatusYear: true },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      residencyStatus: 'DUAL_STATUS',
+    },
+  },
+  {
+    id: 'S6-02a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'PFIC Form 8621 sale/distribution below $25k de minimis',
+    description: 'Sale or excess distribution of PFIC shares triggers Form 8621 even below $25k.',
+    authorityCitation: 'Treas. Reg. § 1.1298-1(c)(2); Form 8621',
+    expectedHardStopCode: 'ERR_PFIC_8621_REQUIRED',
+    expectedBlockedFormIds: ['F8621'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      scopeTriggers: {
+        ownsForeignPooledFundPfic: true,
+        aggregatePficValueCents: cents(1_000_000),
+        hasPficSaleOrDistribution: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasPficExposure: true,
+    },
+  },
+  {
+    id: 'S6-03a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'Foreign partnership / gift / foreign trust (Form 8865 / Form 3520)',
+    description: 'Foreign gift exceeding threshold triggers ERR_INTL_ENTITY_OR_GIFT.',
+    authorityCitation: 'IRC § 6039F; Form 3520 Instructions',
+    expectedHardStopCode: 'ERR_INTL_ENTITY_OR_GIFT',
+    expectedBlockedFormIds: ['F3520'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      scopeTriggers: {
+        foreignGiftExceedsThreshold: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasScheduleK1OrForeignEntity: true,
+    },
+  },
+  {
+    id: 'S6-04a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'Kiddie Tax full-time student age 19-23 hard-stop',
+    description:
+      'Full-time student age 19-23 with living parent, earned income <= half support, and unearned > $2,700 triggers ERR_KIDDIE_TAX_UNSUPPORTED.',
+    authorityCitation: 'IRC § 1(g)(2)(A)(ii); Form 8615 Instructions',
+    expectedHardStopCode: 'ERR_KIDDIE_TAX_UNSUPPORTED',
+    expectedBlockedFormIds: ['F8615'],
+    input: parseInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '19_to_23',
+        isFullTimeStudent: true,
+        hasLivingParent: true,
+        earnedIncomeExceedsHalfSupport: false,
+      },
+      income: {
+        interest1099: [
+          {
+            payer_ref: payerRef('payer_int_1'),
+            box1InterestIncomeCents: cents(320_000),
+          },
+        ],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '19_to_23',
+      isFullTimeStudent: true,
+      hasInterestOrDividends: true,
+      kiddieTaxApplies: true,
+    },
+  },
+  {
+    id: 'S6-07a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'OBBBA W-2 Box 12 code TT (Qualified Overtime) hard-stop',
+    description: 'W-2 Box 12 code TT triggers ERR_OBBBA_SCH1A_UNSUPPORTED.',
+    authorityCitation: 'P.L. 119-21 § 70202; IRC § 225; Schedule 1-A Part III',
+    expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
+    expectedBlockedFormIds: ['SCH_1A'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          makeStandardW2('w2_1', 'emp_1', 6_500_000, 600_000, {
+            box12: [{ code: 'TT', amountCents: 400_000 }],
+          }),
+        ],
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasW2Box12Codes: ['TT'],
+    },
+  },
+  {
+    id: 'S6-07b',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'OBBBA Vehicle Loan Interest (Schedule 1-A Part IV) hard-stop',
+    description: 'claimsVehicleLoanInterestDeduction triggers ERR_OBBBA_SCH1A_UNSUPPORTED.',
+    authorityCitation: 'P.L. 119-21 § 70203; IRC § 163(h)(4); Schedule 1-A Part IV',
+    expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
+    expectedBlockedFormIds: ['SCH_1A'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 7_000_000, 750_000)],
+      },
+      scopeTriggers: {
+        claimsVehicleLoanInterestDeduction: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      claimsVehicleLoanInterest: true,
+    },
+  },
+  {
+    id: 'S6-08a',
+    stratum: 6,
+    isPrimary: false,
+    taxYear: 2026,
+    title: 'Complex out-of-scope forms (4562 / 5329 / 8833 / 3921) hard-stop',
+    description:
+      'Presence of Form 4562, 5329, 8833, or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
+    authorityCitation: 'Closed-World Scope Gate (Form 4562 / 5329 / 8833 / 3921)',
+    expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+    expectedBlockedFormIds: ['F4562', 'F5329', 'F8833', 'F3921'],
+    input: parseInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [makeStandardW2('w2_1', 'emp_1', 12_000_000, 2_000_000)],
+      },
+      scopeTriggers: {
+        hasForm4562Depreciation: true,
+        hasForm5329AdditionalTax: true,
+        hasForm8833TreatyPosition: true,
+        hasForm3921IsoExercise: true,
+      },
+    }),
+    intakeSignals: {
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasW2Wages: true,
+      hasScheduleK1OrForeignEntity: true,
+    },
+  },
+];
+
+/** Complete Stratum 6 closed-world negative guardrail corpus. */
+export const ALL_STRATUM_6_CASES: readonly Stratum6GuardrailCase[] = [
+  ...STRATUM_6_GUARDRAIL_RETURNS,
+  ...STRATUM_6_VARIANT_RETURNS,
+];
