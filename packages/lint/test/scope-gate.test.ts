@@ -458,6 +458,42 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
         })
       ).blockedCodes
     ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+
+    // Excluded by IRC § 32(c)(1)(B) dependent status or childless age outside 25-64
+    expect(
+      lintReturn(
+        makeCleanReturn({
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', canBeClaimedAsDependent: true },
+          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
+        })
+      ).blockedCodes
+    ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+
+    for (const ineligibleAge of ['19_to_23', '65_or_older'] as const) {
+      expect(
+        lintReturn(
+          makeCleanReturn({
+            header: { filingStatus: 'SINGLE', taxpayerAgeBand: ineligibleAge, qualifyingChildrenCount: 0 },
+            income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
+          })
+        ).blockedCodes
+      ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+    }
+
+    // MFJ childless qualifies if either spouse is in 25-64 band
+    expect(
+      lintReturn(
+        makeCleanReturn({
+          header: {
+            filingStatus: 'MFJ',
+            taxpayerAgeBand: '65_or_older',
+            spouseAgeBand: '55_to_64',
+            qualifyingChildrenCount: 0,
+          },
+          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_500_000) }], interest1099: [], dividends1099: [] },
+        })
+      ).blockedCodes
+    ).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
   });
 
   it('produces identical scope-gate results with or without ComputedFederalReturn', () => {
@@ -818,6 +854,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           header: {
             filingStatus: 'SINGLE',
             taxpayerAgeBand: 'under_19',
+            qualifyingChildrenCount: 1,
             residencyStatus: 'NRA',
           },
           income: {

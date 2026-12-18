@@ -6,6 +6,7 @@ import {
   roundCentsToDollars,
   TAX_YEAR,
   ZERO_CENTS,
+  type AgeBand,
   type AuthorityRef,
   type ComputedFederalReturn,
   type EitcQualifyingChildrenBucket,
@@ -451,6 +452,10 @@ export function checkKiddieTaxGate(
   };
 }
 
+function isEitcChildlessAgeBand(band: AgeBand | undefined): boolean {
+  return band === '24_to_54' || band === '55_to_64';
+}
+
 /** Evaluates `ERR_EIC_ELIGIBLE_UNSUPPORTED` against year-parameterized Rev. Proc. EITC ceilings. */
 export function checkEitcGate(
   input: TaxIRReturnInput,
@@ -459,6 +464,12 @@ export function checkEitcGate(
 ): LintFinding | null {
   const { header, scopeTriggers } = input;
   if (scopeTriggers?.claimsForm2555Feie === true || header.filingStatus === 'MFS') {
+    return null;
+  }
+  if (
+    header.canBeClaimedAsDependent ||
+    (header.filingStatus === 'MFJ' && header.spouseCanBeClaimedAsDependent)
+  ) {
     return null;
   }
 
@@ -472,6 +483,18 @@ export function checkEitcGate(
 
   const childrenBucket: EitcQualifyingChildrenBucket =
     header.qualifyingChildrenCount >= 3 ? 3 : (header.qualifyingChildrenCount as 0 | 1 | 2);
+
+  if (childrenBucket === 0) {
+    const ageEligible =
+      header.filingStatus === 'MFJ'
+        ? isEitcChildlessAgeBand(header.taxpayerAgeBand) ||
+          isEitcChildlessAgeBand(header.spouseAgeBand)
+        : isEitcChildlessAgeBand(header.taxpayerAgeBand);
+    if (!ageEligible) {
+      return null;
+    }
+  }
+
   const maxEitcAgi =
     header.filingStatus === 'MFJ'
       ? eitc.maxAgiMfjDollars.value[childrenBucket]

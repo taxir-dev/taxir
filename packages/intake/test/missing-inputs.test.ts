@@ -89,7 +89,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     expect(plan.activeBlockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
   });
 
-  it('emits /header/filingStatus when header is missing and /header/spouseAgeBand only for MFJ/MFS', () => {
+  it('emits /header/filingStatus when header is missing and /header/spouseAgeBand only for MFJ (pruning it for MFS)', () => {
     const emptyPlan = getMissingInputs({});
     expect(emptyPlan.isCompleteForCalculation).toBe(false);
     expect(emptyPlan.missingInputs.map((m) => m.pointer)).toEqual([
@@ -105,16 +105,24 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
       hohComplete.prunedBranches.find((b) => b.branchId === 'spouse_header')?.prunedPointers
     ).toContain('/header/spouseAgeBand');
 
-    const mfsMissingSpouse = getMissingInputs({
-      header: { filingStatus: 'MFS', taxpayerAgeBand: '55_to_64' },
+    const mfjMissingSpouse = getMissingInputs({
+      header: { filingStatus: 'MFJ', taxpayerAgeBand: '55_to_64' },
     });
-    expect(mfsMissingSpouse.isCompleteForCalculation).toBe(false);
-    expect(mfsMissingSpouse.missingInputs.find((m) => m.pointer === '/header/spouseAgeBand')?.required).toBe(
+    expect(mfjMissingSpouse.isCompleteForCalculation).toBe(false);
+    expect(mfjMissingSpouse.missingInputs.find((m) => m.pointer === '/header/spouseAgeBand')?.required).toBe(
       true
     );
-    expect(mfsMissingSpouse.missingInputs.find((m) => m.pointer === '/header/spouseItemizes')?.required).toBe(
-      false
-    );
+
+    const mfsWithoutSpouseAge = getMissingInputs({
+      header: { filingStatus: 'MFS', taxpayerAgeBand: '55_to_64' },
+    });
+    expect(mfsWithoutSpouseAge.isCompleteForCalculation).toBe(true);
+    expect(
+      mfsWithoutSpouseAge.prunedBranches.find((b) => b.branchId === 'spouse_header')?.prunedPointers
+    ).toContain('/header/spouseAgeBand');
+    expect(
+      mfsWithoutSpouseAge.missingInputs.find((m) => m.pointer === '/header/spouseItemizes')?.required
+    ).toBe(false);
   });
 
   it('prunes Line 12f attestation in TY 2025 or when charitable contribution is 0', () => {

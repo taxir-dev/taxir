@@ -130,34 +130,44 @@ export function getMissingInputs(
     });
   }
 
-  if (effectiveFilingStatus === 'MFJ' || effectiveFilingStatus === 'MFS') {
+  if (effectiveFilingStatus === 'MFJ') {
     if (!isAgeBand(header?.spouseAgeBand)) {
       missingInputs.push({
         pointer: '/header/spouseAgeBand',
         formId: 'F1040',
         required: true,
-        reason: `Spouse ageBand is required when filingStatus is ${effectiveFilingStatus}.`,
+        reason: 'Spouse ageBand is required when filingStatus is MFJ.',
         dependsOnPointers: ['/header/filingStatus'],
         authorityRef: ruleset.standardDeduction.additionalAgedOrBlindByStatus[effectiveFilingStatus].authority,
       });
     }
 
-    if (effectiveFilingStatus === 'MFS') {
-      if (typeof header?.spouseItemizes !== 'boolean') {
-        missingInputs.push({
-          pointer: '/header/spouseItemizes',
-          formId: 'F1040',
-          required: false,
-          reason: 'MFS requires confirming whether spouse itemizes under IRC § 63(c)(6)(A) (defaults to false).',
-          dependsOnPointers: ['/header/filingStatus'],
-          authorityRef: ruleset.standardDeduction.mfsSpouseItemizesZeroRule.authority,
-        });
-      }
-    } else {
-      prunedBranches.push({
-        branchId: 'mfs_spouse_itemizes',
-        prunedPointers: ['/header/spouseItemizes'],
-        reason: 'IRC § 63(c)(6)(A) spouse-itemizes flag applies only to MFS returns.',
+    prunedBranches.push({
+      branchId: 'mfs_spouse_itemizes',
+      prunedPointers: ['/header/spouseItemizes'],
+      reason: 'IRC § 63(c)(6)(A) spouse-itemizes flag applies only to MFS returns.',
+      authorityRef: ruleset.standardDeduction.mfsSpouseItemizesZeroRule.authority,
+    });
+  } else if (effectiveFilingStatus === 'MFS') {
+    prunedBranches.push({
+      branchId: 'spouse_header',
+      prunedPointers: [
+        '/header/spouseAgeBand',
+        '/header/spouseIsFullTimeStudent',
+        '/header/spouseIsBlind',
+        '/header/spouseCanBeClaimedAsDependent',
+      ],
+      reason: 'Spouse age, student, blind, and dependent header fields do not affect MFS Tier 0 computation.',
+      authorityRef: f1040Auth,
+    });
+
+    if (typeof header?.spouseItemizes !== 'boolean') {
+      missingInputs.push({
+        pointer: '/header/spouseItemizes',
+        formId: 'F1040',
+        required: false,
+        reason: 'MFS requires confirming whether spouse itemizes under IRC § 63(c)(6)(A) (defaults to false).',
+        dependsOnPointers: ['/header/filingStatus'],
         authorityRef: ruleset.standardDeduction.mfsSpouseItemizesZeroRule.authority,
       });
     }
