@@ -31,6 +31,7 @@
   },
   "files": [
     "dist",
+    "assets",
     "README.md",
     "LICENSE"
   ],
@@ -40,7 +41,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "discover:fields": "tsx scripts/discover-pdf-fields.ts"
   },
   "dependencies": {
     "@taxir/calc": "workspace:*",

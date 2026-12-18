@@ -1,0 +1,2702 @@
+{
+  "sourceFile": "f1040.pdf",
+  "sha256": "3d31c226df0d189ced80e039d01cf0f8820c1019681a0f0ca6264de277b7e982",
+  "pageCount": 2,
+  "hadXfa": true,
+  "widgetCount": 199,
+  "widgets": [
+    {
+      "index": 0,
+      "fieldName": "topmostSubform[0].Page1[0].f1_01[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        228.8,
+        732.5,
+        88,
+        11
+      ],
+      "tooltip": "Page 1. For the year Jan. 1–Dec. 31, 2025, or other tax year beginning. Month and day."
+    },
+    {
+      "index": 1,
+      "fieldName": "topmostSubform[0].Page1[0].f1_02[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        365.6,
+        732.5,
+        88,
+        11
+      ],
+      "tooltip": ", 2025, ending. Month and day."
+    },
+    {
+      "index": 2,
+      "fieldName": "topmostSubform[0].Page1[0].f1_03[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        468.6,
+        732.5,
+        17,
+        11
+      ],
+      "maxLength": 2,
+      "tooltip": ", 20. 2 digit year."
+    },
+    {
+      "index": 3,
+      "fieldName": "topmostSubform[0].Page1[0].c1_1[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        722,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Filed pursuant to section 301.9100-2."
+    },
+    {
+      "index": 4,
+      "fieldName": "topmostSubform[0].Page1[0].c1_2[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        155.2,
+        722,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Combat zone."
+    },
+    {
+      "index": 5,
+      "fieldName": "topmostSubform[0].Page1[0].f1_04[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        209.8,
+        720.5,
+        161,
+        11
+      ],
+      "tooltip": "Combat zone (specify)."
+    },
+    {
+      "index": 6,
+      "fieldName": "topmostSubform[0].Page1[0].c1_3[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        374.8,
+        722,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Deceased."
+    },
+    {
+      "index": 7,
+      "fieldName": "topmostSubform[0].Page1[0].f1_05[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        417.6,
+        720.5,
+        14.4,
+        11
+      ],
+      "maxLength": 2,
+      "tooltip": "M M."
+    },
+    {
+      "index": 8,
+      "fieldName": "topmostSubform[0].Page1[0].f1_06[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        439.2,
+        720.5,
+        14.4,
+        11
+      ],
+      "maxLength": 2,
+      "tooltip": "/ D D."
+    },
+    {
+      "index": 9,
+      "fieldName": "topmostSubform[0].Page1[0].f1_07[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        460.8,
+        720.5,
+        21.6,
+        11
+      ],
+      "maxLength": 4,
+      "tooltip": "/ Y Y Y Y."
+    },
+    {
+      "index": 10,
+      "fieldName": "topmostSubform[0].Page1[0].f1_08[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        511.2,
+        720.5,
+        14.4,
+        11
+      ],
+      "maxLength": 2,
+      "tooltip": "Spouse. M M."
+    },
+    {
+      "index": 11,
+      "fieldName": "topmostSubform[0].Page1[0].f1_09[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        532.8,
+        720.5,
+        14.4,
+        11
+      ],
+      "maxLength": 2,
+      "tooltip": "/ D D."
+    },
+    {
+      "index": 12,
+      "fieldName": "topmostSubform[0].Page1[0].f1_10[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        554.4,
+        720.5,
+        21.6,
+        11
+      ],
+      "maxLength": 4,
+      "tooltip": "/ Y Y Y Y."
+    },
+    {
+      "index": 13,
+      "fieldName": "topmostSubform[0].Page1[0].c1_4[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        710,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Other."
+    },
+    {
+      "index": 14,
+      "fieldName": "topmostSubform[0].Page1[0].f1_11[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        68.4,
+        708.5,
+        168.2,
+        11
+      ],
+      "tooltip": "Other (specify). 1."
+    },
+    {
+      "index": 15,
+      "fieldName": "topmostSubform[0].Page1[0].f1_12[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        238.6,
+        708.5,
+        170.8,
+        11
+      ],
+      "tooltip": "Other (specify). 2."
+    },
+    {
+      "index": 16,
+      "fieldName": "topmostSubform[0].Page1[0].f1_13[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        411.4,
+        708.5,
+        164.6,
+        11
+      ],
+      "tooltip": "Other (specify). 3."
+    },
+    {
+      "index": 17,
+      "fieldName": "topmostSubform[0].Page1[0].f1_14[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        684,
+        215.25,
+        14
+      ],
+      "tooltip": "Your first name and middle initial."
+    },
+    {
+      "index": 18,
+      "fieldName": "topmostSubform[0].Page1[0].f1_15[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        684,
+        214.25,
+        14
+      ],
+      "tooltip": "Last name."
+    },
+    {
+      "index": 19,
+      "fieldName": "topmostSubform[0].Page1[0].f1_16[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        684,
+        107,
+        14
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Your social security number."
+    },
+    {
+      "index": 20,
+      "fieldName": "topmostSubform[0].Page1[0].f1_17[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        660,
+        215.25,
+        14
+      ],
+      "tooltip": "If joint return, spouse's first name and middle initial."
+    },
+    {
+      "index": 21,
+      "fieldName": "topmostSubform[0].Page1[0].f1_18[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        660,
+        214.25,
+        14
+      ],
+      "tooltip": "Last name."
+    },
+    {
+      "index": 22,
+      "fieldName": "topmostSubform[0].Page1[0].f1_19[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        660,
+        107,
+        14
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Spouse's social security number."
+    },
+    {
+      "index": 23,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_20[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        636,
+        380.85,
+        14
+      ],
+      "tooltip": "Home address (number and street). If you have a P.O. box, see instructions."
+    },
+    {
+      "index": 24,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_21[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        418.6,
+        636,
+        48.65,
+        14
+      ],
+      "tooltip": "Apt. no."
+    },
+    {
+      "index": 25,
+      "fieldName": "topmostSubform[0].Page1[0].c1_5[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        568,
+        637.25,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Check here if your main home, and your spouse's if filing a joint return, was in the U.S. for more than half of 2025."
+    },
+    {
+      "index": 26,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_22[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        612,
+        294.45,
+        14
+      ],
+      "tooltip": "City, town, or post office. If you have a foreign address, also complete spaces below."
+    },
+    {
+      "index": 27,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_23[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        332.2,
+        612,
+        63.05,
+        14
+      ],
+      "tooltip": "State."
+    },
+    {
+      "index": 28,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_24[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        397,
+        612,
+        70.25,
+        14
+      ],
+      "tooltip": "Z I P code."
+    },
+    {
+      "index": 29,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_25[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        36,
+        588,
+        186.45,
+        14
+      ],
+      "tooltip": "Foreign country name."
+    },
+    {
+      "index": 30,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_26[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        224.2,
+        588,
+        171.05,
+        14
+      ],
+      "tooltip": "Foreign province/state/county."
+    },
+    {
+      "index": 31,
+      "fieldName": "topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_27[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        397,
+        588,
+        70.25,
+        14
+      ],
+      "tooltip": "Foreign postal code."
+    },
+    {
+      "index": 32,
+      "fieldName": "topmostSubform[0].Page1[0].c1_6[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        482.4,
+        589.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Presidential Election Campaign. Check here if you, or your spouse if filing jointly, want $3 to go to this fund. Checking a box below will not change your tax or refund. You."
+    },
+    {
+      "index": 33,
+      "fieldName": "topmostSubform[0].Page1[0].c1_7[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        525.6,
+        589.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Spouse."
+    },
+    {
+      "index": 34,
+      "fieldName": "topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].c1_8[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        97.6,
+        578,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Filing Status. Check only one box. Single."
+    },
+    {
+      "index": 35,
+      "fieldName": "topmostSubform[0].Page1[0].c1_8[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        349.6,
+        578,
+        8,
+        8
+      ],
+      "onValue": "4",
+      "tooltip": "Head of household (H O H)."
+    },
+    {
+      "index": 36,
+      "fieldName": "topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].c1_8[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        97.6,
+        566,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "Married filing jointly (even if only one had income)."
+    },
+    {
+      "index": 37,
+      "fieldName": "topmostSubform[0].Page1[0].c1_8[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        349.6,
+        566,
+        8,
+        8
+      ],
+      "onValue": "5",
+      "tooltip": "Qualifying surviving spouse (Q S S)."
+    },
+    {
+      "index": 38,
+      "fieldName": "topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].c1_8[2]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        97.6,
+        554,
+        8,
+        8
+      ],
+      "onValue": "3",
+      "tooltip": "Married filing separately (M F S)."
+    },
+    {
+      "index": 39,
+      "fieldName": "topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].f1_28[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        180,
+        540,
+        144,
+        12
+      ],
+      "tooltip": "Enter spouse’s S S N above and full name here:"
+    },
+    {
+      "index": 40,
+      "fieldName": "topmostSubform[0].Page1[0].f1_29[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        362,
+        534,
+        214,
+        12
+      ],
+      "tooltip": "If you checked the H O H or Q S S box, enter the child's name if the qualifying person is a child but not your dependent:"
+    },
+    {
+      "index": 41,
+      "fieldName": "topmostSubform[0].Page1[0].c1_9[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        97.6,
+        525.88,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "If treating a nonresident alien or dual-status alien spouse as a U.S. resident for the entire tax year, check the box."
+    },
+    {
+      "index": 42,
+      "fieldName": "topmostSubform[0].Page1[0].f1_30[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        313.2,
+        513.5,
+        262.8,
+        11.5
+      ],
+      "tooltip": "and enter their name (see instructions and attach statement if required):"
+    },
+    {
+      "index": 43,
+      "fieldName": "topmostSubform[0].Page1[0].c1_10[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        518.4,
+        497,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Digital Assets. At any time during 2025, did you: (a) receive (as a reward, award, or payment for property or services); or (b) sell, exchange, or otherwise dispose of a digital asset (or a financial interest in a digital asset)? (See instructions.). Yes."
+    },
+    {
+      "index": 44,
+      "fieldName": "topmostSubform[0].Page1[0].c1_10[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        554.4,
+        497,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "No."
+    },
+    {
+      "index": 45,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row1[0].f1_31[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        145,
+        471,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (1) First name. Column: Dependent 1."
+    },
+    {
+      "index": 46,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row1[0].f1_32[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        471,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (1) First name. Column: Dependent 2."
+    },
+    {
+      "index": 47,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row1[0].f1_33[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        361,
+        471,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (1) First name. Column: Dependent 3."
+    },
+    {
+      "index": 48,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row1[0].f1_34[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        471,
+        107,
+        12
+      ],
+      "tooltip": "Row: (1) First name. Column: Dependent 4."
+    },
+    {
+      "index": 49,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row2[0].f1_35[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        145,
+        459,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (2) Last name. Column: Dependent 1."
+    },
+    {
+      "index": 50,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row2[0].f1_36[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        459,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (2) Last name. Column: Dependent 2."
+    },
+    {
+      "index": 51,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row2[0].f1_37[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        361,
+        459,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (2) Last name. Column: Dependent 3."
+    },
+    {
+      "index": 52,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row2[0].f1_38[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        459,
+        107,
+        12
+      ],
+      "tooltip": "Row: (2) Last name. Column: Dependent 4."
+    },
+    {
+      "index": 53,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row3[0].f1_39[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        145,
+        447,
+        106.25,
+        12
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Row: (3) S S N. Column: Dependent 1."
+    },
+    {
+      "index": 54,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row3[0].f1_40[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        447,
+        106.25,
+        12
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Row: (3) S S N. Column: Dependent 2."
+    },
+    {
+      "index": 55,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row3[0].f1_41[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        361,
+        447,
+        106.25,
+        12
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Row: (3) S S N. Column: Dependent 3."
+    },
+    {
+      "index": 56,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row3[0].f1_42[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        447,
+        107,
+        12
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Row: (3) S S N. Column: Dependent 4."
+    },
+    {
+      "index": 57,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_43[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        145,
+        435.01,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (4) Relationship. Column: Dependent 1."
+    },
+    {
+      "index": 58,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_44[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        253,
+        435.01,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (4) Relationship. Column: Dependent 2."
+    },
+    {
+      "index": 59,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_45[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        361,
+        435.01,
+        106.25,
+        12
+      ],
+      "tooltip": "Row: (4) Relationship. Column: Dependent 3."
+    },
+    {
+      "index": 60,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row4[0].f1_46[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        469,
+        435.01,
+        107,
+        12
+      ],
+      "tooltip": "Row: (4) Relationship. Column: Dependent 4."
+    },
+    {
+      "index": 61,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_12[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        169.6,
+        425,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 1. (a) Yes."
+    },
+    {
+      "index": 62,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_14[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        277.6,
+        425,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 2. (a) Yes."
+    },
+    {
+      "index": 63,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_16[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        385.6,
+        425,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 3. (a) Yes."
+    },
+    {
+      "index": 64,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_18[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        493.6,
+        425,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 4. (a) Yes."
+    },
+    {
+      "index": 65,
+      "fieldName": "topmostSubform[0].Page1[0].Dependents_ReadOrder[0].c1_11[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        79.7,
+        415.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Dependents (see instructions). If more than four dependents, see instructions and check here."
+    },
+    {
+      "index": 66,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent1[0].c1_13[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        169.6,
+        413,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 1. (b) And in the U.S."
+    },
+    {
+      "index": 67,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent2[0].c1_15[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        277.6,
+        413,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 2. (b) And in the U.S."
+    },
+    {
+      "index": 68,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent3[0].c1_17[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        385.6,
+        413,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 3. (b) And in the U.S."
+    },
+    {
+      "index": 69,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row5[0].Dependent4[0].c1_19[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        493.6,
+        413,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (5) Check if lived with you more than half of 2025. Column: Dependent 4. (b) And in the U.S."
+    },
+    {
+      "index": 70,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent1[0].c1_20[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        148,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 1. Full-time student."
+    },
+    {
+      "index": 71,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent1[0].c1_21[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        198.4,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 1. Permanently and totally disabled."
+    },
+    {
+      "index": 72,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent2[0].c1_22[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        256,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 2. Full-time student."
+    },
+    {
+      "index": 73,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent2[0].c1_23[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        306.4,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 2. Permanently and totally disabled."
+    },
+    {
+      "index": 74,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent3[0].c1_24[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        364,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 3. Full-time student."
+    },
+    {
+      "index": 75,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent3[0].c1_25[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        414.4,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 3. Permanently and totally disabled."
+    },
+    {
+      "index": 76,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent4[0].c1_26[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        472,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 4. Full-time student."
+    },
+    {
+      "index": 77,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row6[0].Dependent4[0].c1_27[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        522.4,
+        401,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (6) Check if. Column: Dependent 4. Permanently and totally disabled."
+    },
+    {
+      "index": 78,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent1[0].c1_28[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        148,
+        380,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (7) Credits. Column: Dependent 1. Child tax credit."
+    },
+    {
+      "index": 79,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent1[0].c1_28[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        198.4,
+        380,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "Row: (7) Credits. Column: Dependent 1. Credit for other dependents."
+    },
+    {
+      "index": 80,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent2[0].c1_29[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        256,
+        380,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (7) Credits. Column: Dependent 2. Child tax credit."
+    },
+    {
+      "index": 81,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent2[0].c1_29[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        306.4,
+        380,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "Row: (7) Credits. Column: Dependent 2. Credit for other dependents."
+    },
+    {
+      "index": 82,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent3[0].c1_30[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        364,
+        380,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (7) Credits. Column: Dependent 3. Child tax credit."
+    },
+    {
+      "index": 83,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent3[0].c1_30[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        414.4,
+        380,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "Row: (7) Credits. Column: Dependent 3. Credit for other dependents."
+    },
+    {
+      "index": 84,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent4[0].c1_31[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        472,
+        380,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Row: (7) Credits. Column: Dependent 4. Child tax credit."
+    },
+    {
+      "index": 85,
+      "fieldName": "topmostSubform[0].Page1[0].Table_Dependents[0].Row7[0].Dependent4[0].c1_31[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        522.4,
+        380,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "Row: (7) Credits. Column: Dependent 4. Credit for other dependents."
+    },
+    {
+      "index": 86,
+      "fieldName": "topmostSubform[0].Page1[0].c1_32[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        95.6,
+        359.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Check if your filing status is M F S or H O H and you lived apart from your spouse for the last 6 months of 2025, or you are legally separated according to your state law under a written separation agreement or a decree of separate maintenance and you didn't live in the same household as your spouse at the end of 2025."
+    },
+    {
+      "index": 87,
+      "fieldName": "topmostSubform[0].Page1[0].f1_47[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        330,
+        72,
+        12
+      ],
+      "tooltip": "Income. Attach Form(s) W-2 here. Also attach Forms W-2G and 1099-R if tax was withheld. If you did not get a Form W-2, see instructions. 1a. Total amount from Form(s) W-2, box 1 (see instructions)."
+    },
+    {
+      "index": 88,
+      "fieldName": "topmostSubform[0].Page1[0].f1_48[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        318,
+        72,
+        12
+      ],
+      "tooltip": "1b. Household employee wages not reported on Form(s) W-2."
+    },
+    {
+      "index": 89,
+      "fieldName": "topmostSubform[0].Page1[0].f1_49[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        306,
+        72,
+        12
+      ],
+      "tooltip": "1c. Tip income not reported on line 1a (see instructions)."
+    },
+    {
+      "index": 90,
+      "fieldName": "topmostSubform[0].Page1[0].f1_50[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        294,
+        72,
+        12
+      ],
+      "tooltip": "1d. Medicaid waiver payments not reported on Form(s) W-2 (see instructions)."
+    },
+    {
+      "index": 91,
+      "fieldName": "topmostSubform[0].Page1[0].f1_51[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        282,
+        72,
+        12
+      ],
+      "tooltip": "1e. Taxable dependent care benefits from Form 2441, line 26."
+    },
+    {
+      "index": 92,
+      "fieldName": "topmostSubform[0].Page1[0].f1_52[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        270,
+        72,
+        12
+      ],
+      "tooltip": "1f. Employer-provided adoption benefits from Form 8839, line 31."
+    },
+    {
+      "index": 93,
+      "fieldName": "topmostSubform[0].Page1[0].f1_53[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        258,
+        72,
+        12
+      ],
+      "tooltip": "1g. Wages from Form 8919, line 6."
+    },
+    {
+      "index": 94,
+      "fieldName": "topmostSubform[0].Page1[0].f1_54[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        344.2,
+        247,
+        131,
+        11
+      ],
+      "tooltip": "1h. Other earned income (see instructions). Enter type."
+    },
+    {
+      "index": 95,
+      "fieldName": "topmostSubform[0].Page1[0].f1_55[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        246,
+        72,
+        12
+      ],
+      "tooltip": "1h. and amount:"
+    },
+    {
+      "index": 96,
+      "fieldName": "topmostSubform[0].Page1[0].f1_56[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        410.4,
+        234,
+        71.25,
+        12
+      ],
+      "tooltip": "1i. Nontaxable combat pay election (see instructions)."
+    },
+    {
+      "index": 97,
+      "fieldName": "topmostSubform[0].Page1[0].f1_57[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        222,
+        72,
+        12
+      ],
+      "tooltip": "1z. Add lines 1a through 1h."
+    },
+    {
+      "index": 98,
+      "fieldName": "topmostSubform[0].Page1[0].f1_58[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        252,
+        210,
+        71.25,
+        12
+      ],
+      "tooltip": "2a. Tax-exempt interest. Attach Sch. B if required."
+    },
+    {
+      "index": 99,
+      "fieldName": "topmostSubform[0].Page1[0].f1_59[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        210,
+        72,
+        12
+      ],
+      "tooltip": "2b. Taxable interest."
+    },
+    {
+      "index": 100,
+      "fieldName": "topmostSubform[0].Page1[0].f1_60[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        252,
+        198,
+        71.25,
+        12
+      ],
+      "tooltip": "3a. Qualified dividends. Attach Sch. B if required."
+    },
+    {
+      "index": 101,
+      "fieldName": "topmostSubform[0].Page1[0].f1_61[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        198,
+        72,
+        12
+      ],
+      "tooltip": "3b. Ordinary dividends."
+    },
+    {
+      "index": 102,
+      "fieldName": "topmostSubform[0].Page1[0].c1_33[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        283.8,
+        187.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "3c. Check if your child's dividends are included in. 1. Line 3a."
+    },
+    {
+      "index": 103,
+      "fieldName": "topmostSubform[0].Page1[0].c1_34[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        363,
+        187.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "3c. 2. Line 3b."
+    },
+    {
+      "index": 104,
+      "fieldName": "topmostSubform[0].Page1[0].f1_62[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        252,
+        174,
+        71.25,
+        12
+      ],
+      "tooltip": "4a. I R A distributions."
+    },
+    {
+      "index": 105,
+      "fieldName": "topmostSubform[0].Page1[0].f1_63[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        174,
+        72,
+        12
+      ],
+      "tooltip": "4b. Taxable amount."
+    },
+    {
+      "index": 106,
+      "fieldName": "topmostSubform[0].Page1[0].f1_64[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        439.2,
+        162,
+        36,
+        12
+      ],
+      "tooltip": "4c. 3. (specify)."
+    },
+    {
+      "index": 107,
+      "fieldName": "topmostSubform[0].Page1[0].c1_35[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        283.8,
+        163.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "4c. Check if (see instructions): 1. Rollover."
+    },
+    {
+      "index": 108,
+      "fieldName": "topmostSubform[0].Page1[0].c1_36[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        363,
+        163.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "4c. 2. Q C D."
+    },
+    {
+      "index": 109,
+      "fieldName": "topmostSubform[0].Page1[0].c1_37[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        427.8,
+        163.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "4c. 3."
+    },
+    {
+      "index": 110,
+      "fieldName": "topmostSubform[0].Page1[0].f1_65[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        252,
+        150,
+        71.25,
+        12
+      ],
+      "tooltip": "5a. Pensions and annuities."
+    },
+    {
+      "index": 111,
+      "fieldName": "topmostSubform[0].Page1[0].f1_66[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        150,
+        72,
+        12
+      ],
+      "tooltip": "5b. Taxable amount."
+    },
+    {
+      "index": 112,
+      "fieldName": "topmostSubform[0].Page1[0].f1_67[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        439.2,
+        138,
+        36,
+        12
+      ],
+      "tooltip": "5c. 3. (specify)."
+    },
+    {
+      "index": 113,
+      "fieldName": "topmostSubform[0].Page1[0].c1_38[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        283.8,
+        139.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "5c. Check if (see instructions): 1. Rollover."
+    },
+    {
+      "index": 114,
+      "fieldName": "topmostSubform[0].Page1[0].c1_39[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        363,
+        139.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "5c. 2. P S O."
+    },
+    {
+      "index": 115,
+      "fieldName": "topmostSubform[0].Page1[0].c1_40[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        427.8,
+        139.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "5c. 3."
+    },
+    {
+      "index": 116,
+      "fieldName": "topmostSubform[0].Page1[0].f1_68[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        252,
+        126,
+        71.25,
+        12
+      ],
+      "tooltip": "6a. Social security benefits."
+    },
+    {
+      "index": 117,
+      "fieldName": "topmostSubform[0].Page1[0].f1_69[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        126,
+        72,
+        12
+      ],
+      "tooltip": "6b. Taxable amount."
+    },
+    {
+      "index": 118,
+      "fieldName": "topmostSubform[0].Page1[0].c1_41[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        467.2,
+        116,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "6c. If you elect to use the lump-sum election method, check here (see instructions)."
+    },
+    {
+      "index": 119,
+      "fieldName": "topmostSubform[0].Page1[0].c1_42[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        467.2,
+        104,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "6d. If you are married filing separately and lived apart from your spouse the entire year (see inst.), check here."
+    },
+    {
+      "index": 120,
+      "fieldName": "topmostSubform[0].Page1[0].f1_70[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        90,
+        72,
+        12
+      ],
+      "tooltip": "7a. Capital gain or (loss). Attach Schedule D if required."
+    },
+    {
+      "index": 121,
+      "fieldName": "topmostSubform[0].Page1[0].f1_71[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        403.2,
+        78,
+        72,
+        12
+      ],
+      "tooltip": "7b. Amount."
+    },
+    {
+      "index": 122,
+      "fieldName": "topmostSubform[0].Page1[0].c1_43[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        153.2,
+        79.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "7b. Check if: Schedule D not required."
+    },
+    {
+      "index": 123,
+      "fieldName": "topmostSubform[0].Page1[0].c1_44[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 0,
+      "rect": [
+        261.2,
+        79.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "7b. Includes child's capital gain or (loss)."
+    },
+    {
+      "index": 124,
+      "fieldName": "topmostSubform[0].Page1[0].f1_72[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        66,
+        72,
+        12
+      ],
+      "tooltip": "8. Additional income from Schedule 1, line 10."
+    },
+    {
+      "index": 125,
+      "fieldName": "topmostSubform[0].Page1[0].f1_73[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        54,
+        72,
+        12
+      ],
+      "tooltip": "9. Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7a, and 8. This is your total income."
+    },
+    {
+      "index": 126,
+      "fieldName": "topmostSubform[0].Page1[0].f1_74[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        42,
+        72,
+        12
+      ],
+      "tooltip": "10. Adjustments to income from Schedule 1, line 26."
+    },
+    {
+      "index": 127,
+      "fieldName": "topmostSubform[0].Page1[0].f1_75[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 0,
+      "rect": [
+        504,
+        30,
+        72,
+        12
+      ],
+      "tooltip": "11a. Subtract line 10 from line 9. This is your adjusted gross income."
+    },
+    {
+      "index": 128,
+      "fieldName": "topmostSubform[0].Page2[0].f2_01[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        744,
+        72,
+        12
+      ],
+      "tooltip": "Page 2. Tax and Credits. 11b. Amount from line 11a (adjusted gross income)."
+    },
+    {
+      "index": 129,
+      "fieldName": "topmostSubform[0].Page2[0].c2_1[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        203.6,
+        734,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12a. Someone can claim. You as a dependent."
+    },
+    {
+      "index": 130,
+      "fieldName": "topmostSubform[0].Page2[0].c2_2[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        304.4,
+        734,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12a. Your spouse as a dependent."
+    },
+    {
+      "index": 131,
+      "fieldName": "topmostSubform[0].Page2[0].c2_3[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        115.2,
+        722,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12b. Spouse itemizes on a separate return."
+    },
+    {
+      "index": 132,
+      "fieldName": "topmostSubform[0].Page2[0].c2_4[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        304.4,
+        722,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12c. You were a dual-status alien."
+    },
+    {
+      "index": 133,
+      "fieldName": "topmostSubform[0].Page2[0].c2_5[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        153.2,
+        710,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12d. You: Were born before January 2, 1961."
+    },
+    {
+      "index": 134,
+      "fieldName": "topmostSubform[0].Page2[0].c2_6[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        311.6,
+        710,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12d. Are blind."
+    },
+    {
+      "index": 135,
+      "fieldName": "topmostSubform[0].Page2[0].c2_7[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        153.2,
+        698,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12d. Spouse: Was born before January 2, 1961."
+    },
+    {
+      "index": 136,
+      "fieldName": "topmostSubform[0].Page2[0].c2_8[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        311.6,
+        698,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "12d. Is blind."
+    },
+    {
+      "index": 137,
+      "fieldName": "topmostSubform[0].Page2[0].f2_02[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        684,
+        72,
+        12
+      ],
+      "tooltip": "12e. Standard deduction or itemized deductions (from Schedule A). Standard deduction for— Single or Married filing separately, $15,750. Married filing jointly or Qualifying surviving spouse, $31,500. Head of household, $23,625. If you checked a box on line 12a, 12b, 12c, or 12d, see inst."
+    },
+    {
+      "index": 138,
+      "fieldName": "topmostSubform[0].Page2[0].f2_03[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        672,
+        72,
+        12
+      ],
+      "tooltip": "13a. Qualified business income deduction from Form 8995 or Form 8995-A."
+    },
+    {
+      "index": 139,
+      "fieldName": "topmostSubform[0].Page2[0].f2_04[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        660,
+        72,
+        12
+      ],
+      "tooltip": "13b. Additional deductions from Schedule 1-A, line 38."
+    },
+    {
+      "index": 140,
+      "fieldName": "topmostSubform[0].Page2[0].f2_05[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        648,
+        72,
+        12
+      ],
+      "tooltip": "14. Add lines 12e, 13a, and 13b."
+    },
+    {
+      "index": 141,
+      "fieldName": "topmostSubform[0].Page2[0].f2_06[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        636,
+        72,
+        12
+      ],
+      "tooltip": "15. Subtract line 14 from line 11b. If zero or less, enter 0. This is your taxable income."
+    },
+    {
+      "index": 142,
+      "fieldName": "topmostSubform[0].Page2[0].c2_9[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        312.6,
+        626,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "16. Tax (see instructions). Check if any from Form(s): 1. 8814."
+    },
+    {
+      "index": 143,
+      "fieldName": "topmostSubform[0].Page2[0].c2_10[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        370.2,
+        626,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "16. 2. 4972."
+    },
+    {
+      "index": 144,
+      "fieldName": "topmostSubform[0].Page2[0].c2_11[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        427.8,
+        626,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "16. 3."
+    },
+    {
+      "index": 145,
+      "fieldName": "topmostSubform[0].Page2[0].f2_07[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        439.2,
+        624,
+        36,
+        12
+      ],
+      "tooltip": "16. 3. (specify)."
+    },
+    {
+      "index": 146,
+      "fieldName": "topmostSubform[0].Page2[0].f2_08[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        624,
+        72,
+        12
+      ],
+      "tooltip": "16. Amount."
+    },
+    {
+      "index": 147,
+      "fieldName": "topmostSubform[0].Page2[0].f2_09[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        612,
+        72,
+        12
+      ],
+      "tooltip": "17. Amount from Schedule 2, line 3."
+    },
+    {
+      "index": 148,
+      "fieldName": "topmostSubform[0].Page2[0].f2_10[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        600,
+        72,
+        12
+      ],
+      "tooltip": "18. Add lines 16 and 17."
+    },
+    {
+      "index": 149,
+      "fieldName": "topmostSubform[0].Page2[0].f2_11[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        588,
+        72,
+        12
+      ],
+      "tooltip": "19. Child tax credit or credit for other dependents from Schedule 8812."
+    },
+    {
+      "index": 150,
+      "fieldName": "topmostSubform[0].Page2[0].f2_12[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        576,
+        72,
+        12
+      ],
+      "tooltip": "20. Amount from Schedule 3, line 8."
+    },
+    {
+      "index": 151,
+      "fieldName": "topmostSubform[0].Page2[0].f2_13[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        564,
+        72,
+        12
+      ],
+      "tooltip": "21. Add lines 19 and 20."
+    },
+    {
+      "index": 152,
+      "fieldName": "topmostSubform[0].Page2[0].f2_14[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        552,
+        72,
+        12
+      ],
+      "tooltip": "22. Subtract line 21 from line 18. If zero or less, enter 0."
+    },
+    {
+      "index": 153,
+      "fieldName": "topmostSubform[0].Page2[0].f2_15[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        540,
+        72,
+        12
+      ],
+      "tooltip": "23. Other taxes, including self-employment tax, from Schedule 2, line 21."
+    },
+    {
+      "index": 154,
+      "fieldName": "topmostSubform[0].Page2[0].f2_16[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        528,
+        72,
+        12
+      ],
+      "tooltip": "24. Add lines 22 and 23. This is your total tax."
+    },
+    {
+      "index": 155,
+      "fieldName": "topmostSubform[0].Page2[0].f2_17[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        504,
+        71.25,
+        12
+      ],
+      "tooltip": "Payments and Refundable Credits. 25. Federal income tax withheld from: a. Form(s) W-2."
+    },
+    {
+      "index": 156,
+      "fieldName": "topmostSubform[0].Page2[0].f2_18[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        492,
+        71.25,
+        12
+      ],
+      "tooltip": "25b. Form(s) 1099."
+    },
+    {
+      "index": 157,
+      "fieldName": "topmostSubform[0].Page2[0].f2_19[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        480,
+        71.25,
+        12
+      ],
+      "tooltip": "25c. Other forms (see instructions)."
+    },
+    {
+      "index": 158,
+      "fieldName": "topmostSubform[0].Page2[0].f2_20[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        468,
+        72,
+        12
+      ],
+      "tooltip": "25d. Add lines 25a through 25c."
+    },
+    {
+      "index": 159,
+      "fieldName": "topmostSubform[0].Page2[0].f2_21[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        456,
+        72,
+        12
+      ],
+      "tooltip": "26. 2025 estimated tax payments and amount applied from 2024 return."
+    },
+    {
+      "index": 160,
+      "fieldName": "topmostSubform[0].Page2[0].SSN_ReadOrder[0].f2_22[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        237.6,
+        432,
+        86.4,
+        12
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "26. If you made estimated tax payments with your former spouse in 2025, enter their S S N (see instructions):"
+    },
+    {
+      "index": 161,
+      "fieldName": "topmostSubform[0].Page2[0].f2_23[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        420,
+        71.25,
+        12
+      ],
+      "tooltip": "27a. Earned income credit (E I C). If you have a qualifying child, you may need to attach Sch. E I C."
+    },
+    {
+      "index": 162,
+      "fieldName": "topmostSubform[0].Page2[0].c2_12[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        467.2,
+        410,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "27b. Clergy filing Schedule S E (see instructions)."
+    },
+    {
+      "index": 163,
+      "fieldName": "topmostSubform[0].Page2[0].c2_13[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        467.2,
+        398,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "27c. If you do not want to claim the E I C, check here."
+    },
+    {
+      "index": 164,
+      "fieldName": "topmostSubform[0].Page2[0].Line28_ReadOrder[0].c2_14[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        373.6,
+        374,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "27c. Additional child tax credit (A C T C) from Schedule 8812. If you do not want to claim the A C T C, check here."
+    },
+    {
+      "index": 165,
+      "fieldName": "topmostSubform[0].Page2[0].f2_24[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        372,
+        71.25,
+        12
+      ],
+      "tooltip": "28. Amount."
+    },
+    {
+      "index": 166,
+      "fieldName": "topmostSubform[0].Page2[0].f2_25[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        360,
+        71.25,
+        12
+      ],
+      "tooltip": "29. American opportunity credit from Form 8863, line 8."
+    },
+    {
+      "index": 167,
+      "fieldName": "topmostSubform[0].Page2[0].f2_26[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        348,
+        71.25,
+        12
+      ],
+      "tooltip": "30. Refundable adoption credit from Form 8839, line 13."
+    },
+    {
+      "index": 168,
+      "fieldName": "topmostSubform[0].Page2[0].f2_27[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        336,
+        71.25,
+        12
+      ],
+      "tooltip": "31. Amount from Schedule 3, line 15."
+    },
+    {
+      "index": 169,
+      "fieldName": "topmostSubform[0].Page2[0].f2_28[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        324,
+        72,
+        12
+      ],
+      "tooltip": "32. Add lines 27a, 28, 29, 30, and 31. These are your total other payments and refundable credits."
+    },
+    {
+      "index": 170,
+      "fieldName": "topmostSubform[0].Page2[0].f2_29[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        312,
+        72,
+        12
+      ],
+      "tooltip": "33. Add lines 25d, 26, and 32. These are your total payments."
+    },
+    {
+      "index": 171,
+      "fieldName": "topmostSubform[0].Page2[0].f2_30[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        300,
+        72,
+        12
+      ],
+      "tooltip": "Refund. 34. If line 33 is more than line 24, subtract line 24 from line 33. This is the amount you overpaid."
+    },
+    {
+      "index": 172,
+      "fieldName": "topmostSubform[0].Page2[0].c2_15[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        467.2,
+        290,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "35a. Amount of line 34 you want refunded to you. If Form 8888 is attached, check here."
+    },
+    {
+      "index": 173,
+      "fieldName": "topmostSubform[0].Page2[0].f2_31[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        288,
+        72,
+        12
+      ],
+      "tooltip": "35a. Amount."
+    },
+    {
+      "index": 174,
+      "fieldName": "topmostSubform[0].Page2[0].RoutingNo[0].f2_32[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        180,
+        277,
+        129.6,
+        11
+      ],
+      "maxLength": 9,
+      "combed": true,
+      "tooltip": "Direct Deposit? See instructions. 35b. Routing number."
+    },
+    {
+      "index": 175,
+      "fieldName": "topmostSubform[0].Page2[0].c2_16[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        377.4,
+        278,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "35c. Type: Checking."
+    },
+    {
+      "index": 176,
+      "fieldName": "topmostSubform[0].Page2[0].c2_16[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        435,
+        278,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "35c. Savings."
+    },
+    {
+      "index": 177,
+      "fieldName": "topmostSubform[0].Page2[0].AccountNo[0].f2_33[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        180,
+        265,
+        244.8,
+        11
+      ],
+      "maxLength": 17,
+      "combed": true,
+      "tooltip": "35d. Account number."
+    },
+    {
+      "index": 178,
+      "fieldName": "topmostSubform[0].Page2[0].f2_34[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        252,
+        71.25,
+        12
+      ],
+      "tooltip": "36. Amount of line 34 you want applied to your 2026 estimated tax."
+    },
+    {
+      "index": 179,
+      "fieldName": "topmostSubform[0].Page2[0].f2_35[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        228,
+        72,
+        12
+      ],
+      "tooltip": "Amount You Owe. 37. Subtract line 33 from line 24. This is the amount you owe. For details on how to pay, go to www.irs.gov/Payments or see instructions."
+    },
+    {
+      "index": 180,
+      "fieldName": "topmostSubform[0].Page2[0].f2_36[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        410.4,
+        216,
+        71.25,
+        12
+      ],
+      "tooltip": "38. Estimated tax penalty (see instructions)."
+    },
+    {
+      "index": 181,
+      "fieldName": "topmostSubform[0].Page2[0].c2_17[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        432,
+        206.25,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Third Party Designee. Do you want to allow another person to discuss this return with the I R S? See instructions. Yes. Complete below."
+    },
+    {
+      "index": 182,
+      "fieldName": "topmostSubform[0].Page2[0].c2_17[1]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        540,
+        206.25,
+        8,
+        8
+      ],
+      "onValue": "2",
+      "tooltip": "No."
+    },
+    {
+      "index": 183,
+      "fieldName": "topmostSubform[0].Page2[0].f2_37[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        129.6,
+        180,
+        165.6,
+        18
+      ],
+      "tooltip": "Designee's name."
+    },
+    {
+      "index": 184,
+      "fieldName": "topmostSubform[0].Page2[0].f2_38[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        324,
+        180,
+        100.8,
+        18
+      ],
+      "tooltip": "Phone no."
+    },
+    {
+      "index": 185,
+      "fieldName": "topmostSubform[0].Page2[0].f2_39[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        180.5,
+        72,
+        11.5
+      ],
+      "maxLength": 5,
+      "combed": true,
+      "tooltip": "Personal identification number (P I N)."
+    },
+    {
+      "index": 186,
+      "fieldName": "topmostSubform[0].Page2[0].f2_40[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        325,
+        126,
+        135.05,
+        20
+      ],
+      "tooltip": "Sign Here. Joint return? See instructions. Keep a copy for your records. Your occupation."
+    },
+    {
+      "index": 187,
+      "fieldName": "topmostSubform[0].Page2[0].f2_41[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        126,
+        72,
+        12
+      ],
+      "maxLength": 6,
+      "combed": true,
+      "tooltip": "If the I R S sent you an Identity Protection P I N, enter it here (see inst.)."
+    },
+    {
+      "index": 188,
+      "fieldName": "topmostSubform[0].Page2[0].f2_42[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        325,
+        96,
+        135.05,
+        20
+      ],
+      "tooltip": "Spouse's occupation."
+    },
+    {
+      "index": 189,
+      "fieldName": "topmostSubform[0].Page2[0].f2_43[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        504,
+        96,
+        72,
+        12
+      ],
+      "maxLength": 6,
+      "combed": true,
+      "tooltip": "If the I R S sent your spouse an Identity Protection P I N, enter it here (see inst.)."
+    },
+    {
+      "index": 190,
+      "fieldName": "topmostSubform[0].Page2[0].f2_44[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        127.6,
+        84,
+        145.25,
+        12
+      ],
+      "tooltip": "Phone no."
+    },
+    {
+      "index": 191,
+      "fieldName": "topmostSubform[0].Page2[0].f2_45[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        324,
+        84,
+        252,
+        12
+      ],
+      "tooltip": "Email address."
+    },
+    {
+      "index": 192,
+      "fieldName": "topmostSubform[0].Page2[0].f2_46[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        91.6,
+        60,
+        130.85,
+        14
+      ],
+      "tooltip": "Paid Preparer Use Only. Preparer’s name."
+    },
+    {
+      "index": 193,
+      "fieldName": "topmostSubform[0].Page2[0].f2_47[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        454.6,
+        60,
+        55.85,
+        14
+      ],
+      "maxLength": 11,
+      "tooltip": "P T I N."
+    },
+    {
+      "index": 194,
+      "fieldName": "topmostSubform[0].Page2[0].c2_18[0]",
+      "fieldType": "PDFCheckBox",
+      "pageIndex": 1,
+      "rect": [
+        518.4,
+        63.5,
+        8,
+        8
+      ],
+      "onValue": "1",
+      "tooltip": "Check if: Self-employed."
+    },
+    {
+      "index": 195,
+      "fieldName": "topmostSubform[0].Page2[0].f2_48[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        134.6,
+        48,
+        318.25,
+        12
+      ],
+      "tooltip": "Firm's name."
+    },
+    {
+      "index": 196,
+      "fieldName": "topmostSubform[0].Page2[0].f2_49[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        494.6,
+        48,
+        81.4,
+        12
+      ],
+      "tooltip": "Phone no."
+    },
+    {
+      "index": 197,
+      "fieldName": "topmostSubform[0].Page2[0].f2_50[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        142.6,
+        36,
+        310.25,
+        12
+      ],
+      "tooltip": "Firm's address."
+    },
+    {
+      "index": 198,
+      "fieldName": "topmostSubform[0].Page2[0].f2_51[0]",
+      "fieldType": "PDFTextField",
+      "pageIndex": 1,
+      "rect": [
+        494.6,
+        36,
+        81.4,
+        12
+      ],
+      "maxLength": 10,
+      "tooltip": "Firm's E I N."
+    }
+  ]
+}
