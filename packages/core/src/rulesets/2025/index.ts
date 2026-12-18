@@ -1,0 +1,24 @@
+import { SCHEMA_VERSION } from '../../types/index.js';
+import type { TaxYearRuleset } from '../types.js';
+import { ORDINARY_BRACKETS_2025, QDCGTW_2025 } from './brackets.js';
+import { CAPABILITY_MANIFEST_2025 } from './capabilities.js';
+import { PAYROLL_2025, SCOPE_GATES_2025 } from './payroll-and-gates.js';
+import { NON_ITEMIZER_CHARITABLE_CAP_2025, STANDARD_DEDUCTION_2025 } from './std-deduction.js';
+
+export const RULESET_2025: TaxYearRuleset = {
+  taxYear: 2025,
+  schemaVersion: SCHEMA_VERSION,
+  ordinaryBrackets: ORDINARY_BRACKETS_2025,
+  qdcgtw: QDCGTW_2025,
+  standardDeduction: STANDARD_DEDUCTION_2025,
+  nonItemizerCharitableCap: NON_ITEMIZER_CHARITABLE_CAP_2025,
+  payroll: PAYROLL_2025,
+  scopeGates: SCOPE_GATES_2025,
+  capabilityManifest: CAPABILITY_MANIFEST_2025,
+};
+
+export * from './authorities.js';
+export * from './brackets.js';
+export * from './std-deduction.js';
+export * from './payroll-and-gates.js';
+export * from './capabilities.js';

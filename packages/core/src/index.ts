@@ -1,3 +1,6 @@
-// @taxir/core — Canonical Tax Year 2026 IR (strict zero-PII boundary)
-export const TAX_YEAR = 2026 as const;
-export type TaxYear = typeof TAX_YEAR;
+// @taxir/core — Canonical zero-PII Federal Form 1040 IR, rulesets, schemas & draft hashing
+export * from './types/index.js';
+export * from './boundary/index.js';
+export * from './rulesets/index.js';
+export * from './schemas/index.js';
+export * from './hash/index.js';

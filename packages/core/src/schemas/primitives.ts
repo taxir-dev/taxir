@@ -1,0 +1,85 @@
+import { z } from 'zod';
+import {
+  AGE_BANDS,
+  DEPENDENT_AGE_TIERS,
+  FILING_STATUSES,
+  OPAQUE_REF_PATTERN,
+  OWNER_ROLES,
+  RESIDENCY_STATUSES,
+  SCHEMA_VERSION,
+} from '../types/index.js';
+
+/** Integer monetary amount in U.S. cents (`Cents`). */
+export const CentsSchema = z.int().brand<'Cents'>();
+
+/** Non-negative integer monetary amount in U.S. cents (`Cents`). */
+export const NonNegativeCentsSchema = z.int().min(0).brand<'Cents'>();
+
+/** Integer monetary amount in U.S. whole dollars (`WholeDollars`). */
+export const WholeDollarsSchema = z.int().brand<'WholeDollars'>();
+
+/** Non-negative integer monetary amount in U.S. whole dollars (`WholeDollars`). */
+export const NonNegativeWholeDollarsSchema = z.int().min(0).brand<'WholeDollars'>();
+
+/** Integer basis-points rate `[0, 10_000]` (`RateBps`). */
+export const RateBpsSchema = z.int().min(0).max(10_000).brand<'RateBps'>();
+
+/** Integer minor-unit foreign currency amount (`ForeignAmount`). */
+export const ForeignAmountSchema = z.int().brand<'ForeignAmount'>();
+
+/** Supported TaxIR wire schema version. */
+export const SchemaVersionSchema = z.literal(SCHEMA_VERSION);
+
+/** Supported U.S. Federal Form 1040 tax year (`2025 | 2026`, avoiding untagged unions). */
+export const TaxYearSchema = z.literal([2025, 2026]);
+
+/** Form 1040 filing status schema. */
+export const FilingStatusSchema = z.enum(FILING_STATUSES);
+
+/** Non-PII taxpayer/spouse age band schema. */
+export const AgeBandSchema = z.enum(AGE_BANDS);
+
+/** Non-PII dependent age tier schema. */
+export const DependentAgeTierSchema = z.enum(DEPENDENT_AGE_TIERS);
+
+/** Non-PII U.S. tax residency status schema. */
+export const ResidencyStatusSchema = z.enum(RESIDENCY_STATUSES);
+
+/** Return owner role (`TAXPAYER` | `SPOUSE`). */
+export const OwnerRoleSchema = z.enum(OWNER_ROLES);
+
+/** Strict `YYYY-MM-DD` event date schema. */
+export const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Uppercase ISO 3166-1 alpha-2 country code schema. */
+export const IsoCountryCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+
+/** Uppercase U.S. USPS two-letter state/territory code schema. */
+export const UsStateCodeSchema = z.string().regex(/^[A-Z]{2}$/);
+
+/** Opaque `w2_ref` identifier schema. */
+export const W2RefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'W2Ref'>();
+
+/** Opaque `employer_ref` identifier schema. */
+export const EmployerRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'EmployerRef'>();
+
+/** Opaque `payer_ref` identifier schema. */
+export const PayerRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'PayerRef'>();
+
+/** Opaque `lot_ref` identifier schema. */
+export const LotRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'LotRef'>();
+
+/** Opaque `biz_ref` identifier schema. */
+export const BizRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'BizRef'>();
+
+/** Opaque `rental_ref` identifier schema. */
+export const RentalRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'RentalRef'>();
+
+/** Opaque `dep_ref` identifier schema. */
+export const DepRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'DepRef'>();
+
+/** Opaque `asset_ref` identifier schema. */
+export const AssetRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'AssetRef'>();
+
+/** Opaque `f1099r_ref` identifier schema. */
+export const F1099RRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1099RRef'>();

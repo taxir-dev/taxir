@@ -1,0 +1,131 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  collectAuthorityRefs,
+  FILING_STATUSES,
+  FORM_IDS,
+  getRuleset,
+  multiplyDollarsByRateBpsToCents,
+  type AuthorityManifest,
+} from '../src/index.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const REPO_ROOT = resolve(__dirname, '../../..');
+
+function loadManifest(year: 2025 | 2026): AuthorityManifest {
+  const raw = readFileSync(resolve(REPO_ROOT, `sources/${year}/manifest.json`), 'utf8');
+  return JSON.parse(raw) as AuthorityManifest;
+}
+
+describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
+  it('validates every AuthorityRef in rulesets/2026 and rulesets/2025 against sources/<year>/manifest.json', () => {
+    for (const year of [2025, 2026] as const) {
+      const ruleset = getRuleset(year);
+      const manifest = loadManifest(year);
+      const refs = collectAuthorityRefs(ruleset);
+
+      expect(manifest.taxYear).toBe(year);
+      expect(refs.length).toBeGreaterThan(0);
+
+      for (const ref of refs) {
+        expect(ref.effectiveTaxYear).toBe(year);
+        expect(ref.citation.length).toBeGreaterThan(0);
+        expect(ref.verifiedBy.engineer.length).toBeGreaterThan(0);
+        expect(ref.verifiedBy.taxReviewer.length).toBeGreaterThan(0);
+        expect(ref.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(manifest.sources[ref.sourceId]).toBeDefined();
+      }
+    }
+  });
+
+  it('enforces contiguous 7-bracket structure and increasing QDCGTW thresholds for all 5 filing statuses', () => {
+    for (const year of [2025, 2026] as const) {
+      const ruleset = getRuleset(year);
+      for (const status of FILING_STATUSES) {
+        const brackets = ruleset.ordinaryBrackets[status];
+        expect(brackets).toHaveLength(7);
+        expect(brackets[0]!.minDollars).toBe(0);
+        expect(brackets[6]!.maxDollars).toBeNull();
+        for (let i = 0; i < brackets.length - 1; i++) {
+          expect(brackets[i]!.maxDollars).toBe(brackets[i + 1]!.minDollars);
+          expect(brackets[i]!.rateBps).toBeLessThan(brackets[i + 1]!.rateBps);
+        }
+
+        const qdcgtw = ruleset.qdcgtw[status];
+        expect(qdcgtw.zeroRateCeilingDollars).toBeLessThan(qdcgtw.fifteenRateCeilingDollars);
+      }
+    }
+  });
+
+  it('verifies TY 2026 Draft Line 12f, OASDI $184,500, and EITC $12,200 parameters', () => {
+    const r2026 = getRuleset(2026);
+    expect(r2026.standardDeduction.baseByStatus.SINGLE.value).toBe(16_100);
+    expect(r2026.standardDeduction.baseByStatus.MFJ.value).toBe(32_200);
+    expect(r2026.standardDeduction.baseByStatus.HOH.value).toBe(24_150);
+
+    expect(r2026.nonItemizerCharitableCap.enabled.value).toBe(true);
+    expect(r2026.nonItemizerCharitableCap.enabled.authority.status).toBe('IRS_DRAFT');
+    expect(r2026.nonItemizerCharitableCap.byFilingStatus.SINGLE.value).toBe(1_000);
+    expect(r2026.nonItemizerCharitableCap.byFilingStatus.MFJ.value).toBe(2_000);
+    expect(r2026.nonItemizerCharitableCap.byFilingStatus.MFJ.authority.irsFormLine).toContain('12f');
+
+    expect(r2026.payroll.oasdiWageBaseDollars.value).toBe(184_500);
+    expect(
+      multiplyDollarsByRateBpsToCents(
+        r2026.payroll.oasdiWageBaseDollars.value,
+        r2026.payroll.oasdiEmployeeRateBps.value
+      )
+    ).toBe(r2026.payroll.oasdiMaxEmployeeWithholdingCents.value);
+    expect(r2026.payroll.oasdiMaxEmployeeWithholdingCents.value).toBe(1_143_900);
+
+    expect(r2026.scopeGates.eitc.investmentIncomeLimitDollars.value).toBe(12_200);
+    expect(r2026.scopeGates.eitc.maxAgiMfjDollars.value[3]).toBe(70_244);
+  });
+
+  it('verifies TY 2025 Rev. Proc. 2024-40 brackets, P.L. 119-21 std deduction, OASDI $176,100, and $0 Line 12f', () => {
+    const r2025 = getRuleset(2025);
+    expect(r2025.standardDeduction.baseByStatus.SINGLE.value).toBe(15_750);
+    expect(r2025.standardDeduction.baseByStatus.MFJ.value).toBe(31_500);
+    expect(r2025.standardDeduction.baseByStatus.HOH.value).toBe(23_625);
+    expect(r2025.standardDeduction.additionalAgedOrBlindByStatus.SINGLE.value).toBe(2_000);
+    expect(r2025.standardDeduction.additionalAgedOrBlindByStatus.MFJ.value).toBe(1_600);
+
+    expect(r2025.ordinaryBrackets.HOH[4]!.maxDollars).toBe(250_500);
+    expect(r2025.qdcgtw.MFS.fifteenRateCeilingDollars).toBe(300_000);
+
+    expect(r2025.nonItemizerCharitableCap.enabled.value).toBe(false);
+    for (const status of FILING_STATUSES) {
+      expect(r2025.nonItemizerCharitableCap.byFilingStatus[status].value).toBe(0);
+    }
+
+    expect(r2025.payroll.oasdiWageBaseDollars.value).toBe(176_100);
+    expect(
+      multiplyDollarsByRateBpsToCents(
+        r2025.payroll.oasdiWageBaseDollars.value,
+        r2025.payroll.oasdiEmployeeRateBps.value
+      )
+    ).toBe(r2025.payroll.oasdiMaxEmployeeWithholdingCents.value);
+    expect(r2025.payroll.oasdiMaxEmployeeWithholdingCents.value).toBe(1_091_820);
+
+    expect(r2025.scopeGates.eitc.investmentIncomeLimitDollars.value).toBe(11_950);
+    expect(r2025.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.value[3]).toBe(61_555);
+    expect(r2025.scopeGates.eitc.maxAgiMfjDollars.value[3]).toBe(68_675);
+  });
+
+  it('covers all FORM_IDS in CapabilityManifest and throws on unsupported tax years', () => {
+    for (const year of [2025, 2026] as const) {
+      const manifest = getRuleset(year).capabilityManifest;
+      for (const formId of FORM_IDS) {
+        expect(manifest.forms[formId]).toBeDefined();
+      }
+      expect(manifest.forms.F1040.status).toBe('SUPPORTED');
+      expect(manifest.forms.SCH_B.status).toBe('SUPPORTED');
+      expect(manifest.forms.FINCEN_114.status).toBe('WARNING_ONLY');
+    }
+
+    expect(() => getRuleset(2024 as 2025)).toThrow(RangeError);
+  });
+});
