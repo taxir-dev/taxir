@@ -2,3 +2,75 @@
 import { TAX_YEAR } from '@taxir/core';
 
 export const PDF_TAX_YEAR = TAX_YEAR;
+
+export {
+  PdfTextOverflowError,
+  assertNoWidgetTextWidthOverflows,
+  centsToWholeDollars,
+  checkWidgetTextWidthOverflows,
+  finalizeXfaSafeForm,
+  formatWholeDollars,
+  hasRawXfa,
+  loadXfaSafePdf,
+  setCheckboxValue,
+  setRightAlignedDollarField,
+  setTextFieldValue,
+  type DollarFieldOptions,
+  type FinalizeXfaSafeFormOptions,
+  type FormatWholeDollarsOptions,
+  type LoadXfaSafePdfOptions,
+  type TextFieldOptions,
+  type TextWidthOverflowCheckOptions,
+  type TextWidthOverflowViolation,
+  type XfaSafePdfHandle,
+} from './render/xfa-safe.js';
+
+export {
+  DEFAULT_DRAFT_WATERMARK_TEXT,
+  applyDraftWatermark,
+  type WatermarkOptions,
+} from './render/watermark.js';
+
+export {
+  DEFAULT_IDENTITY_SLOT_PLACEHOLDER,
+  resolveSlotOverlay,
+  type AcroFormBoxId,
+  type AcroFormSlotOverlay,
+  type Form1040SlotId,
+  type PdfRenderMode,
+  type RenderPdfOptions,
+  type ResolvedSlotValue,
+  type SlotDefinition,
+} from './render/slot-overlay.js';
+
+export {
+  PdfAssembler,
+  renderOverflowStatements,
+  type AssembledPdfResult,
+  type OverflowRenderOptions,
+  type OverflowTableColumn,
+  type OverflowTableSpec,
+  type RenderedFormPart,
+} from './render/assembler.js';
+
+export {
+  ALL_F1040_2025_MAPPED_FIELDS,
+  F1040_2025_CHECKBOXES,
+  F1040_2025_FILING_STATUS_CHECKBOXES,
+  F1040_2025_LINES,
+  F1040_2025_SLOTS,
+  F1040_2025_TEMPLATE_META,
+  type MappedFieldSpec,
+} from './templates/f1040-2025-field-map.js';
+
+export {
+  loadPinnedForm1040Manifest2025,
+  loadPinnedForm1040Template2025,
+  renderForm1040Pdf,
+  verifyTemplateSha256,
+  type Form1040FilingStatus,
+  type Form1040Tier0PdfInput,
+  type PinnedTemplateManifest,
+  type PinnedTemplateManifestEntry,
+  type RenderForm1040Result,
+} from './forms/f1040.js';
