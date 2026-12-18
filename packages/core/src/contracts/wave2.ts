@@ -173,6 +173,7 @@ export interface ComputedSchedule1Tier1 {
   readonly isAttached: boolean;
   readonly line3BusinessIncomeOrLossDollars: WholeDollars;
   readonly line5RentalRealEstateRoyaltiesDollars?: WholeDollars;
+  readonly line8dForeignEarnedIncomeExclusionDollars?: WholeDollars;
   readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
   readonly line10TotalAdditionalIncomeDollars: WholeDollars;
   readonly line13HsaDeductionDollars: WholeDollars;
@@ -180,6 +181,7 @@ export interface ComputedSchedule1Tier1 {
   readonly line16SepSimpleQualifiedPlansDollars: WholeDollars;
   readonly line17SelfEmployedHealthInsuranceDollars: WholeDollars;
   readonly line18EarlyWithdrawalPenaltyDollars: WholeDollars;
+  readonly line24jForeignHousingDeductionDollars?: WholeDollars;
   readonly line26TotalAdjustmentsDollars: WholeDollars;
 }
 

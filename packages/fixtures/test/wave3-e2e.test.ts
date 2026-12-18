@@ -67,7 +67,7 @@ describe('Wave 3 end-to-end cross-package convergence verification (58/80 primar
 
     const parity = verifySchemaFieldClassification();
     expect(parity.passed).toBe(true);
-    expect(parity.totalSchemaLeaves).toBe(274);
+    expect(parity.totalSchemaLeaves).toBe(343);
   });
 
   it('converges all 13 Stratum 4b cases end-to-end across @taxir/calc, @taxir/lint, and @taxir/intake', () => {

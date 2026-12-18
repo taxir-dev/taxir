@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ZERO_CENTS } from '../../types/index.js';
 import {
   BizRefSchema,
+  IsoCountryCodeSchema,
   NonNegativeCentsSchema,
   OwnerRoleSchema,
 } from '../primitives.js';
@@ -51,6 +52,7 @@ export const ScheduleSEOptionsSchema = z
     exemptForm4361Ind: z.boolean().default(false),
     exemptForm4029Ind: z.boolean().default(false),
     exemptTotalizationInd: z.boolean().default(false),
+    totalizationCountryCd: IsoCountryCodeSchema.optional(),
     optionalMethodInd: z.boolean().default(false),
     priorYearQbiLossCarryforwardCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     electsAggregationScheduleBInd: z.boolean().default(false),

@@ -9,8 +9,12 @@ import {
   DeductionsSchema,
   DependentSchema,
   Dividends1099Schema,
+  Form1116SliceSchema,
+  Form2555FilingSchema,
   Form4868ExtensionSchema,
   Form6251CoreAmtOptionsSchema,
+  Form8606FilingSchema,
+  Form8938SliceSchema,
   Form8960OptionsSchema,
   HeaderSchema,
   Interest1099Schema,
@@ -97,6 +101,10 @@ export const TaxIRReturnInputSchema = z
     amt: Form6251CoreAmtOptionsSchema.optional(),
     niit: Form8960OptionsSchema.optional(),
     extension4868: Form4868ExtensionSchema.optional(),
+    form2555: z.array(Form2555FilingSchema).max(2).optional(),
+    form1116: Form1116SliceSchema.optional(),
+    form8938: Form8938SliceSchema.optional(),
+    form8606: z.array(Form8606FilingSchema).max(2).optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -120,6 +128,44 @@ export const TaxIRReturnInputSchema = z
         ['income', 'capitalAssets', 'lots'],
         ctx
       );
+    }
+
+    if (data.form2555 !== undefined) {
+      enforceUniqueRefs(data.form2555, 'owner', ['form2555'], ctx);
+      if (data.header.filingStatus !== 'MFJ') {
+        data.form2555.forEach((entry, index) => {
+          if (entry.owner === 'SPOUSE') {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['form2555', index, 'owner'],
+              message: 'SPOUSE Form 2555 filing is only allowed when filingStatus is MFJ',
+            });
+          }
+        });
+      }
+    }
+
+    if (data.form1116 !== undefined) {
+      enforceUniqueRefs(data.form1116.baskets, 'incomeCategoryCd', ['form1116', 'baskets'], ctx);
+    }
+
+    if (data.form8938 !== undefined) {
+      enforceUniqueRefs(data.form8938.assets, 'asset_ref', ['form8938', 'assets'], ctx);
+    }
+
+    if (data.form8606 !== undefined) {
+      enforceUniqueRefs(data.form8606, 'owner', ['form8606'], ctx);
+      if (data.header.filingStatus !== 'MFJ') {
+        data.form8606.forEach((entry, index) => {
+          if (entry.owner === 'SPOUSE') {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['form8606', index, 'owner'],
+              message: 'SPOUSE Form 8606 filing is only allowed when filingStatus is MFJ',
+            });
+          }
+        });
+      }
     }
 
     if (data.provenance !== undefined) {

@@ -5,6 +5,7 @@ import type {
   Cents,
   FilingStatus,
   FormId,
+  HousingLocalityCode,
   RateBps,
   TaxYear,
   WholeDollars,
@@ -199,6 +200,54 @@ export interface AmtRules {
   readonly rate28ThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
 }
 
+/** Form 2555 Foreign Earned Income Exclusion & Foreign Housing parameters (Tier 3). */
+export interface ForeignEarnedIncomeRules {
+  readonly maxExclusionDollars: AuthoritativeValue<WholeDollars>;
+  readonly housingBaseRateBps: AuthoritativeValue<RateBps>;
+  readonly housingStandardCapRateBps: AuthoritativeValue<RateBps>;
+  readonly housingBaseAnnualDollars: AuthoritativeValue<WholeDollars>;
+  readonly housingStandardCapAnnualDollars: AuthoritativeValue<WholeDollars>;
+  readonly daysInTaxYear: AuthoritativeValue<number>;
+  readonly pptRequiredForeignDays: AuthoritativeValue<number>;
+  readonly housingLimitByLocalityDollars: Readonly<
+    Record<HousingLocalityCode, AuthoritativeValue<WholeDollars>>
+  >;
+}
+
+/** Form 1116 Foreign Tax Credit parameters (Tier 3). */
+export interface ForeignTaxCreditRules {
+  readonly sec904jDirectCreditCapByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly carrybackYears: AuthoritativeValue<number>;
+  readonly carryforwardYears: AuthoritativeValue<number>;
+  readonly qdcgtwAdjustmentExemptForeignGainCapDollars: AuthoritativeValue<WholeDollars>;
+  readonly topOrdinaryRateBps: AuthoritativeValue<RateBps>;
+}
+
+/** Form 8938 Statement of Specified Foreign Financial Assets (FATCA) thresholds (Tier 3). */
+export interface FatcaForm8938Rules {
+  readonly domesticYearEndThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly domesticAnyDayThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly abroadYearEndThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly abroadAnyDayThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+}
+
+/** Form 8606 Nondeductible IRAs & Backdoor Roth Pro-Rata parameters (Tier 3). */
+export interface Form8606Rules {
+  readonly line10RatioDecimalPlaces: AuthoritativeValue<number>;
+  readonly iraAnnualContributionLimitUnder50Dollars: AuthoritativeValue<WholeDollars>;
+  readonly iraCatchUpAge50Dollars: AuthoritativeValue<WholeDollars>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -220,5 +269,9 @@ export interface TaxYearRuleset {
   readonly additionalMedicareTax: AdditionalMedicareTaxRules;
   readonly niit: NiitRules;
   readonly amt: AmtRules;
+  readonly foreignEarnedIncome: ForeignEarnedIncomeRules;
+  readonly foreignTaxCredit: ForeignTaxCreditRules;
+  readonly fatcaForm8938: FatcaForm8938Rules;
+  readonly form8606: Form8606Rules;
   readonly capabilityManifest: CapabilityManifest;
 }

@@ -166,6 +166,29 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2025.amt.phaseoutThresholdByStatus.SINGLE.value).toBe(626_350);
     expect(r2025.amt.phaseoutThresholdByStatus.MFJ.value).toBe(1_252_700);
     expect(r2025.amt.phaseoutRateBps.value).toBe(2_500);
+
+    // Tier 3: Cross-Border (Form 2555, Form 1116, Form 8938) & Form 8606
+    expect(r2026.foreignEarnedIncome.maxExclusionDollars.value).toBe(132_900);
+    expect(r2026.foreignEarnedIncome.housingBaseAnnualDollars.value).toBe(21_264);
+    expect(r2026.foreignEarnedIncome.housingStandardCapAnnualDollars.value).toBe(39_870);
+    expect(r2026.foreignEarnedIncome.housingLimitByLocalityDollars.GB_LONDON.value).toBe(68_600);
+    expect(r2026.foreignEarnedIncome.housingLimitByLocalityDollars.CH_ZURICH.value).toBe(67_218);
+    expect(r2026.foreignEarnedIncome.housingLimitByLocalityDollars.SG_SINGAPORE.value).toBe(86_700);
+    expect(r2026.foreignTaxCredit.sec904jDirectCreditCapByStatus.SINGLE.value).toBe(300);
+    expect(r2026.foreignTaxCredit.sec904jDirectCreditCapByStatus.MFJ.value).toBe(600);
+    expect(r2026.foreignTaxCredit.carryforwardYears.value).toBe(10);
+    expect(r2026.fatcaForm8938.domesticYearEndThresholdByStatus.SINGLE.value).toBe(50_000);
+    expect(r2026.fatcaForm8938.abroadAnyDayThresholdByStatus.MFJ.value).toBe(600_000);
+    expect(r2026.form8606.line10RatioDecimalPlaces.value).toBe(5);
+    expect(r2026.form8606.iraAnnualContributionLimitUnder50Dollars.value).toBe(7_500);
+    expect(r2026.form8606.iraCatchUpAge50Dollars.value).toBe(1_100);
+
+    expect(r2025.foreignEarnedIncome.maxExclusionDollars.value).toBe(130_000);
+    expect(r2025.foreignEarnedIncome.housingBaseAnnualDollars.value).toBe(20_800);
+    expect(r2025.foreignEarnedIncome.housingLimitByLocalityDollars.GB_LONDON.value).toBe(67_000);
+    expect(r2025.foreignEarnedIncome.housingLimitByLocalityDollars.CH_ZURICH.value).toBe(39_219);
+    expect(r2025.form8606.iraAnnualContributionLimitUnder50Dollars.value).toBe(7_000);
+    expect(r2025.form8606.iraCatchUpAge50Dollars.value).toBe(1_000);
   });
 
   it('covers all FORM_IDS in CapabilityManifest and throws on unsupported tax years', () => {

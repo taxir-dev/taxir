@@ -19,6 +19,12 @@ import {
   NIIT_2026,
   PASSIVE_RENTAL_2026,
 } from './tier2.js';
+import {
+  FATCA_FORM_8938_2026,
+  FOREIGN_EARNED_INCOME_2026,
+  FOREIGN_TAX_CREDIT_2026,
+  FORM_8606_2026,
+} from './tier3.js';
 
 export const RULESET_2026: TaxYearRuleset = {
   taxYear: 2026,
@@ -40,6 +46,10 @@ export const RULESET_2026: TaxYearRuleset = {
   additionalMedicareTax: ADDITIONAL_MEDICARE_TAX_2026,
   niit: NIIT_2026,
   amt: AMT_2026,
+  foreignEarnedIncome: FOREIGN_EARNED_INCOME_2026,
+  foreignTaxCredit: FOREIGN_TAX_CREDIT_2026,
+  fatcaForm8938: FATCA_FORM_8938_2026,
+  form8606: FORM_8606_2026,
   capabilityManifest: CAPABILITY_MANIFEST_2026,
 };
 
@@ -49,4 +59,5 @@ export * from './std-deduction.js';
 export * from './payroll-and-gates.js';
 export * from './tier1.js';
 export * from './tier2.js';
+export * from './tier3.js';
 export * from './capabilities.js';

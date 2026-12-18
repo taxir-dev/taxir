@@ -12,4 +12,8 @@ export * from './payments.js';
 export * from './schedule-b.js';
 export * from './schedule-e.js';
 export * from './tier2-surtaxes-amt.js';
+export * from './form2555.js';
+export * from './form1116.js';
+export * from './form8938.js';
+export * from './form8606.js';
 export * from './scope-triggers.js';

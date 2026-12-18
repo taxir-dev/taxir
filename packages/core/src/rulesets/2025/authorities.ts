@@ -16,7 +16,8 @@ export function auth2025(params: {
     | 'ssa-2025-oasdi'
     | 'irs-f1040-2025-inst'
     | 'rev-proc-2024-25'
-    | 'irs-notice-2024-80';
+    | 'irs-notice-2024-80'
+    | 'irs-notice-2025-16';
   status: AuthorityStatus;
   irsFormLine?: string;
 }): AuthorityRef {

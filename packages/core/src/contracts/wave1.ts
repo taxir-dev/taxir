@@ -31,6 +31,12 @@ import type {
   ComputedForm8960Tier2,
   ComputedScheduleETier2,
 } from './wave3.js';
+import type {
+  ComputedForm1116Tier3,
+  ComputedForm2555Tier3,
+  ComputedForm8606Tier3,
+  ComputedForm8938Tier3,
+} from './wave4.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -50,6 +56,7 @@ export const TAX_COMPUTATION_METHODS = [
   'TAX_COMPUTATION_WORKSHEET',
   'QDCGTW',
   'SCHEDULE_D_TAX_WORKSHEET',
+  'FEITW',
 ] as const;
 
 /** Form 1040 Line 16 computation method identifier. */
@@ -93,6 +100,7 @@ export interface ComputedForm1040Tier0 {
   readonly line17Schedule2PartITax?: WholeDollars;
   readonly line18TaxPlusSchedule2?: WholeDollars;
   readonly line19ChildTaxCredit?: WholeDollars;
+  readonly line20Schedule3NonrefundableCredits?: WholeDollars;
   readonly line21TotalCredits?: WholeDollars;
   readonly line22TaxAfterCredits?: WholeDollars;
   readonly line23OtherTaxes?: WholeDollars;
@@ -122,9 +130,11 @@ export interface ComputedScheduleBTier0 {
   readonly partIIIHasForeignTrust: boolean;
 }
 
-/** Computed Tier 0 Schedule 3 summary (extension payments & Excess SS withholding). */
+/** Computed Tier 0 Schedule 3 summary (FTC, extension payments & Excess SS withholding). */
 export interface ComputedSchedule3Tier0 {
   readonly isAttached: boolean;
+  readonly line1ForeignTaxCreditDollars?: WholeDollars;
+  readonly line8TotalNonrefundableCreditsDollars?: WholeDollars;
   readonly line10ExtensionPaymentDollars: WholeDollars;
   readonly line11ExcessSocialSecurityWithheldDollars: WholeDollars;
   readonly line15TotalOtherPaymentsDollars: WholeDollars;
@@ -187,6 +197,10 @@ export interface ComputedFederalReturn {
     readonly form8960?: ComputedForm8960Tier2;
     readonly form6251?: ComputedForm6251Tier2;
     readonly form4868?: ComputedForm4868Tier2;
+    readonly form2555?: ComputedForm2555Tier3;
+    readonly form1116?: ComputedForm1116Tier3;
+    readonly form8938?: ComputedForm8938Tier3;
+    readonly form8606?: ComputedForm8606Tier3;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -248,6 +262,20 @@ export const OTHER_LINT_CODES = [
   'INFO_FORM_8959_QSS_200K_THRESHOLD_APPLIED',
   'INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED',
   'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED',
+  'ERR_FORM_2555_US_GOVT_DISQUALIFIED',
+  'ERR_FORM_2555_PPT_DAYS_BELOW_330',
+  'ERR_FORM_2555_REVOKED_WITHIN_5_YEARS',
+  'INFO_FORM_2555_FEITW_STACKING_APPLIED',
+  'INFO_FORM_2555_ACTC_BARRED',
+  'INFO_TOTALIZATION_SE_EXEMPTION_APPLIED',
+  'ERR_FORM_1116_SEC901J_SANCTIONED_COUNTRY',
+  'ERR_FORM_1116_DEDUCTION_AND_CREDIT_CONFLICT',
+  'INFO_FORM_1116_SEC904J_DIRECT_BYPASS',
+  'INFO_FORM_1116_FORM2555_SCALEDOWN_APPLIED',
+  'INFO_FORM_1116_CARRYOVER_GENERATED',
+  'INFO_FORM_8938_THRESHOLD_MET',
+  'WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION',
+  'ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

@@ -98,3 +98,28 @@ export const CAPABILITY_STATUSES = ['SUPPORTED', 'HARD_BLOCK', 'WARNING_ONLY'] a
 
 /** Form capability status in `CapabilityManifest`. */
 export type CapabilityStatus = (typeof CAPABILITY_STATUSES)[number];
+
+/** Macro IRS Notice Form 2555 foreign housing locality identifiers (non-identifying). */
+export const HOUSING_LOCALITY_CODES = [
+  'DEFAULT',
+  'GB_LONDON',
+  'CH_ZURICH',
+  'CH_GENEVA',
+  'FR_PARIS',
+  'HK_HONG_KONG',
+  'SG_SINGAPORE',
+  'JP_TOKYO',
+] as const;
+
+/** IRS Form 2555 foreign housing locality code. */
+export type HousingLocalityCode = (typeof HOUSING_LOCALITY_CODES)[number];
+
+/** Separate Form 1116 Foreign Tax Credit basket income categories. */
+export const FORM1116_INCOME_CATEGORIES = [
+  'GENERAL',
+  'PASSIVE',
+  'FOREIGN_BRANCH',
+] as const;
+
+/** Form 1116 income category code. */
+export type Form1116IncomeCategory = (typeof FORM1116_INCOME_CATEGORIES)[number];

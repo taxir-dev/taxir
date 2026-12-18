@@ -1167,6 +1167,10 @@
           "default": false,
           "type": "boolean"
         },
+        "totalizationCountryCd": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
         "optionalMethodInd": {
           "default": false,
           "type": "boolean"
@@ -1525,6 +1529,497 @@
         }
       },
       "additionalProperties": false
+    },
+    "form2555": {
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "default": "TAXPAYER",
+            "type": "string",
+            "enum": [
+              "TAXPAYER",
+              "SPOUSE"
+            ]
+          },
+          "employer_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "employerTypeCd": {
+            "type": "string",
+            "enum": [
+              "US_COMPANY",
+              "FOREIGN_ENTITY",
+              "US_GOVT",
+              "SELF_EMPLOYED"
+            ]
+          },
+          "taxHomeCountryCd": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "taxHomeEstablishedDt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "citizenshipCountryCds": {
+            "default": [
+              "US"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          "qualificationTest": {
+            "type": "string",
+            "enum": [
+              "BONA_FIDE_RESIDENCE",
+              "PHYSICAL_PRESENCE"
+            ]
+          },
+          "bonaFideResidenceStartDt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "bonaFideResidenceEndDt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "pptPeriodStartDt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "pptPeriodEndDt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "qualifyingDaysInTaxYear": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 366
+          },
+          "travelLog": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "countryCd": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                },
+                "arrivalDt": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "departureDt": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "daysInUs": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 366
+                },
+                "usBusinessDays": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 366
+                },
+                "usBusinessIncomeCents": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "countryCd",
+                "arrivalDt",
+                "departureDt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "foreignEmployerWagesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "foreignSelfEmploymentIncomeCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "employerProvidedHousingCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "qualifiedHousingExpensesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "housingLocalityCd": {
+            "default": "DEFAULT",
+            "type": "string",
+            "enum": [
+              "DEFAULT",
+              "GB_LONDON",
+              "CH_ZURICH",
+              "CH_GENEVA",
+              "FR_PARIS",
+              "HK_HONG_KONG",
+              "SG_SINGAPORE",
+              "JP_TOKYO"
+            ]
+          },
+          "customAnnualHousingLimitDollars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "allocableDeductionsCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "revokedPriorFeieWithin5YearsInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "claimsHousingExclusionOrDeductionInd": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "employerTypeCd",
+          "taxHomeCountryCd",
+          "taxHomeEstablishedDt",
+          "qualificationTest",
+          "qualifyingDaysInTaxYear"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "form1116": {
+      "type": "object",
+      "properties": {
+        "electDirectCreditSec904jInd": {
+          "default": true,
+          "type": "boolean"
+        },
+        "electDeductionInsteadOfCreditInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "baskets": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "incomeCategoryCd": {
+                "type": "string",
+                "enum": [
+                  "GENERAL",
+                  "PASSIVE",
+                  "FOREIGN_BRANCH"
+                ]
+              },
+              "paidOrAccruedInd": {
+                "default": "PAID",
+                "type": "string",
+                "enum": [
+                  "PAID",
+                  "ACCRUED"
+                ]
+              },
+              "items": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "foreignCountryCd": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "grossForeignIncomeCents": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "grossForeignQualifiedDividendsAndLtcgCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "definitelyRelatedDeductionsCents": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "foreignTaxesPaidOrAccruedCents": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "foreignTaxPaidDt": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "isForeignEarnedIncomeSubjectTo2555Ind": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "isSanctionedSec901jCountryInd": {
+                      "default": false,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "foreignCountryCd",
+                    "grossForeignIncomeCents",
+                    "foreignTaxesPaidOrAccruedCents"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "priorCarryforwards": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "originTaxYear": {
+                      "type": "integer",
+                      "minimum": 2015,
+                      "maximum": 2025
+                    },
+                    "remainingCarryforwardCents": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "originTaxYear",
+                    "remainingCarryforwardCents"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "carrybackToPriorYearCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "incomeCategoryCd",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "form8938": {
+      "type": "object",
+      "properties": {
+        "qualifiesAbroadThresholdInd": {
+          "type": "boolean"
+        },
+        "assets": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "assetClass": {
+                "type": "string",
+                "enum": [
+                  "DEPOSIT_ACCOUNT",
+                  "CUSTODIAL_ACCOUNT",
+                  "FOREIGN_STOCK_OR_SECURITY",
+                  "FOREIGN_PARTNERSHIP_OR_ENTITY",
+                  "FOREIGN_CONTRACT_OR_INSURANCE",
+                  "FOREIGN_TRUST_OR_ESTATE",
+                  "OTHER_FOREIGN_FINANCIAL_ASSET"
+                ]
+              },
+              "institutionCountryCd": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "openedInYearInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "closedInYearInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "jointWithSpouseInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "maxValueCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "yearEndValueCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "foreignCurrencyCd": {
+                "default": "USD",
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "fxRateMicros": {
+                "default": 1000000,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "reportedOnOtherIntlFormInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "taxItemInterestCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxItemDividendsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxItemRoyaltiesOrOtherCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxItemGainsOrLossesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "asset_ref",
+              "assetClass",
+              "institutionCountryCd",
+              "maxValueCents",
+              "yearEndValueCents"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "form8606": {
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "default": "TAXPAYER",
+            "type": "string",
+            "enum": [
+              "TAXPAYER",
+              "SPOUSE"
+            ]
+          },
+          "age50OrOlderInd": {
+            "type": "boolean"
+          },
+          "nondeductibleContributionsCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "priorYearTotalBasisCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "contributionsMadeBetweenJan1AndFilingDeadlineCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "yearEndTradSepSimpleIraValueCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalNonConversionDistributionsCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalRothConversionsCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "qualifiedCharitableDistributionsCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false
+      }
     },
     "scheduleB": {
       "type": "object",

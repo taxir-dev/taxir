@@ -1,4 +1,10 @@
-import { FILING_STATUSES, FORM_IDS, type AuthorityRef, type TaxYear } from '../types/index.js';
+import {
+  FILING_STATUSES,
+  FORM_IDS,
+  HOUSING_LOCALITY_CODES,
+  type AuthorityRef,
+  type TaxYear,
+} from '../types/index.js';
 import { CAPABILITY_MANIFEST_2025, RULESET_2025 } from './2025/index.js';
 import { CAPABILITY_MANIFEST_2026, RULESET_2026 } from './2026/index.js';
 import type { TaxYearRuleset } from './types.js';
@@ -48,6 +54,15 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     refs.push(ruleset.amt.exemptionByStatus[status].authority);
     refs.push(ruleset.amt.phaseoutThresholdByStatus[status].authority);
     refs.push(ruleset.amt.rate28ThresholdByStatus[status].authority);
+    refs.push(ruleset.foreignTaxCredit.sec904jDirectCreditCapByStatus[status].authority);
+    refs.push(ruleset.fatcaForm8938.domesticYearEndThresholdByStatus[status].authority);
+    refs.push(ruleset.fatcaForm8938.domesticAnyDayThresholdByStatus[status].authority);
+    refs.push(ruleset.fatcaForm8938.abroadYearEndThresholdByStatus[status].authority);
+    refs.push(ruleset.fatcaForm8938.abroadAnyDayThresholdByStatus[status].authority);
+  }
+
+  for (const locality of HOUSING_LOCALITY_CODES) {
+    refs.push(ruleset.foreignEarnedIncome.housingLimitByLocalityDollars[locality].authority);
   }
 
   refs.push(
@@ -110,7 +125,21 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     ruleset.niit.rateBps.authority,
     ruleset.amt.rate26Bps.authority,
     ruleset.amt.rate28Bps.authority,
-    ruleset.amt.phaseoutRateBps.authority
+    ruleset.amt.phaseoutRateBps.authority,
+    ruleset.foreignEarnedIncome.maxExclusionDollars.authority,
+    ruleset.foreignEarnedIncome.housingBaseRateBps.authority,
+    ruleset.foreignEarnedIncome.housingStandardCapRateBps.authority,
+    ruleset.foreignEarnedIncome.housingBaseAnnualDollars.authority,
+    ruleset.foreignEarnedIncome.housingStandardCapAnnualDollars.authority,
+    ruleset.foreignEarnedIncome.daysInTaxYear.authority,
+    ruleset.foreignEarnedIncome.pptRequiredForeignDays.authority,
+    ruleset.foreignTaxCredit.carrybackYears.authority,
+    ruleset.foreignTaxCredit.carryforwardYears.authority,
+    ruleset.foreignTaxCredit.qdcgtwAdjustmentExemptForeignGainCapDollars.authority,
+    ruleset.foreignTaxCredit.topOrdinaryRateBps.authority,
+    ruleset.form8606.line10RatioDecimalPlaces.authority,
+    ruleset.form8606.iraAnnualContributionLimitUnder50Dollars.authority,
+    ruleset.form8606.iraCatchUpAge50Dollars.authority
   );
 
   for (const formId of FORM_IDS) {

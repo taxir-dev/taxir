@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assetRef,
   bizRef,
   cents,
   createProvenanceMapSchemaFor,
@@ -316,5 +317,116 @@ describe('Tier 0 strict Zod v4 schemas & ProvenanceMap validation', () => {
       },
     };
     expect(TaxIRReturnInputSchema.safeParse(dupRental).success).toBe(false);
+  });
+
+  it('validates Wave 4 Tier 3 Form 2555, Form 1116, Form 8938, Form 8606 & Totalization slices with uniqueness & MFJ guards', () => {
+    const base = makeValidPayload();
+    const tier3Payload = {
+      ...base,
+      header: {
+        ...base.header,
+        filingStatus: 'MFJ' as const,
+        spouseAgeBand: '24_to_54' as const,
+        residesAbroadInd: true,
+      },
+      selfEmployment: {
+        exemptTotalizationInd: true,
+        totalizationCountryCd: 'GB',
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER' as const,
+          employer_ref: employerRef('emp_1'),
+          employerTypeCd: 'FOREIGN_ENTITY' as const,
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2024-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE' as const,
+          pptPeriodStartDt: '2026-01-01',
+          pptPeriodEndDt: '2026-12-31',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(14_000_000),
+          qualifiedHousingExpensesCents: cents(4_500_000),
+          housingLocalityCd: 'GB_LONDON' as const,
+        },
+        {
+          owner: 'SPOUSE' as const,
+          employerTypeCd: 'SELF_EMPLOYED' as const,
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2024-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE' as const,
+          qualifyingDaysInTaxYear: 365,
+          foreignSelfEmploymentIncomeCents: cents(6_000_000),
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'PASSIVE' as const,
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(1_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(150_000),
+              },
+            ],
+          },
+        ],
+      },
+      form8938: {
+        qualifiesAbroadThresholdInd: true,
+        assets: [
+          {
+            asset_ref: assetRef('asset_uk_1'),
+            assetClass: 'DEPOSIT_ACCOUNT' as const,
+            institutionCountryCd: 'GB',
+            maxValueCents: cents(55_000_000),
+            yearEndValueCents: cents(45_000_000),
+            foreignCurrencyCd: 'GBP',
+            fxRateMicros: 1_270_000,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER' as const,
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    };
+
+    const parsed = TaxIRReturnInputSchema.parse(tier3Payload);
+    expect(parsed.selfEmployment?.totalizationCountryCd).toBe('GB');
+    expect(parsed.form2555).toHaveLength(2);
+    expect(parsed.form1116?.baskets[0]?.incomeCategoryCd).toBe('PASSIVE');
+    expect(parsed.form8938?.assets[0]?.asset_ref).toBe('asset_uk_1');
+    expect(parsed.form8606).toHaveLength(1);
+
+    // Rejects SPOUSE Form 2555 / 8606 on non-MFJ returns
+    const nonMfjSpouse2555 = {
+      ...tier3Payload,
+      header: { ...base.header, filingStatus: 'SINGLE' as const },
+      form2555: [tier3Payload.form2555[1]!],
+    };
+    expect(TaxIRReturnInputSchema.safeParse(nonMfjSpouse2555).success).toBe(false);
+
+    // Rejects duplicate asset_ref on Form 8938
+    const dupAsset = {
+      ...tier3Payload,
+      form8938: {
+        ...tier3Payload.form8938,
+        assets: [...tier3Payload.form8938.assets, { ...tier3Payload.form8938.assets[0]! }],
+      },
+    };
+    expect(TaxIRReturnInputSchema.safeParse(dupAsset).success).toBe(false);
+
+    // Rejects duplicate basket incomeCategoryCd on Form 1116
+    const dupBasket = {
+      ...tier3Payload,
+      form1116: {
+        baskets: [...tier3Payload.form1116.baskets, { ...tier3Payload.form1116.baskets[0]! }],
+      },
+    };
+    expect(TaxIRReturnInputSchema.safeParse(dupBasket).success).toBe(false);
   });
 });

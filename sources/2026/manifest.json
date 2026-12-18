@@ -66,6 +66,14 @@
       "status": "STATUTORY_FINAL",
       "sha256": "PENDING_PIN",
       "lastCheckedAt": "2026-12-18"
+    },
+    "irs-notice-2026-25": {
+      "title": "IRS Notice 2026-25 (TY 2026 IRC § 911 High-Cost Foreign Housing Expense Limits)",
+      "authorityType": "IRS_NOTICE",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-26-25.pdf",
+      "status": "STATUTORY_FINAL",
+      "sha256": "PENDING_PIN",
+      "lastCheckedAt": "2026-12-19"
     }
   }
 }
