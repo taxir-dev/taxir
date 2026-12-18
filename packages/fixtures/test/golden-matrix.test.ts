@@ -54,7 +54,10 @@ describe('Wave 1 Golden Matrix (Stratum 1 & Stratum 6)', () => {
       );
       expect(f.line11AdjustedGrossIncome).toBe(f.line9TotalIncome - f.line10AdjustmentsToIncome);
       expect(f.line14TotalDeductions).toBe(
-        f.line12eStandardDeduction + f.line12fNonItemizerCharitableDeduction
+        f.line12eStandardDeduction +
+          f.line12fNonItemizerCharitableDeduction +
+          (f.line13aSchedule1APartV ?? 0) +
+          (f.line13bQbiDeduction ?? 0)
       );
       expect(f.line15TaxableIncome).toBe(
         Math.max(0, f.line11AdjustedGrossIncome - f.line14TotalDeductions)

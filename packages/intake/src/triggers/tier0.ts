@@ -22,6 +22,18 @@ import type {
   SourceDocumentRequirement,
   SourceDocumentType,
 } from '../types.js';
+import {
+  assessTier1InvestmentsIntake,
+  buildTier1InvestmentFormTriggers,
+} from './tier1-investments.js';
+import {
+  assessObbbaItemizedIntake,
+  buildTier1ObbbaItemizedFormTriggers,
+} from './tier1-obbba-itemized.js';
+import {
+  assessTier1SeQbiCreditsIntake,
+  buildTier1SeQbiCreditsFormTriggers,
+} from './tier1-se-qbi-credits.js';
 
 function normalizeCodes(codes: readonly string[] | undefined): Set<string> {
   const result = new Set<string>();
@@ -68,8 +80,16 @@ export function assessIntake(
   const blockedForms: BlockedFormNotice[] = [];
   const blockedKeys = new Set<string>();
   const warnings: IntakeWarning[] = [];
+  const warningKeys = new Set<string>();
   const requiredDocuments: SourceDocumentRequirement[] = [];
   const docTypesSeen = new Set<SourceDocumentType>();
+
+  const addWarning = (warning: IntakeWarning): void => {
+    const key = `${warning.code}:${warning.formId ?? ''}`;
+    if (warningKeys.has(key)) return;
+    warningKeys.add(key);
+    warnings.push(warning);
+  };
 
   const addRequiredForm = (formId: FormId, reason: string, authorityRef: AuthorityRef): void => {
     if (requiredFormIds.has(formId)) return;
@@ -313,60 +333,24 @@ export function assessIntake(
     );
   }
 
-  // 8. OBBBA Schedule 1-A Worker / Auto / Senior Deductions -> ERR_OBBBA_SCH1A_UNSUPPORTED
+  // 8. OBBBA Schedule 1-A Parts II–IV Worker / Auto Deductions -> ERR_OBBBA_SCH1A_UNSUPPORTED
+  // (Part V Senior Deduction is handled as SUPPORTED Tier 1 by assessObbbaItemizedIntake)
   const hasObbbaW2Codes =
     box12Codes.has('TP') || box12Codes.has('TT') || box14Codes.has('TTOC');
 
   if (
     hasObbbaW2Codes ||
-    signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true ||
-    signals.claimsSeniorDeductionSchedule1A === true
+    signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true
   ) {
     addBlockedForm(
       'SCH_1A',
       'ERR_OBBBA_SCH1A_UNSUPPORTED',
-      'Schedule 1-A OBBBA deductions (W-2 Box 12 TP/TT, Box 14 TTOC, auto loan interest, or Senior Deduction) are gated until Tier 1/4 implementation.',
+      'Schedule 1-A Parts II–IV OBBBA deductions (W-2 Box 12 TP/TT, Box 14 TTOC, auto loan interest) are gated until Tier 4 implementation.',
       getFormAuthority(taxYear, 'SCH_1A')
     );
   }
 
-  // 9. Complex Out-of-Scope Tier 1-4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
-  if (signals.hasSelfEmploymentIncome === true) {
-    addBlockedForm(
-      'SCH_C',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Self-employment trade or business income (Schedule C) requires Tier 1 support.',
-      getFormAuthority(taxYear, 'SCH_C')
-    );
-    addBlockedForm(
-      'SCH_SE',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Self-employment tax (Schedule SE) requires Tier 1 support.',
-      getFormAuthority(taxYear, 'SCH_SE')
-    );
-    addBlockedForm(
-      'F8995',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Qualified Business Income deduction (Form 8995 / 8995-A) requires Tier 1 support.',
-      getFormAuthority(taxYear, 'F8995')
-    );
-  }
-
-  if (signals.hasCapitalAssetSales === true) {
-    addBlockedForm(
-      'SCH_D',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Capital gains and losses (Schedule D) require Tier 1 support.',
-      getFormAuthority(taxYear, 'SCH_D')
-    );
-    addBlockedForm(
-      'F8949',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Sales and other dispositions of capital assets (Form 8949) require Tier 1 support.',
-      getFormAuthority(taxYear, 'F8949')
-    );
-  }
-
+  // 9. Complex Out-of-Scope Tier 2–4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
   if (signals.hasRentalRealEstate === true) {
     addBlockedForm(
       'SCH_E',
@@ -379,42 +363,6 @@ export function assessIntake(
       'ERR_UNSUPPORTED_COMPLEX_FORM',
       'Passive activity loss limitations (Form 8582) require Tier 2 support.',
       getFormAuthority(taxYear, 'F8582')
-    );
-  }
-
-  if (signals.hasRetirementDistributions === true) {
-    addBlockedForm(
-      'F5329',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Form 1099-R retirement distributions and additional tax checks (Form 5329) require Tier 1/4 support.',
-      getFormAuthority(taxYear, 'F5329')
-    );
-    addBlockedForm(
-      'F8606',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Nondeductible IRA basis / Backdoor Roth pro-rata tracking (Form 8606) requires Tier 3 support.',
-      getFormAuthority(taxYear, 'F8606')
-    );
-  }
-
-  if (signals.hasHsaActivity === true || box12Codes.has('W')) {
-    addBlockedForm(
-      'F8889',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Health Savings Account activity or W-2 Box 12 code W employer contributions (Form 8889) require Tier 1 support.',
-      getFormAuthority(taxYear, 'F8889')
-    );
-  }
-
-  if (
-    signals.hasQualifyingChildrenOrDependents === true ||
-    (signals.qualifyingChildrenCount ?? 0) > 0
-  ) {
-    addBlockedForm(
-      'SCH_8812',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Qualifying child and dependent credits (Schedule 8812) require Tier 1 support.',
-      getFormAuthority(taxYear, 'SCH_8812')
     );
   }
 
@@ -433,15 +381,6 @@ export function assessIntake(
       'ERR_UNSUPPORTED_COMPLEX_FORM',
       'Foreign Tax Credit computation and § 904(j) checks (Form 1116) require Tier 3 support.',
       getFormAuthority(taxYear, 'F1116')
-    );
-  }
-
-  if (signals.wantsToItemizeDeductions === true) {
-    addBlockedForm(
-      'SCH_A',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Itemized deductions (Schedule A) require Tier 1 support.',
-      getFormAuthority(taxYear, 'SCH_A')
     );
   }
 
@@ -469,7 +408,7 @@ export function assessIntake(
     (signals.maxForeignAccountAggregateUsd ?? 0) > 10_000;
 
   if (fbarRequired) {
-    warnings.push({
+    addWarning({
       code: 'WARN_FBAR_REQUIRED',
       severity: 'WARNING',
       formId: 'FINCEN_114',
@@ -480,7 +419,7 @@ export function assessIntake(
   }
 
   if (signals.filingStatus === 'MFS' && signals.spouseItemizes === true) {
-    warnings.push({
+    addWarning({
       code: 'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED',
       severity: 'INFO',
       formId: 'F1040',
@@ -564,53 +503,6 @@ export function assessIntake(
     );
   }
 
-  if (signals.hasCapitalAssetSales === true) {
-    addDocument(
-      '1099_B',
-      true,
-      ['F8949', 'SCH_D'],
-      'Brokerage proceeds and basis statements (triggers Tier 1 hard stop in V1).',
-      getFormAuthority(taxYear, 'F8949')
-    );
-  }
-
-  if (signals.hasSelfEmploymentIncome === true) {
-    addDocument(
-      '1099_NEC',
-      false,
-      ['SCH_C', 'SCH_SE'],
-      'Nonemployee compensation statements for Schedule C (triggers Tier 1 hard stop in V1).',
-      getFormAuthority(taxYear, 'SCH_C')
-    );
-  }
-
-  if (signals.hasRetirementDistributions === true) {
-    addDocument(
-      '1099_R',
-      true,
-      ['F1040', 'F5329', 'F8606'],
-      'Retirement plan distribution statements (triggers Tier 1/3/4 hard stop in V1).',
-      getFormAuthority(taxYear, 'F5329')
-    );
-  }
-
-  if (signals.hasHsaActivity === true || box12Codes.has('W')) {
-    addDocument(
-      '1098_SA',
-      false,
-      ['F8889'],
-      'HSA distribution statements (Form 1098-SA) for Form 8889 triage.',
-      getFormAuthority(taxYear, 'F8889')
-    );
-    addDocument(
-      '5498_SA',
-      false,
-      ['F8889'],
-      'HSA contribution statements (Form 5498-SA) for Form 8889 triage.',
-      getFormAuthority(taxYear, 'F8889')
-    );
-  }
-
   if (signals.hasScheduleK1OrForeignEntity === true || signals.hasScheduleK1 === true) {
     addDocument(
       'SCHEDULE_K1',
@@ -619,6 +511,50 @@ export function assessIntake(
       'Pass-through Schedule K-1 statements (out of V1 scope).',
       getFormAuthority(taxYear, 'SCH_K1')
     );
+  }
+
+  // 12. Merge Wave 2 Tier 1 discovery modules (2A SE/QBI/Credits, 2B OBBBA Itemized, 2C Investments)
+  const seQbiAssessment = assessTier1SeQbiCreditsIntake(signals, taxYear);
+  const obbbaAssessment = assessObbbaItemizedIntake(signals, taxYear);
+  const investAssessment = assessTier1InvestmentsIntake(signals, taxYear);
+
+  for (const reqForm of [
+    ...seQbiAssessment.requiredForms,
+    ...obbbaAssessment.requiredForms,
+    ...investAssessment.requiredForms,
+  ]) {
+    if (reqForm.formId === 'F1040' && isNonresidentOrDual) {
+      continue;
+    }
+    addRequiredForm(reqForm.formId, reqForm.reason, reqForm.authorityRef);
+  }
+
+  for (const optForm of [
+    ...seQbiAssessment.optionalForms,
+    ...obbbaAssessment.optionalForms,
+    ...investAssessment.optionalForms,
+  ]) {
+    addOptionalForm(optForm.formId, optForm.reason, optForm.authorityRef);
+  }
+
+  for (const blocked of obbbaAssessment.blockedForms) {
+    addBlockedForm(blocked.formId, blocked.lintCode, blocked.reason, blocked.authorityRef);
+  }
+
+  for (const warn of [
+    ...seQbiAssessment.warnings,
+    ...obbbaAssessment.warnings,
+    ...investAssessment.warnings,
+  ]) {
+    addWarning(warn);
+  }
+
+  for (const doc of [
+    ...seQbiAssessment.requiredDocuments,
+    ...obbbaAssessment.requiredDocuments,
+    ...investAssessment.requiredDocuments,
+  ]) {
+    addDocument(doc.docType, doc.required, doc.targetForms, doc.reason, doc.authorityRef);
   }
 
   const authorityRefs = dedupeAuthorityRefs([
@@ -777,31 +713,50 @@ export function buildTier0FormTriggers(
         "hasW2Box12Codes includes 'TP' | 'TT'",
         "hasW2Box14Codes includes 'TTOC'",
         'claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true',
-        'claimsSeniorDeductionSchedule1A === true',
       ],
-      reason: 'Schedule 1-A OBBBA deductions (Tips, Overtime, Auto Loan Interest, Senior Deduction) are gated in Tier 0.',
+      reason: 'Schedule 1-A Parts II–IV OBBBA deductions (Tips, Overtime, Auto Loan Interest) remain gated; Part V Senior Deduction is supported.',
       authorityRef: getFormAuthority(taxYear, 'SCH_1A'),
     },
     {
       triggerId: 'gate_complex_forms',
-      formId: 'SCH_C',
+      formId: 'SCH_E',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
-        'hasSelfEmploymentIncome === true',
-        'hasCapitalAssetSales === true',
         'hasRentalRealEstate === true',
-        'hasRetirementDistributions === true',
-        "hasHsaActivity === true || hasW2Box12Codes includes 'W'",
-        'hasQualifyingChildrenOrDependents === true',
         'hasForeignEarnedIncomeOrPresence === true',
         'hasForeignTaxesPaid === true',
-        'wantsToItemizeDeductions === true',
         'hasScheduleK1 === true',
         'hasForm8938SpecifiedForeignAssets === true',
       ],
-      reason: 'Tier 1–4 forms and schedules outside Tier 0 scope are deterministically blocked.',
-      authorityRef: getFormAuthority(taxYear, 'SCH_C'),
+      reason: 'Tier 2–4 forms and schedules outside Tier 0/Tier 1 scope are deterministically blocked.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_E'),
     },
   ];
+}
+
+/**
+ * Builds the complete declarative form-trigger catalog across Tier 0 and all Tier 1
+ * Wave 2A/2B/2C schedules and advisories, deduplicated by `triggerId`.
+ */
+export function buildAllFormTriggers(
+  taxYear: TaxYear = TAX_YEAR
+): readonly DeclarativeFormTrigger[] {
+  const seen = new Set<string>();
+  const combined: DeclarativeFormTrigger[] = [];
+
+  for (const trigger of [
+    ...buildTier0FormTriggers(taxYear),
+    ...buildTier1SeQbiCreditsFormTriggers(taxYear),
+    ...buildTier1ObbbaItemizedFormTriggers(taxYear),
+    ...buildTier1InvestmentFormTriggers(taxYear),
+  ]) {
+    if (seen.has(trigger.triggerId)) {
+      continue;
+    }
+    seen.add(trigger.triggerId);
+    combined.push(trigger);
+  }
+
+  return combined;
 }

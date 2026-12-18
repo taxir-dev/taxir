@@ -161,6 +161,26 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
       expect(manifest.forms.SCH_B.status).toBe('SUPPORTED');
       expect(manifest.forms.SCH_3.status).toBe('SUPPORTED');
       expect(manifest.forms.FINCEN_114.status).toBe('WARNING_ONLY');
+
+      for (const tier1Supported of [
+        'SCH_1',
+        'SCH_2',
+        'SCH_A',
+        'SCH_C',
+        'SCH_D',
+        'SCH_SE',
+        'SCH_8812',
+        'F8949',
+        'F8995',
+        'F8995A',
+        'F8889',
+      ] as const) {
+        expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
+      }
+
+      for (const gated of ['SCH_1A', 'SCH_E', 'F8582', 'F8959', 'F8960', 'F6251', 'F2555', 'F1116', 'SCH_K1'] as const) {
+        expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
+      }
     }
 
     expect(() => getRuleset(2024 as 2025)).toThrow(RangeError);

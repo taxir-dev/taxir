@@ -8,6 +8,21 @@ import type {
   TaxYear,
   WholeDollars,
 } from '../types/index.js';
+import type {
+  Computed1099RSummaryTier1,
+  ComputedForm8889Tier1,
+  ComputedForm8949Tier1,
+  ComputedForm8995Tier1,
+  ComputedPass3DeductionsTier1,
+  ComputedSchedule1APartVTier1,
+  ComputedSchedule1Tier1,
+  ComputedSchedule2Tier1,
+  ComputedSchedule8812Tier1,
+  ComputedScheduleATier1,
+  ComputedScheduleCTier1,
+  ComputedScheduleDTier1,
+  ComputedScheduleSETier1,
+} from './wave2.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -26,6 +41,7 @@ export const TAX_COMPUTATION_METHODS = [
   'TAX_TABLE',
   'TAX_COMPUTATION_WORKSHEET',
   'QDCGTW',
+  'SCHEDULE_D_TAX_WORKSHEET',
 ] as const;
 
 /** Form 1040 Line 16 computation method identifier. */
@@ -49,21 +65,34 @@ export interface ComputedForm1040Tier0 {
   readonly line2bTaxableInterest: WholeDollars;
   readonly line3aQualifiedDividends: WholeDollars;
   readonly line3bOrdinaryDividends: WholeDollars;
+  readonly line4aIraDistributions?: WholeDollars;
+  readonly line4bTaxableIraDistributions?: WholeDollars;
+  readonly line5aPensionsAnnuities?: WholeDollars;
+  readonly line5bTaxablePensionsAnnuities?: WholeDollars;
   readonly line7aCapitalGainDistributions: WholeDollars;
+  readonly line8AdditionalIncome?: WholeDollars;
   readonly line9TotalIncome: WholeDollars;
   readonly line10AdjustmentsToIncome: WholeDollars;
   readonly line11AdjustedGrossIncome: WholeDollars;
   readonly line12eStandardDeduction: WholeDollars;
+  readonly line12eDeductionMethod?: 'STANDARD' | 'ITEMIZED';
   readonly line12fNonItemizerCharitableDeduction: WholeDollars;
+  readonly line13aSchedule1APartV?: WholeDollars;
+  readonly line13bQbiDeduction?: WholeDollars;
   readonly line14TotalDeductions: WholeDollars;
   readonly line15TaxableIncome: WholeDollars;
   readonly line16Tax: WholeDollars;
+  readonly line19ChildTaxCredit?: WholeDollars;
+  readonly line21TotalCredits?: WholeDollars;
+  readonly line22TaxAfterCredits?: WholeDollars;
+  readonly line23OtherTaxes?: WholeDollars;
   readonly line24TotalTax: WholeDollars;
   readonly line25aWithheldW2: WholeDollars;
   readonly line25bWithheld1099: WholeDollars;
   readonly line25cWithheldOther: WholeDollars;
   readonly line25dTotalWithheld: WholeDollars;
   readonly line26EstimatedTaxPayments: WholeDollars;
+  readonly line28AdditionalChildTaxCredit?: WholeDollars;
   readonly line31Schedule3Line15Payments: WholeDollars;
   readonly line32TotalOtherPayments: WholeDollars;
   readonly line33TotalPayments: WholeDollars;
@@ -129,6 +158,19 @@ export interface ComputedFederalReturn {
     readonly f1040: ComputedForm1040Tier0;
     readonly scheduleB: ComputedScheduleBTier0;
     readonly schedule3: ComputedSchedule3Tier0;
+    readonly schedule1?: ComputedSchedule1Tier1;
+    readonly schedule2?: ComputedSchedule2Tier1;
+    readonly scheduleA?: ComputedScheduleATier1;
+    readonly schedule1APartV?: ComputedSchedule1APartVTier1;
+    readonly pass3?: ComputedPass3DeductionsTier1;
+    readonly scheduleC?: ComputedScheduleCTier1;
+    readonly scheduleSE?: ComputedScheduleSETier1;
+    readonly form8995?: ComputedForm8995Tier1;
+    readonly schedule8812?: ComputedSchedule8812Tier1;
+    readonly form8889?: ComputedForm8889Tier1;
+    readonly form1099R?: Computed1099RSummaryTier1;
+    readonly form8949?: ComputedForm8949Tier1;
+    readonly scheduleD?: ComputedScheduleDTier1;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -178,6 +220,12 @@ export const OTHER_LINT_CODES = [
   'INFO_SALT_CAP_PHASEOUT_APPLIED',
   'INFO_SEC68_ITEMIZED_CAP_APPLIED',
   'INFO_CHARITABLE_FLOOR_CARRYOVER_ADDBACK',
+  'ERR_SCH_A_LINE8B_LENDER_REF_REQUIRED',
+  'ERR_F8949_BOX_TERM_MISMATCH',
+  'ERR_F8949_WASH_SALE_NEGATIVE_ADJUSTMENT',
+  'ERR_F8949_SPECIAL_RATE_BUCKET_SHORT_TERM',
+  'INFO_F8949_EXCEPTION_2_STATEMENT_REQUIRED',
+  'INFO_SCH_D_TAX_WORKSHEET_REQUIRED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

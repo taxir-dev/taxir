@@ -257,7 +257,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
         doc: {
           header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          deductions: { method: 'ITEMIZED' },
+          scopeTriggers: { hasRentalOrRoyaltyScheduleE: true },
         },
       },
     ];

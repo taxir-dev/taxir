@@ -74,3 +74,28 @@ export {
   type PinnedTemplateManifestEntry,
   type RenderForm1040Result,
 } from './forms/f1040.js';
+
+export {
+  FORM_8949_EXCEPTION_STATEMENT_FILENAME,
+  buildForm8949ExceptionStatementSpecs,
+  renderForm8949ExceptionStatementPdf,
+  type Form8949ExceptionStatementOptions,
+  type RenderedForm8949ExceptionStatement,
+} from './statements/f8949-exception-statement.js';
+
+export {
+  SCHEDULE_B_DIRECT_ROW_LIMIT,
+  SCHEDULE_C_PART_V_DIRECT_ROW_LIMIT,
+  buildScheduleBOverflowSpecs,
+  buildScheduleCPartVOverflowSpecs,
+  buildScheduleAOverflowSpecs,
+  renderTier1SupportingStatementsPdf,
+  type ScheduleBPayerStatementRow,
+  type ScheduleCOtherExpenseLineItem,
+  type ScheduleCPartVStatementInput,
+  type ScheduleASupportingRow,
+  type ScheduleASupportingSectionInput,
+  type Tier1SupportingStatementsInput,
+  type Tier1SupportingStatementsOptions,
+  type RenderedTier1SupportingStatements,
+} from './forms/tier1-statements.js';

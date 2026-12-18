@@ -109,9 +109,12 @@ describe('Property-based statutory invariants (fast-check)', () => {
           f.line9TotalIncome
         );
         expect(f.line9TotalIncome - f.line10AdjustmentsToIncome).toBe(f.line11AdjustedGrossIncome);
-        expect(f.line12eStandardDeduction + f.line12fNonItemizerCharitableDeduction).toBe(
-          f.line14TotalDeductions
-        );
+        expect(
+          f.line12eStandardDeduction +
+            f.line12fNonItemizerCharitableDeduction +
+            (f.line13aSchedule1APartV ?? 0) +
+            (f.line13bQbiDeduction ?? 0)
+        ).toBe(f.line14TotalDeductions);
         expect(Math.max(0, f.line11AdjustedGrossIncome - f.line14TotalDeductions)).toBe(
           f.line15TaxableIncome
         );

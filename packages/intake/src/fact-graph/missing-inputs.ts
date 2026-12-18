@@ -12,6 +12,9 @@ import {
   type TaxYear,
 } from '@taxir/core';
 import { getFormAuthority, makeFormLineAuthority } from '../authorities.js';
+import { getInvestmentMissingInputs } from '../triggers/tier1-investments.js';
+import { getObbbaItemizedMissingInputs } from '../triggers/tier1-obbba-itemized.js';
+import { getTier1SeQbiCreditsMissingInputs } from '../triggers/tier1-se-qbi-credits.js';
 import { assessIntake } from '../triggers/tier0.js';
 import type {
   IntakeSignals,
@@ -289,17 +292,12 @@ export function getMissingInputs(
       if (nonNegativeIntOrZero(slip?.box10DependentCareBenefitsCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       }
-      if (slip?.statutoryEmployeeInd === true) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
 
       for (const rawEntry of asArray(slip?.box12)) {
         const entry = asRecord(rawEntry);
         const code = typeof entry?.code === 'string' ? entry.code.trim().toUpperCase() : '';
         if (code === 'TP' || code === 'TT') {
           blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
-        } else if (code === 'W') {
-          blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
         }
       }
 
@@ -409,9 +407,6 @@ export function getMissingInputs(
       taxableInterestCents += nonNegativeIntOrZero(slip?.box3UsSavingsBondsTreasuryCents);
       taxExemptInterestCents += nonNegativeIntOrZero(slip?.box8TaxExemptInterestCents);
 
-      if (nonNegativeIntOrZero(slip?.box2EarlyWithdrawalPenaltyCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
       if (nonNegativeIntOrZero(slip?.box9SpecifiedPrivateActivityBondInterestCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       }
@@ -508,15 +503,6 @@ export function getMissingInputs(
       );
       taxExemptInterestCents += nonNegativeIntOrZero(slip?.box12ExemptInterestDividendsCents);
 
-      if (nonNegativeIntOrZero(slip?.box2bUnrecapturedSec1250GainCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
-      if (nonNegativeIntOrZero(slip?.box2dCollectibles28PctGainCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
-      if (nonNegativeIntOrZero(slip?.box5Sec199ADividendsCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
       if (nonNegativeIntOrZero(slip?.box7ForeignTaxPaidCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
         if (!isIsoCountryCode(slip?.foreignCountryCd)) {
@@ -577,7 +563,6 @@ export function getMissingInputs(
   );
 
   if (deductionMethod === 'ITEMIZED') {
-    blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
     prunedBranches.push({
       branchId: 'deductions_line12f_charitable',
       prunedPointers: [
@@ -859,7 +844,6 @@ export function getMissingInputs(
   }
 
   if (
-    scopeTriggers?.claimsSeniorDeductionSchedule1A === true ||
     scopeTriggers?.claimsSelfEmployedTipsDeduction === true ||
     scopeTriggers?.claimsOvertimeDeduction === true ||
     scopeTriggers?.claimsVehicleLoanInterestDeduction === true
@@ -868,13 +852,6 @@ export function getMissingInputs(
   }
 
   const complexTriggerKeys = [
-    'hasScheduleC',
-    'hasCapitalAssetSales',
-    'hasRetirementDistributions1099R',
-    'hasHsaActivity8889',
-    'hasItemizedDeductionsScheduleA',
-    'claimsChildOrDependentCredits8812',
-    'hasQbiDeduction8995',
     'hasRentalOrRoyaltyScheduleE',
     'hasAdditionalMedicareTax8959',
     'hasNiit8960',
@@ -902,6 +879,15 @@ export function getMissingInputs(
     }
   }
 
+  // Merge Wave 2 Tier 1 branch-pruned missing inputs
+  const sePlan = getTier1SeQbiCreditsMissingInputs(partialReturn, signals);
+  const obbbaPlan = getObbbaItemizedMissingInputs(partialReturn, signals);
+  const investPlan = getInvestmentMissingInputs(partialReturn, signals);
+
+  for (const code of obbbaPlan.activeBlockedCodes) {
+    blockedSet.add(code);
+  }
+
   if (signals !== undefined) {
     const assessment = assessIntake(signals, taxYear);
     for (const notice of assessment.blockedForms) {
@@ -909,15 +895,39 @@ export function getMissingInputs(
     }
   }
 
+  const seenMissingPointers = new Set(missingInputs.map((item) => item.pointer));
+  for (const item of [
+    ...sePlan.missingInputs,
+    ...obbbaPlan.missingInputs,
+    ...investPlan.missingInputs,
+  ]) {
+    if (!seenMissingPointers.has(item.pointer)) {
+      seenMissingPointers.add(item.pointer);
+      missingInputs.push(item);
+    }
+  }
+
+  const seenBranchIds = new Set(prunedBranches.map((branch) => branch.branchId));
+  for (const branch of [
+    ...sePlan.prunedBranches,
+    ...obbbaPlan.prunedBranches,
+    ...investPlan.prunedBranches,
+  ]) {
+    if (!seenBranchIds.has(branch.branchId)) {
+      seenBranchIds.add(branch.branchId);
+      prunedBranches.push(branch);
+    }
+  }
+
   const activeBlockedCodes = HARD_STOP_LINT_CODES.filter((code) => blockedSet.has(code));
 
-  // 7. Resolved Tier 0 Forms
-  const resolvedForms: FormId[] = [];
+  // 7. Resolved Tier 0 + Tier 1 Forms
+  const resolvedFormSet = new Set<FormId>();
   if (!blockedSet.has('ERR_1040NR_OR_DUAL_STATUS')) {
-    resolvedForms.push('F1040');
+    resolvedFormSet.add('F1040');
   }
   if (schBTriggered) {
-    resolvedForms.push('SCH_B');
+    resolvedFormSet.add('SCH_B');
   }
 
   const maxOasdiCents = ruleset.payroll.oasdiMaxEmployeeWithholdingCents.value;
@@ -938,7 +948,7 @@ export function getMissingInputs(
     hasMultiEmployerExcessSs ||
     signals?.hasMultipleW2Employers === true
   ) {
-    resolvedForms.push('SCH_3');
+    resolvedFormSet.add('SCH_3');
   } else {
     prunedBranches.push({
       branchId: 'schedule_3_payments',
@@ -948,6 +958,44 @@ export function getMissingInputs(
     });
   }
 
+  for (const formId of [...obbbaPlan.resolvedForms, ...investPlan.resolvedForms]) {
+    if (formId === 'F1040' && blockedSet.has('ERR_1040NR_OR_DUAL_STATUS')) {
+      continue;
+    }
+    resolvedFormSet.add(formId);
+  }
+
+  const schCList = asArray(income?.scheduleC);
+  const dependentsList = asArray(partialReturn.dependents);
+  const adjustments = asRecord(partialReturn.adjustments);
+  const hsaList = asArray(adjustments?.hsa);
+  const hasW2Box12W = w2List.some((rawSlip) =>
+    asArray(asRecord(rawSlip)?.box12).some((rawEntry) => {
+      const code = asRecord(rawEntry)?.code;
+      return typeof code === 'string' && code.trim().toUpperCase() === 'W';
+    })
+  );
+
+  if (schCList.length > 0 || signals?.hasSelfEmploymentIncome === true) {
+    resolvedFormSet.add('SCH_C');
+    resolvedFormSet.add('SCH_SE');
+    resolvedFormSet.add('SCH_1');
+    resolvedFormSet.add('SCH_2');
+    resolvedFormSet.add('F8995');
+  }
+  if (
+    dependentsList.length > 0 ||
+    signals?.hasQualifyingChildrenOrDependents === true ||
+    (signals?.qualifyingChildrenCount ?? 0) > 0
+  ) {
+    resolvedFormSet.add('SCH_8812');
+  }
+  if (hsaList.length > 0 || signals?.hasHsaActivity === true || hasW2Box12W) {
+    resolvedFormSet.add('F8889');
+    resolvedFormSet.add('SCH_1');
+  }
+
+  const resolvedForms = [...resolvedFormSet];
   const hasRequiredMissing = missingInputs.some((item) => item.required);
 
   return {

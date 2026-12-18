@@ -659,8 +659,12 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(report.blockedCodes).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
     }
 
+    expect(
+      lintReturn(makeCleanReturn({ scopeTriggers: { claimsSeniorDeductionSchedule1A: true } }))
+        .blockedCodes
+    ).toEqual([]);
+
     for (const scopeTriggers of [
-      { claimsSeniorDeductionSchedule1A: true },
       { claimsSelfEmployedTipsDeduction: true },
       { claimsOvertimeDeduction: true },
       { claimsVehicleLoanInterestDeduction: true },
@@ -673,29 +677,74 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
   });
 
-  it('blocks ERR_UNSUPPORTED_COMPLEX_FORM on itemized deductions, complex slip boxes, and all 25 Tier 1-4 scopeTriggers', () => {
+  it('allows promoted Tier 1 forms/boxes and blocks ERR_UNSUPPORTED_COMPLEX_FORM on Tier 2-4 slip boxes and flags', () => {
+    const promotedTier1Inputs: TaxIRReturnInput[] = [
+      makeCleanReturn({ deductions: { method: 'ITEMIZED' } }),
+      makeCleanReturn({
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1'),
+              employer_ref: employerRef('emp_1'),
+              box1WagesCents: cents(8_500_000),
+              box12: [{ code: 'W', amountCents: cents(300_000) }],
+            },
+          ],
+          interest1099: [],
+          dividends1099: [],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1'),
+              employer_ref: employerRef('emp_1'),
+              box1WagesCents: cents(8_500_000),
+              statutoryEmployeeInd: true,
+            },
+          ],
+          interest1099: [],
+          dividends1099: [],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box2EarlyWithdrawalPenaltyCents: cents(500) }],
+          dividends1099: [],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [],
+          dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box2bUnrecapturedSec1250GainCents: cents(5_000) }],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [],
+          dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box2dCollectibles28PctGainCents: cents(5_000) }],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [],
+          dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box5Sec199ADividendsCents: cents(5_000) }],
+        },
+      }),
+    ];
+
+    for (const input of promotedTier1Inputs) {
+      const report = lintReturn(input);
+      expect(report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+      expect(report.hardBlocked).toBe(false);
+    }
+
     const complexInputs: Array<{ input: TaxIRReturnInput; expectedForm: FormId }> = [
-      {
-        input: makeCleanReturn({ deductions: { method: 'ITEMIZED' } }),
-        expectedForm: 'SCH_A',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [
-              {
-                w2_ref: w2Ref('w2_1'),
-                employer_ref: employerRef('emp_1'),
-                box1WagesCents: cents(8_500_000),
-                box12: [{ code: 'W', amountCents: cents(300_000) }],
-              },
-            ],
-            interest1099: [],
-            dividends1099: [],
-          },
-        }),
-        expectedForm: 'F8889',
-      },
       {
         input: makeCleanReturn({
           income: {
@@ -716,39 +765,12 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       {
         input: makeCleanReturn({
           income: {
-            w2: [
-              {
-                w2_ref: w2Ref('w2_1'),
-                employer_ref: employerRef('emp_1'),
-                box1WagesCents: cents(8_500_000),
-                statutoryEmployeeInd: true,
-              },
-            ],
-            interest1099: [],
-            dividends1099: [],
-          },
-        }),
-        expectedForm: 'SCH_C',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
             w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
             interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box6ForeignTaxPaidCents: cents(1_000) }],
             dividends1099: [],
           },
         }),
         expectedForm: 'F1116',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box2EarlyWithdrawalPenaltyCents: cents(500) }],
-            dividends1099: [],
-          },
-        }),
-        expectedForm: 'SCH_1',
       },
       {
         input: makeCleanReturn({
@@ -770,36 +792,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
         }),
         expectedForm: 'F1116',
       },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [],
-            dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box2bUnrecapturedSec1250GainCents: cents(5_000) }],
-          },
-        }),
-        expectedForm: 'SCH_D',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [],
-            dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box2dCollectibles28PctGainCents: cents(5_000) }],
-          },
-        }),
-        expectedForm: 'SCH_D',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [],
-            dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box5Sec199ADividendsCents: cents(5_000) }],
-          },
-        }),
-        expectedForm: 'F8995',
-      },
     ];
 
     for (const { input, expectedForm } of complexInputs) {
@@ -809,7 +801,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(finding?.blockedFormIds).toContain(expectedForm);
     }
 
-    const all25Flags = [
+    const promotedTier1Flags = [
       'hasScheduleC',
       'hasCapitalAssetSales',
       'hasRetirementDistributions1099R',
@@ -817,6 +809,14 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasItemizedDeductionsScheduleA',
       'claimsChildOrDependentCredits8812',
       'hasQbiDeduction8995',
+    ] as const;
+
+    for (const flag of promotedTier1Flags) {
+      const report = lintReturn(makeCleanReturn({ scopeTriggers: { [flag]: true } }));
+      expect(report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
+
+    const tier2To4Flags = [
       'hasRentalOrRoyaltyScheduleE',
       'hasAdditionalMedicareTax8959',
       'hasNiit8960',
@@ -837,7 +837,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasScheduleFOrH',
     ] as const;
 
-    for (const flag of all25Flags) {
+    for (const flag of tier2To4Flags) {
       const report = lintReturn(makeCleanReturn({ scopeTriggers: { [flag]: true } }));
       expect(report.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
       expect(report.hardBlocked).toBe(true);

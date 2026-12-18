@@ -55,6 +55,8 @@ describe('Form 1040 Tier 0 calculateReturn (TY 2026 & TY 2025)', () => {
       },
     });
     expect(mfjAllFour.forms.f1040.line12eStandardDeduction).toBe(38_800);
+    expect(mfjAllFour.forms.f1040.line13aSchedule1APartV).toBe(12_000);
+    expect(mfjAllFour.forms.f1040.line14TotalDeductions).toBe(50_800);
 
     // SINGLE 65+ & blind: 16,100 + 2 * 2,050 = 20,200 (2025: 15,750 + 2 * 2,000 = 19,750)
     const single2026SeniorBlind = calculateReturn({
@@ -63,6 +65,8 @@ describe('Form 1040 Tier 0 calculateReturn (TY 2026 & TY 2025)', () => {
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older', isBlind: true },
     });
     expect(single2026SeniorBlind.forms.f1040.line12eStandardDeduction).toBe(20_200);
+    expect(single2026SeniorBlind.forms.f1040.line13aSchedule1APartV).toBe(6_000);
+    expect(single2026SeniorBlind.forms.f1040.line14TotalDeductions).toBe(26_200);
 
     const single2025SeniorBlind = calculateReturn({
       schemaVersion: SCHEMA_VERSION,
@@ -70,6 +74,8 @@ describe('Form 1040 Tier 0 calculateReturn (TY 2026 & TY 2025)', () => {
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older', isBlind: true },
     });
     expect(single2025SeniorBlind.forms.f1040.line12eStandardDeduction).toBe(19_750);
+    expect(single2025SeniorBlind.forms.f1040.line13aSchedule1APartV).toBe(6_000);
+    expect(single2025SeniorBlind.forms.f1040.line14TotalDeductions).toBe(25_750);
 
     // Dependent standard deduction: max($1,350, earnedIncome + $450) capped at base
     const depLow = calculateReturn({

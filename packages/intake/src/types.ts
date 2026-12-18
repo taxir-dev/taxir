@@ -93,6 +93,32 @@ export interface IntakeSignals {
   readonly hasForm8840Or8843Or8854?: boolean;
   readonly hasForm8938SpecifiedForeignAssets?: boolean;
   readonly approximateIncomeBand?: ApproximateIncomeBand;
+  // Wave 2A: Schedule C, SE, QBI, Schedule 8812, Form 8889, 1099-R
+  readonly hasSec199AReitDividends?: boolean;
+  readonly approximateTaxableIncomeBeforeQbiUsd?: number;
+  readonly electsQbiAggregationScheduleB?: boolean;
+  readonly hasAgCoopQbiScheduleD?: boolean;
+  readonly hasSelfEmployedHealthInsurance?: boolean;
+  readonly hasSepOrSolo401kContribution?: boolean;
+  readonly has1099RWithholding?: boolean;
+  readonly hasNonRollover1099RPenaltyCode?: boolean;
+  readonly has1099RTaxableNotDetermined?: boolean;
+  readonly hasUnfiledSchC1099?: boolean;
+  // Wave 2B: Schedule A (OBBBA) & Schedule 1-A Part V Senior Deduction
+  readonly hasMortgageInterest1098?: boolean;
+  readonly hasSellerFinancedMortgageLine8b?: boolean;
+  readonly hasPropertyOrStateLocalTaxes?: boolean;
+  readonly hasCharitableContributions?: boolean;
+  readonly hasPre2026CharitableCarryover?: boolean;
+  readonly hasMedicalExpenses?: boolean;
+  readonly hasValidSsnForSeniorDeduction?: boolean;
+  readonly spouseHasValidSsnForSeniorDeduction?: boolean;
+  // Wave 2C: Capital Assets (Form 8949 / Schedule D)
+  readonly hasPriorYearCapitalLossCarryover?: boolean;
+  readonly hasNonCoveredOrAdjustedTrades?: boolean;
+  readonly nonException1LotCount?: number;
+  readonly has1099DivCapGainDistributions?: boolean;
+  readonly hasUnrecapturedSec1250OrCollectibles28PctGain?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */
@@ -152,6 +178,17 @@ export interface DeclarativeFormTrigger {
   readonly authorityRef: AuthorityRef;
 }
 
+/** Document types covered by the authoritative box catalog. */
+export type BoxCatalogDocType =
+  | 'W2'
+  | '1099_INT'
+  | '1099_DIV'
+  | '1099_R'
+  | '1098'
+  | '1099_B'
+  | 'CHARITABLE_RECEIPT'
+  | 'PAYMENT_RECORD';
+
 /** Semantic unit type for a box catalog entry. */
 export type BoxUnitSemantic =
   | 'Cents'
@@ -162,7 +199,12 @@ export type BoxUnitSemantic =
   | 'IsoCountryCode'
   | 'UsStateCode'
   | 'OpaqueRef'
-  | 'BoxCode';
+  | 'BoxCode'
+  | 'IsoDate'
+  | 'Form8949Box'
+  | 'CapitalGainTerm'
+  | 'CapitalAssetClass'
+  | 'Text';
 
 /** Guardrail trigger attached to an information-return box in the box catalog. */
 export interface BoxGuardrailTrigger {
@@ -176,7 +218,7 @@ export interface BoxGuardrailTrigger {
 /** Canonical mapping from an IRS box to its RFC 6901 pointer pattern and Tier-1 provenance. */
 export interface BoxCatalogEntry {
   readonly id: string;
-  readonly docType: 'W2' | '1099_INT' | '1099_DIV';
+  readonly docType: BoxCatalogDocType;
   readonly boxRef: string;
   readonly label: string;
   readonly pointerPattern: string;

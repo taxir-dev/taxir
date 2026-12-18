@@ -1,7 +1,7 @@
 import { getRuleset, TAX_YEAR, type TaxYear } from '@taxir/core';
 import { getBoxCatalog } from './boxes/index.js';
 import { getRuleFacts } from './fact-graph/index.js';
-import { buildTier0FormTriggers } from './triggers/index.js';
+import { buildAllFormTriggers } from './triggers/index.js';
 import type { StaticIntakeManifest } from './types.js';
 
 /**
@@ -15,7 +15,7 @@ export function buildStaticIntakeManifest(taxYear: TaxYear = TAX_YEAR): StaticIn
     schemaVersion: ruleset.schemaVersion,
     taxYear,
     capabilityManifest: ruleset.capabilityManifest,
-    formTriggers: buildTier0FormTriggers(taxYear),
+    formTriggers: buildAllFormTriggers(taxYear),
     boxCatalog: getBoxCatalog(taxYear),
     ruleFacts: getRuleFacts({}, taxYear),
   };

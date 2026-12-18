@@ -501,7 +501,7 @@ export function assertAccountingConservation(
   if (f.line3bOrdinaryDividends !== expected3b) {
     fail(`line3b=${f.line3bOrdinaryDividends} mismatch expected ${expected3b}`);
   }
-  if (f.line7aCapitalGainDistributions !== expected7a) {
+  if (f.line7aCapitalGainDistributions !== expected7a && !(computed.forms.scheduleD?.isAttached)) {
     fail(`line7a=${f.line7aCapitalGainDistributions} mismatch expected ${expected7a}`);
   }
 
@@ -509,7 +509,10 @@ export function assertAccountingConservation(
     f.line1zTotalWages +
     f.line2bTaxableInterest +
     f.line3bOrdinaryDividends +
-    f.line7aCapitalGainDistributions;
+    (f.line4bTaxableIraDistributions ?? 0) +
+    (f.line5bTaxablePensionsAnnuities ?? 0) +
+    f.line7aCapitalGainDistributions +
+    (f.line8AdditionalIncome ?? 0);
   if (f.line9TotalIncome !== expected9) {
     fail(`line9TotalIncome=${f.line9TotalIncome} !== expected ${expected9}`);
   }
@@ -520,9 +523,14 @@ export function assertAccountingConservation(
     );
   }
 
-  if (f.line12eStandardDeduction + f.line12fNonItemizerCharitableDeduction !== f.line14TotalDeductions) {
+  const expected14 =
+    f.line12eStandardDeduction +
+    f.line12fNonItemizerCharitableDeduction +
+    (f.line13aSchedule1APartV ?? 0) +
+    (f.line13bQbiDeduction ?? 0);
+  if (expected14 !== f.line14TotalDeductions) {
     fail(
-      `Total deductions mismatch: ${f.line12eStandardDeduction} + ${f.line12fNonItemizerCharitableDeduction} !== ${f.line14TotalDeductions}`
+      `Total deductions mismatch: ${f.line12eStandardDeduction} + ${f.line12fNonItemizerCharitableDeduction} + ${f.line13aSchedule1APartV ?? 0} + ${f.line13bQbiDeduction ?? 0} !== ${f.line14TotalDeductions}`
     );
   }
 
@@ -537,7 +545,8 @@ export function assertAccountingConservation(
   const expected25b = roundCentsToDollars(
     addCents(
       sumCents(input.income.interest1099.map((i) => i.box4FedTaxWithheldCents)),
-      sumCents(input.income.dividends1099.map((d) => d.box4FedTaxWithheldCents))
+      sumCents(input.income.dividends1099.map((d) => d.box4FedTaxWithheldCents)),
+      sumCents(input.income.retirement1099R.map((r) => r.box4FedTaxWithheldCents))
     )
   );
   const expected25c = roundCentsToDollars(input.payments.otherFederalWithholdingCents);
@@ -570,11 +579,12 @@ export function assertAccountingConservation(
   ) {
     fail(`Schedule 3 line15 mismatch`);
   }
+  const expected32 = f.line31Schedule3Line15Payments + (f.line28AdditionalChildTaxCredit ?? 0);
   if (
     f.line31Schedule3Line15Payments !== s3.line15TotalOtherPaymentsDollars ||
-    f.line32TotalOtherPayments !== f.line31Schedule3Line15Payments
+    f.line32TotalOtherPayments !== expected32
   ) {
-    fail(`line31/line32 mismatch Schedule 3 line15`);
+    fail(`line31/line32 mismatch Schedule 3 line15 + line28 ACTC`);
   }
 
   const expected33 = f.line25dTotalWithheld + f.line26EstimatedTaxPayments + f.line32TotalOtherPayments;
@@ -616,14 +626,16 @@ export function assertStatutoryBounds(
     fail(`Tax (${f.line16Tax}) exceeds taxable income (${f.line15TaxableIncome})`);
   }
 
-  const maxStdDed =
-    ruleset.standardDeduction.baseByStatus[status].value +
-    4 * ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].value;
-  if (f.line12eStandardDeduction < 0 || f.line12eStandardDeduction > maxStdDed) {
-    fail(`line12e=${f.line12eStandardDeduction} out of bounds [0, ${maxStdDed}]`);
-  }
-  if (status === 'MFS' && input.header.spouseItemizes && f.line12eStandardDeduction !== 0) {
-    fail(`MFS with spouseItemizes=true must have $0 standard deduction`);
+  if (f.line12eDeductionMethod !== 'ITEMIZED') {
+    const maxStdDed =
+      ruleset.standardDeduction.baseByStatus[status].value +
+      4 * ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].value;
+    if (f.line12eStandardDeduction < 0 || f.line12eStandardDeduction > maxStdDed) {
+      fail(`line12e=${f.line12eStandardDeduction} out of bounds [0, ${maxStdDed}]`);
+    }
+    if (status === 'MFS' && input.header.spouseItemizes && f.line12eStandardDeduction !== 0) {
+      fail(`MFS with spouseItemizes=true must have $0 standard deduction`);
+    }
   }
 
   const cap12f = ruleset.nonItemizerCharitableCap.byFilingStatus[status].value;
@@ -671,7 +683,18 @@ export function assertStatutoryBounds(
   }
 
   // Method selection bounds
-  if (f.line3aQualifiedDividends === 0 && f.line7aCapitalGainDistributions === 0) {
+  const schD = computed.forms.scheduleD;
+  const qdcgtwCapGain = schD?.isAttached
+    ? Math.min(
+        Math.max(0, schD.netLongTermGainOrLossDollars),
+        Math.max(0, schD.combinedNetGainOrLossDollars)
+      )
+    : Math.max(0, f.line7aCapitalGainDistributions);
+  if (f.line15TaxableIncome > 0 && schD?.requiresScheduleDTaxWorksheet === true) {
+    if (f.taxComputationMethod !== 'SCHEDULE_D_TAX_WORKSHEET') {
+      fail(`taxComputationMethod=${f.taxComputationMethod} expected SCHEDULE_D_TAX_WORKSHEET`);
+    }
+  } else if (f.line3aQualifiedDividends === 0 && qdcgtwCapGain === 0) {
     const expectedMethod =
       f.line15TaxableIncome >= ruleset.scopeGates.taxTableCeilingDollars.value
         ? 'TAX_COMPUTATION_WORKSHEET'

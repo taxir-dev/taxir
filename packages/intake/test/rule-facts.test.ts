@@ -38,6 +38,12 @@ describe('getRuleFacts authoritative threshold and rule cards', () => {
           'payroll',
           'fbar',
           'scope_gates',
+          'salt_cap',
+          'sec68',
+          'senior_deduction',
+          'qbi',
+          'ctc',
+          'hsa',
         ])
       );
 

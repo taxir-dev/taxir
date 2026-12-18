@@ -4,7 +4,9 @@ import {
   addCents,
   getRuleset,
   roundCentsToDollars,
+  roundRationalHalfUp,
   wholeDollars,
+  wholeDollarsFromBigInt,
   type AgeBand,
   type Cents,
   type ComputedFederalReturn,
@@ -109,50 +111,81 @@ function ageFromBand(band: AgeBand | undefined): number {
   }
 }
 
-function computeTier0ReferenceDeductionsDollars(input: TaxIRReturnInput): WholeDollars {
+function computeTier0ReferenceDeductionsDollars(
+  input: TaxIRReturnInput,
+  agiDollars: WholeDollars
+): WholeDollars {
   const ruleset = getRuleset(input.taxYear);
   const { header, deductions } = input;
   const status = header.filingStatus;
 
-  if (status === 'MFS' && header.spouseItemizes) {
-    return wholeDollars(0);
-  }
+  const isMfsSpouseItemizing = status === 'MFS' && header.spouseItemizes;
 
-  const base = ruleset.standardDeduction.baseByStatus[status].value;
-  const perCondition = ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].value;
+  let standardDed = 0;
+  if (!isMfsSpouseItemizing) {
+    const base = ruleset.standardDeduction.baseByStatus[status].value;
+    const perCondition = ruleset.standardDeduction.additionalAgedOrBlindByStatus[status].value;
 
-  let conditionCount = 0;
-  if (header.taxpayerAgeBand === '65_or_older') conditionCount += 1;
-  if (header.isBlind) conditionCount += 1;
-  if (status === 'MFJ') {
-    if (header.spouseAgeBand === '65_or_older') conditionCount += 1;
-    if (header.spouseIsBlind) conditionCount += 1;
-  }
+    let conditionCount = 0;
+    if (header.taxpayerAgeBand === '65_or_older') conditionCount += 1;
+    if (header.isBlind) conditionCount += 1;
+    if (status === 'MFJ') {
+      if (header.spouseAgeBand === '65_or_older') conditionCount += 1;
+      if (header.spouseIsBlind) conditionCount += 1;
+    }
 
-  const w2Wages = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
+    const w2Wages = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
 
-  let standardDed: number;
-  if (header.canBeClaimedAsDependent) {
-    const depMin = ruleset.standardDeduction.dependentMinimumDollars.value;
-    const depAddon = ruleset.standardDeduction.dependentEarnedIncomeAddonDollars.value;
-    const depBase = Math.min(base, Math.max(depMin, w2Wages + depAddon));
-    standardDed = depBase + conditionCount * perCondition;
-  } else {
-    standardDed = base + conditionCount * perCondition;
+    if (header.canBeClaimedAsDependent) {
+      const depMin = ruleset.standardDeduction.dependentMinimumDollars.value;
+      const depAddon = ruleset.standardDeduction.dependentEarnedIncomeAddonDollars.value;
+      const depBase = Math.min(base, Math.max(depMin, w2Wages + depAddon));
+      standardDed = depBase + conditionCount * perCondition;
+    } else {
+      standardDed = base + conditionCount * perCondition;
+    }
   }
 
   let line12f = 0;
   if (
     ruleset.nonItemizerCharitableCap.enabled.value &&
     deductions.method === 'STANDARD' &&
-    deductions.qualifyingPublicCharityCashOnlyAttested
+    deductions.qualifyingPublicCharityCashOnlyAttested &&
+    !isMfsSpouseItemizing
   ) {
     const rawCharity = roundCentsToDollars(deductions.nonItemizerCashCharitableContributionsCents);
     const cap = ruleset.nonItemizerCharitableCap.byFilingStatus[status].value;
     line12f = Math.min(rawCharity, cap);
   }
 
-  return wholeDollars(standardDed + line12f);
+  let seniorDeduction = 0;
+  const seniorRules = ruleset.seniorDeduction;
+  const seniorThresh = seniorRules.magiThresholdByStatus[status].value;
+  if (seniorRules.enabled.value && seniorThresh !== null) {
+    const tpValid = deductions.seniorDeduction?.hasValidSsnForSeniorDeduction ?? true;
+    const spValid = deductions.seniorDeduction?.spouseHasValidSsnForSeniorDeduction ?? true;
+    const tpQual = header.taxpayerAgeBand === '65_or_older' && tpValid;
+    const spQual = status === 'MFJ' && header.spouseAgeBand === '65_or_older' && spValid;
+    const count = (tpQual ? 1 : 0) + (spQual ? 1 : 0);
+    if (count > 0) {
+      const gross = count * seniorRules.amountPerQualifyingIndividualDollars.value;
+      const excessMagi = Math.max(0, agiDollars - seniorThresh);
+      let phaseout = 0;
+      if (excessMagi > 0) {
+        const rawPhaseoutNum =
+          BigInt(excessMagi) *
+          BigInt(seniorRules.phaseoutRateBps.value) *
+          BigInt(count);
+        phaseout = Math.min(
+          gross,
+          wholeDollarsFromBigInt(roundRationalHalfUp(rawPhaseoutNum, 10_000n))
+        );
+      }
+      seniorDeduction = Math.max(0, gross - phaseout);
+    }
+  }
+
+  return wholeDollars(standardDed + line12f + seniorDeduction);
 }
 
 /**
@@ -188,7 +221,7 @@ export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
       );
 
       const agiDollars = wholeDollars(wages + taxableInt + ordDiv + capGainDist);
-      const standardDeductionDollars = computeTier0ReferenceDeductionsDollars(input);
+      const standardDeductionDollars = computeTier0ReferenceDeductionsDollars(input, agiDollars);
       const taxableIncomeDollars = wholeDollars(Math.max(0, agiDollars - standardDeductionDollars));
       const prefDollars = wholeDollars(qualDiv + Math.max(0, capGainDist));
 

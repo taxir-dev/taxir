@@ -2,6 +2,7 @@ import {
   TAX_YEAR,
   type AuthorityRef,
   type FormId,
+  type LintCode,
   type LintSeverity,
   type TaxYear,
 } from '@taxir/core';
@@ -19,7 +20,7 @@ export type Form1099BBoxUnitSemantic =
 
 /** Guardrail trigger attached to a Form 1099-B / Form 8949 box catalog entry. */
 export interface Form1099BBoxGuardrailTrigger {
-  readonly lintCode: string;
+  readonly lintCode: LintCode;
   readonly severity: LintSeverity;
   readonly condition: string;
   readonly blockedFormIds?: readonly FormId[];

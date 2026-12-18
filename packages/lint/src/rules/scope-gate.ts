@@ -3,9 +3,14 @@ import {
   addDollars,
   cents,
   getRuleset,
+  maxDollars,
   roundCentsToDollars,
+  roundRationalHalfUp,
+  subDollars,
   TAX_YEAR,
+  wholeDollarsFromBigInt,
   ZERO_CENTS,
+  ZERO_DOLLARS,
   type AgeBand,
   type AuthorityRef,
   type ComputedFederalReturn,
@@ -125,34 +130,23 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
   ERR_OBBBA_SCH1A_UNSUPPORTED: {
     code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     severity: 'HARD_BLOCK',
-    title: 'OBBBA Schedule 1-A Deductions (Senior / Tips / Overtime / Auto Loan Interest)',
+    title: 'OBBBA Schedule 1-A Parts II–IV Deductions (Tips / Overtime / Auto Loan Interest)',
     summary:
-      'Schedule 1-A deductions under P.L. 119-21 (Senior, Qualified Tips TP/TTOC, Overtime TT, or Auto Loan Interest) are blocked in Tier 0.',
+      'Schedule 1-A Parts II–IV deductions under P.L. 119-21 (Qualified Tips TP/TTOC, Overtime TT, or Auto Loan Interest) remain blocked; Part V Senior Deduction is supported in Tier 1.',
     blockedFormIds: ['SCH_1A'],
     authorityRef: obbbaSch1AAuthority(
       TAX_YEAR,
       'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A / Draft Form 1040 Line 13a'
+      'Schedule 1-A Parts II–IV / Draft Form 1040 Line 13b'
     ),
   },
   ERR_UNSUPPORTED_COMPLEX_FORM: {
     code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     severity: 'HARD_BLOCK',
-    title: 'Unsupported Complex Form or Schedule (Tier 1–4)',
+    title: 'Unsupported Complex Form or Schedule (Tier 2–4)',
     summary:
-      'Return involves one or more schedules, deductions, credits, or cross-border forms outside the Tier 0 calculation engine.',
+      'Return involves one or more schedules, deductions, credits, or cross-border forms outside the Tier 0/Tier 1 calculation engine.',
     blockedFormIds: [
-      'SCH_1',
-      'SCH_2',
-      'SCH_A',
-      'SCH_C',
-      'SCH_D',
-      'SCH_SE',
-      'SCH_8812',
-      'F8949',
-      'F8995',
-      'F8995A',
-      'F8889',
       'SCH_E',
       'F8582',
       'F8959',
@@ -193,21 +187,28 @@ export function deriveTier0IncomeDollars(
 ): Tier0IncomeDollarsSummary {
   if (computed !== undefined) {
     const f1040 = computed.forms.f1040;
+    const schCNetDollars = computed.forms.scheduleC?.totalNetProfitOrLossDollars ?? ZERO_DOLLARS;
+    const halfSeDollars = computed.forms.scheduleSE?.halfSeDeductionDollars ?? ZERO_DOLLARS;
+    const earnedIncomeDollars = maxDollars(
+      ZERO_DOLLARS,
+      addDollars(f1040.line1zTotalWages, subDollars(schCNetDollars, halfSeDollars))
+    );
+    const capGainNetDollars = maxDollars(ZERO_DOLLARS, f1040.line7aCapitalGainDistributions);
     const netUnearnedIncomeDollars = addDollars(
       f1040.line2bTaxableInterest,
       f1040.line3bOrdinaryDividends,
-      f1040.line7aCapitalGainDistributions
+      capGainNetDollars
     );
     const eitcInvestmentIncomeDollars = addDollars(
       f1040.line2aTaxExemptInterest,
       netUnearnedIncomeDollars
     );
     return {
-      earnedIncomeDollars: f1040.line1zTotalWages,
+      earnedIncomeDollars,
       taxExemptInterestDollars: f1040.line2aTaxExemptInterest,
       taxableInterestDollars: f1040.line2bTaxableInterest,
       ordinaryDividendsDollars: f1040.line3bOrdinaryDividends,
-      capGainDistributionsDollars: f1040.line7aCapitalGainDistributions,
+      capGainDistributionsDollars: capGainNetDollars,
       agiDollars: f1040.line11AdjustedGrossIncome,
       netUnearnedIncomeDollars,
       eitcInvestmentIncomeDollars,
@@ -218,6 +219,48 @@ export function deriveTier0IncomeDollars(
   for (const w2 of input.income.w2) {
     earnedCents = addCents(earnedCents, w2.box1WagesCents, w2.box8AllocatedTipsCents);
   }
+
+  const ruleset = getRuleset(input.taxYear);
+  const homeOfficeRateCents = BigInt(
+    ruleset.selfEmployment.simplifiedHomeOfficeRatePerSqFtDollars.value * 100
+  );
+  const homeOfficeMaxSqFt = ruleset.selfEmployment.simplifiedHomeOfficeMaxSqFt.value;
+  let scheduleCNetBig = 0n;
+  for (const biz of input.income.scheduleC) {
+    const grossCents =
+      BigInt(biz.grossReceiptsCents) -
+      BigInt(biz.returnsAndAllowancesCents) -
+      BigInt(biz.costOfGoodsSoldCents) +
+      BigInt(biz.otherIncomeCents);
+    const expensesCents =
+      BigInt(biz.advertisingExpensesCents) +
+      BigInt(biz.carAndTruckExpensesCents) +
+      BigInt(biz.contractLaborExpensesCents) +
+      BigInt(biz.insuranceExpensesCents) +
+      BigInt(biz.interestExpensesCents) +
+      BigInt(biz.legalAndProfessionalExpensesCents) +
+      BigInt(biz.officeExpensesCents) +
+      BigInt(biz.rentOrLeaseExpensesCents) +
+      BigInt(biz.repairsAndMaintenanceCents) +
+      BigInt(biz.suppliesExpensesCents) +
+      BigInt(biz.taxesAndLicensesExpensesCents) +
+      BigInt(biz.travelAndMealsDeductibleCents) +
+      BigInt(biz.utilitiesExpensesCents) +
+      BigInt(biz.wagesPaidExpenseCents) +
+      BigInt(biz.otherExpensesCents);
+    const sqFt = Math.min(biz.simplifiedHomeOfficeSqFt, homeOfficeMaxSqFt);
+    const homeOfficeCents = BigInt(sqFt) * homeOfficeRateCents;
+    scheduleCNetBig += grossCents - expensesCents - homeOfficeCents;
+  }
+  const scheduleCDollars = wholeDollarsFromBigInt(roundRationalHalfUp(scheduleCNetBig, 100n));
+
+  let taxableRetirementCents = ZERO_CENTS;
+  for (const slip of input.income.retirement1099R) {
+    if (!slip.isRolloverInd) {
+      taxableRetirementCents = addCents(taxableRetirementCents, slip.box2aTaxableAmountCents);
+    }
+  }
+  const taxableRetirementDollars = roundCentsToDollars(taxableRetirementCents);
 
   let taxExemptInterestCents = ZERO_CENTS;
   let taxableInterestCents = ZERO_CENTS;
@@ -241,7 +284,11 @@ export function deriveTier0IncomeDollars(
     taxExemptInterestCents = addCents(taxExemptInterestCents, slip.box12ExemptInterestDividendsCents);
   }
 
-  const earnedIncomeDollars = roundCentsToDollars(earnedCents);
+  const w2EarnedIncomeDollars = roundCentsToDollars(earnedCents);
+  const earnedIncomeDollars = maxDollars(
+    ZERO_DOLLARS,
+    addDollars(w2EarnedIncomeDollars, scheduleCDollars)
+  );
   const taxExemptInterestDollars = roundCentsToDollars(taxExemptInterestCents);
   const taxableInterestDollars = roundCentsToDollars(taxableInterestCents);
   const ordinaryDividendsDollars = roundCentsToDollars(ordinaryDividendsCents);
@@ -252,7 +299,15 @@ export function deriveTier0IncomeDollars(
     capGainDistributionsDollars
   );
   const eitcInvestmentIncomeDollars = addDollars(taxExemptInterestDollars, netUnearnedIncomeDollars);
-  const agiDollars = addDollars(earnedIncomeDollars, netUnearnedIncomeDollars);
+  const agiDollars = maxDollars(
+    ZERO_DOLLARS,
+    addDollars(
+      w2EarnedIncomeDollars,
+      scheduleCDollars,
+      taxableRetirementDollars,
+      netUnearnedIncomeDollars
+    )
+  );
 
   return {
     earnedIncomeDollars,
@@ -551,7 +606,7 @@ export function checkAca8962Gate(
   };
 }
 
-/** Evaluates `ERR_OBBBA_SCH1A_UNSUPPORTED` for Schedule 1-A deductions and W-2 TP/TT/TTOC codes. */
+/** Evaluates `ERR_OBBBA_SCH1A_UNSUPPORTED` for Schedule 1-A Parts II–IV deductions and W-2 TP/TT/TTOC codes. */
 export function checkObbbaSch1AGate(
   input: TaxIRReturnInput,
   _ruleset: TaxYearRuleset
@@ -573,9 +628,6 @@ export function checkObbbaSch1AGate(
   });
 
   const triggers = input.scopeTriggers;
-  if (triggers?.claimsSeniorDeductionSchedule1A === true) {
-    pointers.push('/scopeTriggers/claimsSeniorDeductionSchedule1A');
-  }
   if (triggers?.claimsSelfEmployedTipsDeduction === true) {
     pointers.push('/scopeTriggers/claimsSelfEmployedTipsDeduction');
   }
@@ -594,13 +646,13 @@ export function checkObbbaSch1AGate(
     code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     severity: 'HARD_BLOCK',
     message:
-      'OBBBA Schedule 1-A deductions (Senior deduction, Qualified Tips TP/TTOC, Overtime TT, or Vehicle Loan Interest) are not supported in Tier 0.',
+      'OBBBA Schedule 1-A Parts II–IV deductions (Qualified Tips TP/TTOC, Overtime TT, or Vehicle Loan Interest) are not supported yet; Part V Senior Deduction is supported in Tier 1.',
     pointers,
     blockedFormIds: ['SCH_1A'],
     authorityRef: obbbaSch1AAuthority(
       input.taxYear,
       'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A / Draft Form 1040 Line 13a'
+      'Schedule 1-A Parts II–IV / Draft Form 1040 Line 13b'
     ),
   };
 }
@@ -628,21 +680,21 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'claimsSelfEmployedTipsDeduction'
     | 'claimsOvertimeDeduction'
     | 'claimsVehicleLoanInterestDeduction'
+    | 'hasScheduleC'
+    | 'hasCapitalAssetSales'
+    | 'hasRetirementDistributions1099R'
+    | 'hasHsaActivity8889'
+    | 'hasItemizedDeductionsScheduleA'
+    | 'claimsChildOrDependentCredits8812'
+    | 'hasQbiDeduction8995'
   >;
   readonly forms: readonly FormId[];
 }> = [
-  { key: 'hasScheduleC', forms: ['SCH_C', 'SCH_SE'] },
-  { key: 'hasCapitalAssetSales', forms: ['SCH_D', 'F8949'] },
-  { key: 'hasRetirementDistributions1099R', forms: ['SCH_1'] },
-  { key: 'hasHsaActivity8889', forms: ['F8889'] },
-  { key: 'hasItemizedDeductionsScheduleA', forms: ['SCH_A'] },
-  { key: 'claimsChildOrDependentCredits8812', forms: ['SCH_8812'] },
-  { key: 'hasQbiDeduction8995', forms: ['F8995', 'F8995A'] },
   { key: 'hasRentalOrRoyaltyScheduleE', forms: ['SCH_E', 'F8582'] },
-  { key: 'hasAdditionalMedicareTax8959', forms: ['F8959', 'SCH_2'] },
-  { key: 'hasNiit8960', forms: ['F8960', 'SCH_2'] },
-  { key: 'hasAmtPreferenceItems6251', forms: ['F6251', 'SCH_2'] },
-  { key: 'claimsForm2555Feie', forms: ['F2555', 'SCH_1'] },
+  { key: 'hasAdditionalMedicareTax8959', forms: ['F8959'] },
+  { key: 'hasNiit8960', forms: ['F8960'] },
+  { key: 'hasAmtPreferenceItems6251', forms: ['F6251'] },
+  { key: 'claimsForm2555Feie', forms: ['F2555'] },
   { key: 'claimsForm1116Ftc', forms: ['F1116'] },
   { key: 'hasForm8938SpecifiedForeignAssets', forms: ['F8938'] },
   { key: 'hasForm8606NondeductibleIra', forms: ['F8606'] },
@@ -658,7 +710,7 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
 ];
 
-/** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 1–4 triggers and box gates. */
+/** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 2–4 triggers and box gates. */
 export function checkUnsupportedComplexFormsGate(
   input: TaxIRReturnInput,
   _ruleset: TaxYearRuleset
@@ -666,25 +718,10 @@ export function checkUnsupportedComplexFormsGate(
   const pointers: string[] = [];
   const blockedForms: FormId[] = [];
 
-  if (input.deductions.method === 'ITEMIZED') {
-    pointers.push('/deductions/method');
-    blockedForms.push('SCH_A');
-  }
-
   input.income.w2.forEach((slip, w2Idx) => {
-    slip.box12.forEach((entry, boxIdx) => {
-      if (entry.code === 'W') {
-        pointers.push(`/income/w2/${w2Idx}/box12/${boxIdx}/code`);
-        blockedForms.push('F8889');
-      }
-    });
     if (slip.box10DependentCareBenefitsCents > 0) {
       pointers.push(`/income/w2/${w2Idx}/box10DependentCareBenefitsCents`);
       blockedForms.push('F2441');
-    }
-    if (slip.statutoryEmployeeInd) {
-      pointers.push(`/income/w2/${w2Idx}/statutoryEmployeeInd`);
-      blockedForms.push('SCH_C');
     }
   });
 
@@ -693,13 +730,9 @@ export function checkUnsupportedComplexFormsGate(
       pointers.push(`/income/interest1099/${idx}/box6ForeignTaxPaidCents`);
       blockedForms.push('F1116');
     }
-    if (slip.box2EarlyWithdrawalPenaltyCents > 0) {
-      pointers.push(`/income/interest1099/${idx}/box2EarlyWithdrawalPenaltyCents`);
-      blockedForms.push('SCH_1');
-    }
     if (slip.box9SpecifiedPrivateActivityBondInterestCents > 0) {
       pointers.push(`/income/interest1099/${idx}/box9SpecifiedPrivateActivityBondInterestCents`);
-      blockedForms.push('F6251', 'SCH_2');
+      blockedForms.push('F6251');
     }
   });
 
@@ -707,18 +740,6 @@ export function checkUnsupportedComplexFormsGate(
     if (slip.box7ForeignTaxPaidCents > 0) {
       pointers.push(`/income/dividends1099/${idx}/box7ForeignTaxPaidCents`);
       blockedForms.push('F1116');
-    }
-    if (slip.box2bUnrecapturedSec1250GainCents > 0) {
-      pointers.push(`/income/dividends1099/${idx}/box2bUnrecapturedSec1250GainCents`);
-      blockedForms.push('SCH_D');
-    }
-    if (slip.box2dCollectibles28PctGainCents > 0) {
-      pointers.push(`/income/dividends1099/${idx}/box2dCollectibles28PctGainCents`);
-      blockedForms.push('SCH_D');
-    }
-    if (slip.box5Sec199ADividendsCents > 0) {
-      pointers.push(`/income/dividends1099/${idx}/box5Sec199ADividendsCents`);
-      blockedForms.push('F8995', 'F8995A');
     }
   });
 
@@ -740,7 +761,7 @@ export function checkUnsupportedComplexFormsGate(
   return {
     code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     severity: 'HARD_BLOCK',
-    message: `Return requires unsupported Tier 1–4 form(s): ${dedupedForms.join(', ')}.`,
+    message: `Return requires unsupported Tier 2–4 form(s): ${dedupedForms.join(', ')}.`,
     pointers,
     blockedFormIds: dedupedForms,
     authorityRef: form1040Authority(

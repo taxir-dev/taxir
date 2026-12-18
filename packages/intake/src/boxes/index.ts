@@ -1,19 +1,46 @@
 import { TAX_YEAR, type TaxYear } from '@taxir/core';
-import type { BoxCatalogEntry } from '../types.js';
+import type { BoxCatalogDocType, BoxCatalogEntry } from '../types.js';
+import { F1098_BOX_CATALOG, getForm1098BoxCatalog, getForm1098BoxesByDocType } from './f1098.js';
+import { F1099_B_BOX_CATALOG, get1099BBoxCatalog } from './f1099-b.js';
 import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
+import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
 
 export { W2_BOX_CATALOG, getW2BoxCatalog } from './w2.js';
 export { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 export { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
+export {
+  F1099_R_BOX_CATALOG,
+  get1099RBoxCatalog,
+  type Form1099RBoxCatalogEntry,
+} from './f1099-r.js';
+export {
+  F1098_BOX_CATALOG,
+  getForm1098BoxCatalog,
+  getForm1098BoxesByDocType,
+  getForm1098BoxByPointer,
+  type Form1098BoxCatalogEntry,
+  type ItemizedBoxGuardrailTrigger,
+  type ItemizedBoxLintCode,
+} from './f1098.js';
+export {
+  F1099_B_BOX_CATALOG,
+  get1099BBoxCatalog,
+  type Form1099BBoxCatalogEntry,
+  type Form1099BBoxGuardrailTrigger,
+  type Form1099BBoxUnitSemantic,
+} from './f1099-b.js';
 
-/** Returns the complete Tier 0 box catalog for `taxYear`. */
+/** Returns the complete Tier 0 + Tier 1 box catalog for `taxYear`. */
 export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogEntry[] {
   return [
     ...getW2BoxCatalog(taxYear),
     ...get1099IntBoxCatalog(taxYear),
     ...get1099DivBoxCatalog(taxYear),
+    ...get1099RBoxCatalog(taxYear),
+    ...getForm1098BoxCatalog(taxYear),
+    ...get1099BBoxCatalog(taxYear),
   ];
 }
 
@@ -24,9 +51,16 @@ export const TIER0_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F1099_DIV_BOX_CATALOG,
 ];
 
-/** Returns catalog entries for a single Tier 0 information return type. */
+/** Default TY 2026 Tier 1 box catalog across 1099-R, Form 1098 / Schedule A, and 1099-B. */
+export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
+  ...F1099_R_BOX_CATALOG,
+  ...F1098_BOX_CATALOG,
+  ...F1099_B_BOX_CATALOG,
+];
+
+/** Returns catalog entries for a single information return or itemized receipt type. */
 export function getBoxesForDocument(
-  docType: 'W2' | '1099_INT' | '1099_DIV',
+  docType: BoxCatalogDocType,
   taxYear: TaxYear = TAX_YEAR
 ): readonly BoxCatalogEntry[] {
   switch (docType) {
@@ -36,6 +70,14 @@ export function getBoxesForDocument(
       return get1099IntBoxCatalog(taxYear);
     case '1099_DIV':
       return get1099DivBoxCatalog(taxYear);
+    case '1099_R':
+      return get1099RBoxCatalog(taxYear);
+    case '1098':
+    case 'CHARITABLE_RECEIPT':
+    case 'PAYMENT_RECORD':
+      return getForm1098BoxesByDocType(docType, taxYear);
+    case '1099_B':
+      return get1099BBoxCatalog(taxYear);
   }
 }
 

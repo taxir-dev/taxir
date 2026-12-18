@@ -133,7 +133,33 @@ function referenceTier0CalculateReturn(
     );
   }
   const l12f = wholeDollars(l12fNum);
-  const l14 = wholeDollars(l12e + l12f);
+
+  let l13aNum = 0;
+  const seniorThresh = ruleset.seniorDeduction.magiThresholdByStatus[status].value;
+  if (ruleset.seniorDeduction.enabled.value && seniorThresh !== null) {
+    const tpValid = input.deductions.seniorDeduction?.hasValidSsnForSeniorDeduction ?? true;
+    const spValid = input.deductions.seniorDeduction?.spouseHasValidSsnForSeniorDeduction ?? true;
+    const seniorCnt =
+      (input.header.taxpayerAgeBand === '65_or_older' && tpValid ? 1 : 0) +
+      (status === 'MFJ' && input.header.spouseAgeBand === '65_or_older' && spValid ? 1 : 0);
+    if (seniorCnt > 0) {
+      const gross = seniorCnt * ruleset.seniorDeduction.amountPerQualifyingIndividualDollars.value;
+      const excessMagi = Math.max(0, l11 - seniorThresh);
+      const uncappedPhaseout =
+        excessMagi > 0
+          ? Number(
+              (BigInt(excessMagi) *
+                BigInt(ruleset.seniorDeduction.phaseoutRateBps.value) *
+                BigInt(seniorCnt) +
+                5_000n) /
+                10_000n
+            )
+          : 0;
+      l13aNum = Math.max(0, gross - Math.min(gross, uncappedPhaseout));
+    }
+  }
+  const l13a = wholeDollars(l13aNum);
+  const l14 = wholeDollars(l12e + l12f + l13a);
   const l15 = wholeDollars(Math.max(0, l11 - l14));
 
   const pref = wholeDollars(l3a + Math.max(0, l7a));
@@ -220,9 +246,12 @@ function referenceTier0CalculateReturn(
   const l35a = l34;
   const l37 = wholeDollars(Math.max(0, l24 - l33));
 
+  const schAAttached = status === 'MFS' && Boolean(input.header.spouseItemizes);
   const attachedForms: FormId[] = ['F1040'];
   if (schBAttached) attachedForms.push('SCH_B');
   if (s3Attached) attachedForms.push('SCH_3');
+  if (l13a > 0) attachedForms.push('SCH_1A');
+  if (schAAttached) attachedForms.push('SCH_A');
 
   const forms = {
     f1040: {
@@ -238,6 +267,7 @@ function referenceTier0CalculateReturn(
       line11AdjustedGrossIncome: l11,
       line12eStandardDeduction: l12e,
       line12fNonItemizerCharitableDeduction: l12f,
+      line13aSchedule1APartV: l13a,
       line14TotalDeductions: l14,
       line15TaxableIncome: l15,
       line16Tax: l16,
@@ -417,19 +447,27 @@ function referenceTier0LintReturn(
   }
 
   if (
-    input.deductions.method === 'ITEMIZED' ||
     triggers?.hasScheduleK1 ||
     triggers?.hasForm4562Depreciation ||
     triggers?.hasForm5329AdditionalTax ||
     triggers?.hasForm8833TreatyPosition ||
     triggers?.hasForm3921IsoExercise
   ) {
-    pushHardStop('ERR_UNSUPPORTED_COMPLEX_FORM', 'Complex form out of Tier 0 scope', [
+    pushHardStop('ERR_UNSUPPORTED_COMPLEX_FORM', 'Complex form out of Tier 1 scope', [
       '/scopeTriggers',
     ]);
   }
 
   // Non-hard-stop diagnostics
+  if (input.header.filingStatus === 'HOH') {
+    findings.push({
+      code: 'WARN_FORM_8867_DUE_DILIGENCE_REQUIRED',
+      severity: 'WARNING',
+      message: 'HOH filing status requires Form 8867 due diligence checklist',
+      pointers: ['/header/filingStatus'],
+      authorityRef: TEST_AUTHORITY,
+    });
+  }
   if (
     input.header.filingStatus === 'MFS' &&
     input.header.spouseItemizes

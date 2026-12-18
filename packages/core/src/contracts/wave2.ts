@@ -167,3 +167,24 @@ export interface ComputedScheduleDTier1 {
   readonly longTermCarryoverOutDollars: WholeDollars;
   readonly requiresScheduleDTaxWorksheet: boolean;
 }
+
+/** Schedule 1 (Form 1040) additional income & adjustments summary (Tier 1). */
+export interface ComputedSchedule1Tier1 {
+  readonly isAttached: boolean;
+  readonly line3BusinessIncomeOrLossDollars: WholeDollars;
+  readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
+  readonly line10TotalAdditionalIncomeDollars: WholeDollars;
+  readonly line13HsaDeductionDollars: WholeDollars;
+  readonly line15DeductiblePartOfSeTaxDollars: WholeDollars;
+  readonly line16SepSimpleQualifiedPlansDollars: WholeDollars;
+  readonly line17SelfEmployedHealthInsuranceDollars: WholeDollars;
+  readonly line18EarlyWithdrawalPenaltyDollars: WholeDollars;
+  readonly line26TotalAdjustmentsDollars: WholeDollars;
+}
+
+/** Schedule 2 (Form 1040) additional taxes summary (Tier 1). */
+export interface ComputedSchedule2Tier1 {
+  readonly isAttached: boolean;
+  readonly line4SelfEmploymentTaxDollars: WholeDollars;
+  readonly line21TotalOtherTaxesDollars: WholeDollars;
+}

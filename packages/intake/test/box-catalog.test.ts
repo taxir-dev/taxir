@@ -14,12 +14,16 @@ import {
   type TaxYear,
 } from '@taxir/core';
 import {
+  F1098_BOX_CATALOG,
+  F1099_B_BOX_CATALOG,
   F1099_DIV_BOX_CATALOG,
   F1099_INT_BOX_CATALOG,
+  F1099_R_BOX_CATALOG,
   getBoxByPointerPattern,
   getBoxCatalog,
   getBoxesForDocument,
   TIER0_BOX_CATALOG,
+  TIER1_BOX_CATALOG,
   W2_BOX_CATALOG,
 } from '../src/index.js';
 
@@ -142,7 +146,7 @@ describe('Tier 0 authoritative box catalog', () => {
     const box12Code = getBoxByPointerPattern('/income/w2/{i}/box12/{j}/code');
     expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TP'))).toBe(true);
     expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TT'))).toBe(true);
-    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.triggerCodes?.includes('W'))).toBe(true);
+    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_HSA_BOX12W_DOUBLE_COUNT' && g.triggerCodes?.includes('W'))).toBe(true);
 
     const box14Code = getBoxByPointerPattern('/income/w2/{i}/box14/{j}/code');
     expect(box14Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TTOC'))).toBe(true);
@@ -164,6 +168,11 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('W2')).toHaveLength(W2_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_INT')).toHaveLength(F1099_INT_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_DIV')).toHaveLength(F1099_DIV_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1099_R')).toHaveLength(F1099_R_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1099_B')).toHaveLength(F1099_B_BOX_CATALOG.length);
+    expect(TIER1_BOX_CATALOG).toHaveLength(
+      F1099_R_BOX_CATALOG.length + F1098_BOX_CATALOG.length + F1099_B_BOX_CATALOG.length
+    );
 
     for (const year of [2025, 2026] as const) {
       const manifest = loadManifest(year);

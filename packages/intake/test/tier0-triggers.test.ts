@@ -150,7 +150,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-        signals: { hasSelfEmploymentIncome: true },
+        signals: { hasRentalRealEstate: true },
       },
     ];
 
@@ -187,7 +187,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       }).blockedForms.map((b) => b.lintCode)
     ).toContain('ERR_KIDDIE_TAX_UNSUPPORTED');
 
-    const complex = assessIntake({
+    const mixed = assessIntake({
       hasW2Box12Codes: ['W'],
       hasCapitalAssetSales: true,
       hasRentalRealEstate: true,
@@ -197,21 +197,17 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       hasForeignTaxesPaid: true,
       wantsToItemizeDeductions: true,
     });
-    const blockedFormIds = new Set(complex.blockedForms.map((b) => b.formId));
-    expect(blockedFormIds).toEqual(
-      new Set([
-        'F8889',
-        'SCH_D',
-        'F8949',
-        'SCH_E',
-        'F8582',
-        'F5329',
-        'F8606',
-        'SCH_8812',
-        'F2555',
-        'F1116',
-        'SCH_A',
-      ])
+    const blockedFormIds = new Set(mixed.blockedForms.map((b) => b.formId));
+    expect(blockedFormIds).toEqual(new Set(['SCH_E', 'F8582', 'F2555', 'F1116']));
+
+    const requiredFormIds = new Set(mixed.requiredForms.map((f) => f.formId));
+    expect(requiredFormIds).toEqual(
+      new Set(['F1040', 'SCH_1', 'SCH_D', 'F8889', 'SCH_8812', 'SCH_A'])
+    );
+    expect(mixed.optionalForms.some((f) => f.formId === 'F8949')).toBe(true);
+
+    expect(assessIntake({ ageBand: '65_or_older', claimsSeniorDeductionSchedule1A: true }).supported).toBe(
+      true
     );
   });
 

@@ -5,6 +5,7 @@ import {
   type TaxYear,
 } from '@taxir/core';
 import { getFormAuthority } from '../authorities.js';
+import { getObbbaItemizedRuleFacts } from '../triggers/tier1-obbba-itemized.js';
 import type { RuleFactCard, RuleFactQuery } from '../types.js';
 
 function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
@@ -229,6 +230,79 @@ function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
       authorityRef: ruleset.scopeGates.eitc.investmentIncomeLimitDollars.authority,
     }
   );
+
+  // 7. Wave 2A QBI (Form 8995 / 8995-A), Child Tax Credit (Schedule 8812), & HSA (Form 8889)
+  for (const status of FILING_STATUSES) {
+    const qbiThresh = ruleset.qbi.thresholdByStatus[status];
+    const qbiPhaseIn = ruleset.qbi.phaseInRangeByStatus[status];
+    cards.push({
+      factId: `qbi_${taxYear}_${status.toLowerCase()}`,
+      taxYear,
+      topic: 'qbi',
+      formId: 'F8995',
+      filingStatus: status,
+      title: `TY ${taxYear} IRC § 199A QBI Deduction Thresholds (${status})`,
+      parameters: {
+        deductionRateBps: ruleset.qbi.deductionRateBps.value,
+        thresholdDollars: qbiThresh.value,
+        phaseInRangeDollars: qbiPhaseIn.value,
+        activeMinimumDeductionDollars: ruleset.qbi.activeMinimumDeductionDollars.value,
+        activeMinimumQbiThresholdDollars: ruleset.qbi.activeMinimumQbiThresholdDollars.value,
+      },
+      summary: `20% QBI deduction below $${qbiThresh.value.toLocaleString('en-US')} (${status}, $${qbiPhaseIn.value.toLocaleString('en-US')} phase-in range for Form 8995-A); $${ruleset.qbi.activeMinimumDeductionDollars.value} active QBI minimum when QBI >= $${ruleset.qbi.activeMinimumQbiThresholdDollars.value.toLocaleString('en-US')}.`,
+      authorityRef: qbiThresh.authority,
+    });
+
+    const ctcThresh = ruleset.childTaxCredit.phaseoutThresholdByStatus[status];
+    cards.push({
+      factId: `ctc_${taxYear}_${status.toLowerCase()}`,
+      taxYear,
+      topic: 'ctc',
+      formId: 'SCH_8812',
+      filingStatus: status,
+      title: `TY ${taxYear} Child Tax Credit, ACTC & ODC (${status})`,
+      parameters: {
+        ctcPerChildDollars: ruleset.childTaxCredit.ctcPerChildDollars.value,
+        actcMaxPerChildDollars: ruleset.childTaxCredit.actcMaxPerChildDollars.value,
+        actcEarnedIncomeThresholdDollars:
+          ruleset.childTaxCredit.actcEarnedIncomeThresholdDollars.value,
+        actcEarnedIncomeRateBps: ruleset.childTaxCredit.actcEarnedIncomeRateBps.value,
+        odcPerDependentDollars: ruleset.childTaxCredit.odcPerDependentDollars.value,
+        phaseoutThresholdDollars: ctcThresh.value,
+        phaseoutPerThousandDollars: ruleset.childTaxCredit.phaseoutPerThousandDollars.value,
+      },
+      summary: `$${ruleset.childTaxCredit.ctcPerChildDollars.value.toLocaleString('en-US')}/child ($${ruleset.childTaxCredit.actcMaxPerChildDollars.value.toLocaleString('en-US')} refundable ACTC max) and $${ruleset.childTaxCredit.odcPerDependentDollars.value} ODC; $50/$1,000 phaseout above $${ctcThresh.value.toLocaleString('en-US')} MAGI.`,
+      authorityRef: ctcThresh.authority,
+    });
+  }
+
+  cards.push({
+    factId: `hsa_${taxYear}_limits`,
+    taxYear,
+    topic: 'hsa',
+    formId: 'F8889',
+    title: `TY ${taxYear} HSA Annual Limits & OBBBA Expansions`,
+    parameters: {
+      selfLimitDollars: ruleset.hsa.selfLimitDollars.value,
+      familyLimitDollars: ruleset.hsa.familyLimitDollars.value,
+      catchUpAge55Dollars: ruleset.hsa.catchUpAge55Dollars.value,
+      dpcSelfMonthlyCapDollars: ruleset.hsa.dpcSelfMonthlyCapDollars.value,
+      dpcFamilyMonthlyCapDollars: ruleset.hsa.dpcFamilyMonthlyCapDollars.value,
+      acaBronzeCatastrophicEligible: ruleset.hsa.acaBronzeCatastrophicEligible.value,
+    },
+    summary: `HSA annual caps: $${ruleset.hsa.selfLimitDollars.value.toLocaleString('en-US')} self-only / $${ruleset.hsa.familyLimitDollars.value.toLocaleString('en-US')} family (+$${ruleset.hsa.catchUpAge55Dollars.value.toLocaleString('en-US')} catch-up age 55+); DPC & bronze/catastrophic ACA HDHP eligibility.`,
+    authorityRef: ruleset.hsa.selfLimitDollars.authority,
+  });
+
+  // 8. Wave 2B OBBBA Itemized & Schedule 1-A Part V Rule Facts (salt_cap, sec68, senior_deduction)
+  const seenFactIds = new Set(cards.map((c) => c.factId));
+  for (const card of getObbbaItemizedRuleFacts({}, taxYear)) {
+    if (seenFactIds.has(card.factId)) {
+      continue;
+    }
+    seenFactIds.add(card.factId);
+    cards.push(card);
+  }
 
   return cards;
 }
