@@ -4,8 +4,7 @@ import {
   assertNoForbiddenIdentityKeys,
   TaxIRReturnInputSchema,
 } from '@taxir/core';
-import { computeForm8938Tier3 } from '../../calc/src/forms/f8938.js';
-import { computeForm8606Tier3 } from '../../calc/src/forms/f8606.js';
+import { computeForm8606Tier3, computeForm8938Tier3 } from '@taxir/calc';
 import { evaluateTier3ReferenceReturn } from '../src/golden/stratum-5-cross-border.js';
 import {
   arbitraryTier3BoundaryProbeInput,

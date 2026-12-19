@@ -57,6 +57,41 @@ import {
   type Tier2SurtaxesAmtLintContext,
 } from './rules/tier2-surtaxes-amt.js';
 import {
+  TIER3_FEIE_2555_LINT_CODES,
+  checkForm2555ActcBarred,
+  checkForm2555FeitwStackingApplied,
+  checkForm2555PptDaysBelow330,
+  checkForm2555RevokedWithin5Years,
+  checkForm2555UsGovtDisqualified,
+  checkTotalizationSeExemptionApplied,
+  evaluateTier3Feie2555Lint,
+  type Tier3Feie2555LintCode,
+  type Tier3Feie2555LintContext,
+  type Tier3Feie2555LintFinding,
+} from './rules/tier3-feie-2555.js';
+import {
+  TIER3_FTC_1116_LINT_CODES,
+  checkForm1116CarryoverGenerated,
+  checkForm1116DeductionAndCreditConflict,
+  checkForm1116Form2555ScaleDownApplied,
+  checkForm1116Sec901jSanctionedCountry,
+  checkForm1116Sec904jDirectBypass,
+  evaluateTier3Ftc1116Lint,
+  type Tier3Ftc1116LintCode,
+  type Tier3Ftc1116LintComputedArg,
+  type Tier3Ftc1116LintContext,
+} from './rules/tier3-ftc-1116.js';
+import {
+  TIER3_FORM_8938_8606_LINT_CODES,
+  checkForm8606ExcessIraContribution,
+  checkForm8606ProRataTaxableConversion,
+  checkForm8938FbarRequired,
+  checkForm8938ThresholdMet,
+  evaluateTier3Form8938And8606Lint,
+  type Tier3Form8938And8606LintCode,
+  type Tier3Form8938And8606LintContext,
+} from './rules/tier3-8938-8606.js';
+import {
   checkCharitableFloorCarryoverAddBack,
   checkMfsSpouseItemizesValidation,
   checkSaltCapPhaseoutApplied,
@@ -108,7 +143,8 @@ export const LINT_TAX_YEAR = TAX_YEAR;
 function appendFindingWithMerge(findings: LintFinding[], incoming: LintFinding): void {
   if (
     incoming.code === 'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED' ||
-    incoming.code === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED'
+    incoming.code === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED' ||
+    incoming.code === 'WARN_FBAR_REQUIRED'
   ) {
     const existingIdx = findings.findIndex((item) => item.code === incoming.code);
     if (existingIdx !== -1) {
@@ -153,6 +189,21 @@ export function lintReturn(
     regularTaxLine16Dollars: computed?.forms.f1040.line16Tax,
     agiDollars: computed?.forms.f1040.line11AdjustedGrossIncome,
   });
+  const tier3Feie2555Findings = evaluateTier3Feie2555Lint(input, {
+    form2555: computed?.forms.form2555,
+    schedule8812: computed?.forms.schedule8812,
+    taxableIncomeLine15Dollars: computed?.forms.f1040.line15TaxableIncome,
+  });
+  const tier3Ftc1116Findings = evaluateTier3Ftc1116Lint(input, {
+    form1116: computed?.forms.form1116,
+    form2555: computed?.forms.form2555,
+    ruleset,
+  });
+  const tier3Form8938And8606Findings = evaluateTier3Form8938And8606Lint(input, ruleset, {
+    form8938: computed?.forms.form8938,
+    form8606: computed?.forms.form8606,
+    form2555Attached: computed?.forms.form2555?.isAttached,
+  });
 
   const findings: LintFinding[] = [...scopeFindings, ...anomalyFindings];
   for (const finding of [
@@ -161,6 +212,9 @@ export function lintReturn(
     ...capitalAssetsFindings,
     ...tier2RentalsPalFindings,
     ...tier2SurtaxesAmtFindings,
+    ...tier3Feie2555Findings,
+    ...tier3Ftc1116Findings,
+    ...tier3Form8938And8606Findings,
   ]) {
     appendFindingWithMerge(findings, finding);
   }
@@ -249,6 +303,27 @@ export {
   checkForm8959Qss200kThresholdApplied,
   checkForm8960Qss250kThresholdApplied,
   checkForm6251SaltDrivenAmtApplied,
+  TIER3_FEIE_2555_LINT_CODES,
+  evaluateTier3Feie2555Lint,
+  checkForm2555UsGovtDisqualified,
+  checkForm2555PptDaysBelow330,
+  checkForm2555RevokedWithin5Years,
+  checkForm2555FeitwStackingApplied,
+  checkForm2555ActcBarred,
+  checkTotalizationSeExemptionApplied,
+  TIER3_FTC_1116_LINT_CODES,
+  evaluateTier3Ftc1116Lint,
+  checkForm1116Sec901jSanctionedCountry,
+  checkForm1116DeductionAndCreditConflict,
+  checkForm1116Sec904jDirectBypass,
+  checkForm1116Form2555ScaleDownApplied,
+  checkForm1116CarryoverGenerated,
+  TIER3_FORM_8938_8606_LINT_CODES,
+  evaluateTier3Form8938And8606Lint,
+  checkForm8938ThresholdMet,
+  checkForm8938FbarRequired,
+  checkForm8606ProRataTaxableConversion,
+  checkForm8606ExcessIraContribution,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,
@@ -273,5 +348,13 @@ export type {
   Tier2RentalsPalLintContext,
   Tier2SurtaxesAmtLintCode,
   Tier2SurtaxesAmtLintContext,
+  Tier3Feie2555LintCode,
+  Tier3Feie2555LintContext,
+  Tier3Feie2555LintFinding,
+  Tier3Ftc1116LintCode,
+  Tier3Ftc1116LintComputedArg,
+  Tier3Ftc1116LintContext,
+  Tier3Form8938And8606LintCode,
+  Tier3Form8938And8606LintContext,
   IrsRejectCode,
 };

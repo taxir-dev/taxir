@@ -11,14 +11,26 @@ import {
   STRATUM_4B_VARIANT_CASES,
   type Stratum4bGoldenCase,
 } from './stratum-4b-tier2.js';
+import {
+  STRATUM_5_GOLDEN_RETURNS,
+  STRATUM_5_VARIANT_CASES,
+  type Stratum5GoldenCase,
+} from './stratum-5-cross-border.js';
 import { STRATUM_6_GUARDRAIL_RETURNS, ALL_STRATUM_6_CASES, type Stratum6GuardrailCase } from './stratum-6-guardrails.js';
+import {
+  STRATUM_7_ATS_RETURNS,
+  STRATUM_7_VARIANT_CASES,
+  type Stratum7AtsCase,
+} from './stratum-7-ats.js';
 
 export * from './stratum-1-tier0.js';
 export * from './stratum-2-obbba.js';
 export * from './stratum-3-se-qbi-credits.js';
 export * from './stratum-4a-investments.js';
 export * from './stratum-4b-tier2.js';
+export * from './stratum-5-cross-border.js';
 export * from './stratum-6-guardrails.js';
+export * from './stratum-7-ats.js';
 
 /** Complete Stratum 4a case suite (6 primary returns + 2 boundary variants = 8 cases). */
 export const ALL_STRATUM_4A_CASES: readonly Stratum4aGoldenCase[] = [
@@ -81,4 +93,26 @@ export const ALL_WAVE3_GOLDEN_CASES: readonly Wave3GoldenCase[] = [
   ...ALL_WAVE2_GOLDEN_CASES,
   ...STRATUM_4B_GOLDEN_RETURNS,
   ...STRATUM_4B_VARIANT_CASES,
+];
+
+/** Union of all Wave 4 golden cases across all 7 strata (1, 2, 3, 4a, 4b, 5, 6, 7). */
+export type Wave4GoldenCase = Wave3GoldenCase | Stratum5GoldenCase | Stratum7AtsCase;
+
+/** Union of all 80 Wave 4 primary golden returns (`58 Wave 3 + 14 Stratum 5 + 8 Stratum 7 = 80 / 80`). */
+export type Wave4PrimaryGoldenCase = Wave4GoldenCase;
+
+/** All 80 primary golden returns (`80 / 80` full Tier 0–3 + ATS milestone). */
+export const WAVE4_PRIMARY_GOLDEN_RETURNS: readonly Wave4PrimaryGoldenCase[] = [
+  ...WAVE3_PRIMARY_GOLDEN_RETURNS,
+  ...STRATUM_5_GOLDEN_RETURNS,
+  ...STRATUM_7_ATS_RETURNS,
+];
+
+/** Complete Wave 4 golden matrix (80 primary + 59 variants/paired TY2025 = 139 cases). */
+export const ALL_WAVE4_GOLDEN_CASES: readonly Wave4GoldenCase[] = [
+  ...ALL_WAVE3_GOLDEN_CASES,
+  ...STRATUM_5_GOLDEN_RETURNS,
+  ...STRATUM_5_VARIANT_CASES,
+  ...STRATUM_7_ATS_RETURNS,
+  ...STRATUM_7_VARIANT_CASES,
 ];

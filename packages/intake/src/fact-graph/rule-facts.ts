@@ -8,6 +8,9 @@ import { getFormAuthority } from '../authorities.js';
 import { getObbbaItemizedRuleFacts } from '../triggers/tier1-obbba-itemized.js';
 import { getTier2RentalsPalRuleFacts } from '../triggers/tier2-rentals-pal.js';
 import { getTier2SurtaxesAmtRuleFacts } from '../triggers/tier2-surtaxes-amt.js';
+import { getTier3Feie2555RuleFacts } from '../triggers/tier3-feie-2555.js';
+import { getTier3Ftc1116RuleFacts } from '../triggers/tier3-ftc-1116.js';
+import { getTier3Form8938And8606RuleFacts } from '../triggers/tier3-8938-8606.js';
 import type { RuleFactCard, RuleFactQuery } from '../types.js';
 
 function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
@@ -296,12 +299,15 @@ function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
     authorityRef: ruleset.hsa.selfLimitDollars.authority,
   });
 
-  // 8. Wave 2B & Wave 3 Tier 2 Rule Facts
+  // 8. Wave 2B, Wave 3 Tier 2 & Wave 4 Tier 3 Rule Facts
   const seenFactIds = new Set(cards.map((c) => c.factId));
   for (const card of [
     ...getObbbaItemizedRuleFacts({}, taxYear),
     ...getTier2RentalsPalRuleFacts({}, taxYear),
     ...getTier2SurtaxesAmtRuleFacts({}, taxYear),
+    ...getTier3Feie2555RuleFacts({}, taxYear),
+    ...getTier3Ftc1116RuleFacts({}, taxYear),
+    ...getTier3Form8938And8606RuleFacts({}, taxYear),
   ]) {
     if (seenFactIds.has(card.factId)) {
       continue;

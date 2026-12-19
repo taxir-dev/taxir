@@ -152,10 +152,10 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(box14Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TTOC'))).toBe(true);
 
     const intBox6 = getBoxByPointerPattern('/income/interest1099/{i}/box6ForeignTaxPaidCents');
-    expect(intBox6?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.blockedFormIds?.includes('F1116'))).toBe(true);
+    expect(intBox6?.guardrails.some((g) => g.lintCode === 'INFO_FORM_1116_SEC904J_DIRECT_BYPASS')).toBe(true);
 
     const divBox7 = getBoxByPointerPattern('/income/dividends1099/{i}/box7ForeignTaxPaidCents');
-    expect(divBox7?.guardrails.some((g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.blockedFormIds?.includes('F1116'))).toBe(true);
+    expect(divBox7?.guardrails.some((g) => g.lintCode === 'INFO_FORM_1116_SEC904J_DIRECT_BYPASS')).toBe(true);
 
     const divBox1b = getBoxByPointerPattern('/income/dividends1099/{i}/box1bQualifiedDividendsCents');
     expect(divBox1b?.guardrails.some((g) => g.lintCode === 'ERR_DIV_QUALIFIED_EXCEEDS_ORDINARY')).toBe(true);

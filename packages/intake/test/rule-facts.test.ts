@@ -51,6 +51,10 @@ describe('getRuleFacts authoritative threshold and rule cards', () => {
           'passive_activity',
           'real_estate_professional',
           'vacation_home_personal_use',
+          'feie',
+          'ftc',
+          'fatca_8938',
+          'form_8606',
         ])
       );
 

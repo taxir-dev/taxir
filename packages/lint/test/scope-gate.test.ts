@@ -766,26 +766,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
         input: makeCleanReturn({
           income: {
             w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box6ForeignTaxPaidCents: cents(1_000) }],
-            dividends1099: [],
-          },
-        }),
-        expectedForm: 'F1116',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            interest1099: [],
-            dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box7ForeignTaxPaidCents: cents(500) }],
-          },
-        }),
-        expectedForm: 'F1116',
-      },
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
             scheduleERentals: [
               {
                 rental_ref: 'rental_1' as never,
@@ -807,8 +787,22 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(finding?.blockedFormIds).toContain(expectedForm);
     }
 
-    // Form 6251 Line 2g (1099-INT Box 9 Private Activity Bond interest) is supported in Tier 2
-    const pabReport = lintReturn(
+    // Form 6251 Line 2g (1099-INT Box 9 Private Activity Bond interest) & Form 1116 (Box 6/7 foreign tax) are supported
+    const promotedBoxInputs = [
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(50_000), box6ForeignTaxPaidCents: cents(1_000) }],
+          dividends1099: [],
+        },
+      }),
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          interest1099: [],
+          dividends1099: [{ payer_ref: payerRef('p_1'), box1aOrdinaryDividendsCents: cents(50_000), box7ForeignTaxPaidCents: cents(500) }],
+        },
+      }),
       makeCleanReturn({
         income: {
           w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
@@ -820,9 +814,11 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
             },
           ],
         },
-      })
-    );
-    expect(pabReport.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+      }),
+    ];
+    for (const input of promotedBoxInputs) {
+      expect(lintReturn(input).blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
 
     const promotedTier1And2Flags = [
       'hasScheduleC',
@@ -836,6 +832,10 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasAdditionalMedicareTax8959',
       'hasNiit8960',
       'hasAmtPreferenceItems6251',
+      'claimsForm2555Feie',
+      'claimsForm1116Ftc',
+      'hasForm8938SpecifiedForeignAssets',
+      'hasForm8606NondeductibleIra',
     ] as const;
 
     for (const flag of promotedTier1And2Flags) {
@@ -844,10 +844,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
 
     const tier3To4Flags = [
-      'claimsForm2555Feie',
-      'claimsForm1116Ftc',
-      'hasForm8938SpecifiedForeignAssets',
-      'hasForm8606NondeductibleIra',
       'hasScheduleK1',
       'hasForm3921IsoExercise',
       'hasForm8801PriorYearAmtCredit',

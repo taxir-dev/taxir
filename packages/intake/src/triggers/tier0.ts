@@ -42,6 +42,18 @@ import {
   assessTier2SurtaxesAmtIntake,
   buildTier2SurtaxesAmtFormTriggers,
 } from './tier2-surtaxes-amt.js';
+import {
+  assessTier3Feie2555Intake,
+  buildTier3Feie2555FormTriggers,
+} from './tier3-feie-2555.js';
+import {
+  assessTier3Ftc1116Intake,
+  buildTier3Ftc1116FormTriggers,
+} from './tier3-ftc-1116.js';
+import {
+  assessTier3Form8938And8606Intake,
+  buildTier3Form8938And8606FormTriggers,
+} from './tier3-8938-8606.js';
 
 function normalizeCodes(codes: readonly string[] | undefined): Set<string> {
   const result = new Set<string>();
@@ -358,40 +370,13 @@ export function assessIntake(
     );
   }
 
-  // 9. Complex Out-of-Scope Tier 3–4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
-  if (signals.hasForeignEarnedIncomeOrPresence === true) {
-    addBlockedForm(
-      'F2555',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Foreign Earned Income Exclusion and physical presence tracking (Form 2555) require Tier 3 support.',
-      getFormAuthority(taxYear, 'F2555')
-    );
-  }
-
-  if (signals.hasForeignTaxesPaid === true) {
-    addBlockedForm(
-      'F1116',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Foreign Tax Credit computation and § 904(j) checks (Form 1116) require Tier 3 support.',
-      getFormAuthority(taxYear, 'F1116')
-    );
-  }
-
+  // 9. Complex Out-of-Scope Tier 4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
   if (signals.hasScheduleK1OrForeignEntity === true || signals.hasScheduleK1 === true) {
     addBlockedForm(
       'SCH_K1',
       'ERR_UNSUPPORTED_COMPLEX_FORM',
       'Partner, S-Corp, or Estate/Trust Schedule K-1 reporting is out of scope.',
       getFormAuthority(taxYear, 'SCH_K1')
-    );
-  }
-
-  if (signals.hasForm8938SpecifiedForeignAssets === true) {
-    addBlockedForm(
-      'F8938',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Statement of Specified Foreign Financial Assets (Form 8938) requires Tier 3 support.',
-      getFormAuthority(taxYear, 'F8938')
     );
   }
 
@@ -506,12 +491,15 @@ export function assessIntake(
     );
   }
 
-  // 12. Merge Wave 2 Tier 1 + Wave 3 Tier 2 discovery modules
+  // 12. Merge Wave 2 Tier 1 + Wave 3 Tier 2 + Wave 4 Tier 3 discovery modules
   const seQbiAssessment = assessTier1SeQbiCreditsIntake(signals, taxYear);
   const obbbaAssessment = assessObbbaItemizedIntake(signals, taxYear);
   const investAssessment = assessTier1InvestmentsIntake(signals, taxYear);
   const tier2RentalsAssessment = assessTier2RentalsPalIntake(signals, taxYear);
   const tier2SurtaxesAssessment = assessTier2SurtaxesAmtIntake(signals, taxYear);
+  const tier3FeieAssessment = assessTier3Feie2555Intake(signals, taxYear);
+  const tier3FtcAssessment = assessTier3Ftc1116Intake(signals, taxYear);
+  const tier3Form8938And8606Assessment = assessTier3Form8938And8606Intake(signals, taxYear);
 
   for (const reqForm of [
     ...seQbiAssessment.requiredForms,
@@ -519,6 +507,9 @@ export function assessIntake(
     ...investAssessment.requiredForms,
     ...tier2RentalsAssessment.requiredForms,
     ...tier2SurtaxesAssessment.requiredForms,
+    ...tier3FeieAssessment.requiredForms,
+    ...tier3FtcAssessment.requiredForms,
+    ...tier3Form8938And8606Assessment.requiredForms,
   ]) {
     if (reqForm.formId === 'F1040' && isNonresidentOrDual) {
       continue;
@@ -532,6 +523,9 @@ export function assessIntake(
     ...investAssessment.optionalForms,
     ...tier2RentalsAssessment.optionalForms,
     ...tier2SurtaxesAssessment.optionalForms,
+    ...tier3FeieAssessment.optionalForms,
+    ...tier3FtcAssessment.optionalForms,
+    ...tier3Form8938And8606Assessment.optionalForms,
   ]) {
     addOptionalForm(optForm.formId, optForm.reason, optForm.authorityRef);
   }
@@ -540,6 +534,9 @@ export function assessIntake(
     ...obbbaAssessment.blockedForms,
     ...tier2RentalsAssessment.blockedForms,
     ...tier2SurtaxesAssessment.blockedForms,
+    ...tier3FeieAssessment.blockedForms,
+    ...tier3FtcAssessment.blockedForms,
+    ...tier3Form8938And8606Assessment.blockedForms,
   ]) {
     addBlockedForm(blocked.formId, blocked.lintCode, blocked.reason, blocked.authorityRef);
   }
@@ -550,6 +547,9 @@ export function assessIntake(
     ...investAssessment.warnings,
     ...tier2RentalsAssessment.warnings,
     ...tier2SurtaxesAssessment.warnings,
+    ...tier3FeieAssessment.warnings,
+    ...tier3FtcAssessment.warnings,
+    ...tier3Form8938And8606Assessment.warnings,
   ]) {
     addWarning(warn);
   }
@@ -560,6 +560,9 @@ export function assessIntake(
     ...investAssessment.requiredDocuments,
     ...tier2RentalsAssessment.requiredDocuments,
     ...tier2SurtaxesAssessment.requiredDocuments,
+    ...tier3FeieAssessment.requiredDocuments,
+    ...tier3FtcAssessment.requiredDocuments,
+    ...tier3Form8938And8606Assessment.requiredDocuments,
   ]) {
     addDocument(doc.docType, doc.required, doc.targetForms, doc.reason, doc.authorityRef);
   }
@@ -726,17 +729,16 @@ export function buildTier0FormTriggers(
     },
     {
       triggerId: 'gate_complex_forms',
-      formId: 'F2555',
+      formId: 'SCH_K1',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
-        'hasForeignEarnedIncomeOrPresence === true',
-        'hasForeignTaxesPaid === true',
         'hasScheduleK1 === true',
-        'hasForm8938SpecifiedForeignAssets === true',
+        'hasIsoExercise3921 === true',
+        'hasNewDepreciableRentalAsset === true',
       ],
-      reason: 'Tier 3–4 forms and schedules outside Tier 0–2 scope are deterministically blocked.',
-      authorityRef: getFormAuthority(taxYear, 'F2555'),
+      reason: 'Tier 4 forms and schedules outside Tier 0–3 scope are deterministically blocked.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
     },
   ];
 }
@@ -758,6 +760,9 @@ export function buildAllFormTriggers(
     ...buildTier1InvestmentFormTriggers(taxYear),
     ...buildTier2RentalsPalFormTriggers(taxYear),
     ...buildTier2SurtaxesAmtFormTriggers(taxYear),
+    ...buildTier3Feie2555FormTriggers(taxYear),
+    ...buildTier3Ftc1116FormTriggers(taxYear),
+    ...buildTier3Form8938And8606FormTriggers(taxYear),
   ]) {
     if (seen.has(trigger.triggerId)) {
       continue;

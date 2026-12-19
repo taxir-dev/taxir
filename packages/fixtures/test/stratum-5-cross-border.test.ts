@@ -5,9 +5,8 @@ import {
   TaxIRReturnInputSchema,
   wholeDollars,
 } from '@taxir/core';
-import { computeForm8938Tier3 } from '../../calc/src/forms/f8938.js';
-import { computeForm8606Tier3 } from '../../calc/src/forms/f8606.js';
-import { evaluateTier3Form8938And8606Lint } from '../../lint/src/rules/tier3-8938-8606.js';
+import { calculateReturn, computeForm8606Tier3, computeForm8938Tier3 } from '@taxir/calc';
+import { evaluateTier3Form8938And8606Lint, lintReturn } from '@taxir/lint';
 import {
   ALL_STRATUM_5_CASES,
   evaluateTier3ReferenceReturn,
@@ -79,6 +78,28 @@ describe('Stratum 5 Tier 3 Cross-Border & Backdoor Roth Golden Suite', () => {
       const live8606 = computeForm8606Tier3({ input: item.input, ruleset });
       expect(live8938, `${item.id} live f8938 mismatch`).toEqual(item.expected.form8938);
       expect(live8606, `${item.id} live f8606 mismatch`).toEqual(item.expected.form8606);
+
+      // Cross-verify live @taxir/calc calculateReturn & @taxir/lint lintReturn at $0 exact parity
+      const liveCalc = calculateReturn(item.input);
+      expect(liveCalc.forms.f1040, `${item.id} live f1040`).toEqual(item.expected.f1040);
+      expect(liveCalc.forms.scheduleB, `${item.id} live scheduleB`).toEqual(item.expected.scheduleB);
+      expect(liveCalc.forms.schedule1, `${item.id} live schedule1`).toEqual(item.expected.schedule1);
+      expect(liveCalc.forms.schedule2, `${item.id} live schedule2`).toEqual(item.expected.schedule2);
+      expect(liveCalc.forms.schedule3, `${item.id} live schedule3`).toEqual(item.expected.schedule3);
+      expect(liveCalc.forms.schedule8812, `${item.id} live schedule8812`).toEqual(item.expected.schedule8812);
+      expect(liveCalc.forms.form8960, `${item.id} live form8960`).toEqual(item.expected.form8960);
+      expect(liveCalc.forms.form2555, `${item.id} live form2555`).toEqual(item.expected.form2555);
+      expect(liveCalc.forms.form1116, `${item.id} live form1116`).toEqual(item.expected.form1116);
+      expect(liveCalc.forms.form8938, `${item.id} live form8938`).toEqual(item.expected.form8938);
+      expect(liveCalc.forms.form8606, `${item.id} live form8606`).toEqual(item.expected.form8606);
+      expect(liveCalc.attachedForms, `${item.id} live attachedForms`).toEqual(item.expected.attachedForms);
+
+      const liveFullLint = lintReturn(item.input, liveCalc);
+      expect(liveFullLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
+      const liveLintCodes = liveFullLint.findings.map((f) => f.code);
+      for (const expectedCode of item.expected.expectedTier3LintCodes) {
+        expect(liveLintCodes, `${item.id} missing lint ${expectedCode}`).toContain(expectedCode);
+      }
 
       // Cross-verify live @taxir/lint Tier 3 Form 8938/8606 rules
       const liveLintWithCtx = evaluateTier3Form8938And8606Lint(item.input, ruleset, {
@@ -164,11 +185,12 @@ describe('Stratum 5 Tier 3 Cross-Border & Backdoor Roth Golden Suite', () => {
     expect(s510.expected.form1116.baskets[0]!.expiredCarryoverDollars).toBe(2_000);
     expect(s510.expected.form1116.baskets[0]!.priorCarryoverAvailableDollars).toBe(4_500);
 
-    // S5-11: Form 1116 before Schedule 8812 shifts CTC into ACTC
+    // S5-11: Form 1116 before Schedule 8812 shifts CTC into ACTC (Lines 3a–3g apportionment: $2,786 FTC, $214 carryforward)
     const s511 = byId.get('S5-11')!;
-    expect(s511.expected.f1040.line20Schedule3NonrefundableCredits).toBe(3_000);
-    expect(s511.expected.schedule8812.nonrefundableCreditLine19Dollars).toBeLessThan(4_400);
-    expect(s511.expected.schedule8812.additionalChildTaxCreditLine28Dollars).toBeGreaterThan(0);
+    expect(s511.expected.f1040.line20Schedule3NonrefundableCredits).toBe(2_786);
+    expect(s511.expected.form1116.totalExcessCreditCarryforwardOutDollars).toBe(214);
+    expect(s511.expected.schedule8812.nonrefundableCreditLine19Dollars).toBe(1_857);
+    expect(s511.expected.schedule8812.additionalChildTaxCreditLine28Dollars).toBe(2_543);
 
     // S5-12: Form 2555 bars ACTC + adds back to Form 8960 Line 13 NIIT ($1,140)
     const s512 = byId.get('S5-12')!;

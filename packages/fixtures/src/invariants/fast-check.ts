@@ -639,7 +639,7 @@ export function assertStatutoryBounds(
   if (f.line15TaxableIncome < 0 || f.line16Tax < 0 || f.line24TotalTax < 0) {
     fail('Negative taxable income or tax');
   }
-  if (f.line16Tax > f.line15TaxableIncome) {
+  if ((f.taxComputationMethod !== 'FEITW' || f.line15TaxableIncome >= 50) && f.line16Tax > f.line15TaxableIncome) {
     fail(`Tax (${f.line16Tax}) exceeds taxable income (${f.line15TaxableIncome})`);
   }
 
@@ -670,7 +670,12 @@ export function assertStatutoryBounds(
     f.line2bTaxableInterest > schBThreshold ||
     f.line3bOrdinaryDividends > schBThreshold ||
     Boolean(input.scheduleB?.hasForeignAccounts) ||
-    Boolean(input.scheduleB?.hasForeignTrust);
+    Boolean(input.scheduleB?.fbarFilingRequiredInd) ||
+    (input.scheduleB?.foreignAccountCountryCds.length ?? 0) > 0 ||
+    (input.scheduleB?.maxAggregateForeignAccountValueCents ?? 0) > 0 ||
+    Boolean(input.scheduleB?.hasForeignTrust) ||
+    Boolean(computed.forms.form8938?.isAttached) ||
+    Boolean(computed.forms.form8938?.requiresFbarWarning);
   if (sb.isAttached !== expectedSchBAttached) {
     fail(`Schedule B isAttached=${sb.isAttached} expected ${expectedSchBAttached}`);
   }
@@ -679,7 +684,9 @@ export function assertStatutoryBounds(
   }
 
   // Schedule 3 & Excess SS bounds
-  const expectedSch3Attached = s3.line15TotalOtherPaymentsDollars > 0;
+  const expectedSch3Attached =
+    s3.line15TotalOtherPaymentsDollars > 0 ||
+    (s3.line8TotalNonrefundableCreditsDollars ?? 0) > 0;
   if (s3.isAttached !== expectedSch3Attached) {
     fail(`Schedule 3 isAttached=${s3.isAttached} expected ${expectedSch3Attached}`);
   }
@@ -707,7 +714,15 @@ export function assertStatutoryBounds(
         Math.max(0, schD.combinedNetGainOrLossDollars)
       )
     : Math.max(0, f.line7aCapitalGainDistributions);
-  if (f.line15TaxableIncome > 0 && schD?.requiresScheduleDTaxWorksheet === true) {
+  if (
+    f.line15TaxableIncome > 0 &&
+    computed.forms.form2555?.isAttached === true &&
+    computed.forms.form2555.totalNetExcludedForMagiAndFeitwDollars > 0
+  ) {
+    if (f.taxComputationMethod !== 'FEITW') {
+      fail(`taxComputationMethod=${f.taxComputationMethod} expected FEITW`);
+    }
+  } else if (f.line15TaxableIncome > 0 && schD?.requiresScheduleDTaxWorksheet === true) {
     if (f.taxComputationMethod !== 'SCHEDULE_D_TAX_WORKSHEET') {
       fail(`taxComputationMethod=${f.taxComputationMethod} expected SCHEDULE_D_TAX_WORKSHEET`);
     }

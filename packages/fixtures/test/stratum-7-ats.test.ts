@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { calculateReturn } from '@taxir/calc';
+import { calculateReturn, computeForm8606Tier3, computeForm8938Tier3 } from '@taxir/calc';
 import {
   assertNoForbiddenIdentityKeys,
   TaxIRReturnInputSchema,
 } from '@taxir/core';
-import { lintReturn } from '@taxir/lint';
-import { computeForm8938Tier3 } from '../../calc/src/forms/f8938.js';
-import { computeForm8606Tier3 } from '../../calc/src/forms/f8606.js';
-import { evaluateTier3Form8938And8606Lint } from '../../lint/src/rules/tier3-8938-8606.js';
+import { evaluateTier3Form8938And8606Lint, lintReturn } from '@taxir/lint';
 import { WAVE3_PRIMARY_GOLDEN_RETURNS } from '../src/golden/index.js';
 import {
   evaluateTier3ReferenceReturn,
@@ -62,7 +59,7 @@ describe('Stratum 7 Official-Style IRS Pub 1436 ATS Golden Suite (Completing 80/
     }
   });
 
-  it('achieves $0 exact parity on all 10 ATS scenarios via evaluateTier3ReferenceReturn, live @taxir/calc for domestic, and live f8938/f8606 for cross-border', () => {
+  it('achieves $0 exact parity on all 10 ATS scenarios via evaluateTier3ReferenceReturn, live @taxir/calc, and live @taxir/lint', () => {
     for (const item of ALL_STRATUM_7_CASES) {
       const refResult = evaluateTier3ReferenceReturn(item.input);
       expect(refResult.forms.f1040, `${item.id} ref f1040`).toEqual(item.expected.f1040);
@@ -78,49 +75,45 @@ describe('Stratum 7 Official-Style IRS Pub 1436 ATS Golden Suite (Completing 80/
       expect(refResult.forms.form8606, `${item.id} ref form8606`).toEqual(item.expected.form8606);
       expect(refResult.attachedForms, `${item.id} ref attachedForms`).toEqual(item.expected.attachedForms);
 
-      if (item.isDomesticLiveCalcVerified) {
-        const liveCalc = calculateReturn(item.input);
-        const liveLint = lintReturn(item.input, liveCalc);
-        expect(liveLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
-        expect(liveLint.passed, `${item.id} live lint passed`).toBe(true);
+      const liveCalc = calculateReturn(item.input);
+      expect(liveCalc.forms.f1040, `${item.id} live f1040`).toEqual(item.expected.f1040);
+      expect(liveCalc.forms.scheduleB, `${item.id} live scheduleB`).toEqual(item.expected.scheduleB);
+      expect(liveCalc.forms.schedule1, `${item.id} live schedule1`).toEqual(item.expected.schedule1);
+      expect(liveCalc.forms.schedule2, `${item.id} live schedule2`).toEqual(item.expected.schedule2);
+      expect(liveCalc.forms.schedule3, `${item.id} live schedule3`).toEqual(item.expected.schedule3);
+      expect(liveCalc.forms.schedule8812, `${item.id} live schedule8812`).toEqual(item.expected.schedule8812);
+      expect(liveCalc.forms.form8960, `${item.id} live form8960`).toEqual(item.expected.form8960);
+      expect(liveCalc.forms.form2555, `${item.id} live form2555`).toEqual(item.expected.form2555);
+      expect(liveCalc.forms.form1116, `${item.id} live form1116`).toEqual(item.expected.form1116);
+      expect(liveCalc.forms.form8938, `${item.id} live form8938`).toEqual(item.expected.form8938);
+      expect(liveCalc.forms.form8606, `${item.id} live form8606`).toEqual(item.expected.form8606);
+      expect(liveCalc.attachedForms, `${item.id} live attachedForms`).toEqual(
+        item.expected.attachedForms
+      );
 
-        // Compare all live Form 1040 lines (excluding optional Tier 3 line20 which defaults to undefined in live Tier 2 calc)
-        const { line20Schedule3NonrefundableCredits: _l20, ...expectedF1040 } = item.expected.f1040;
-        expect(liveCalc.forms.f1040, `${item.id} live f1040`).toEqual(expectedF1040);
-        expect(liveCalc.forms.scheduleB, `${item.id} live scheduleB`).toEqual(item.expected.scheduleB);
-        expect(liveCalc.forms.schedule2, `${item.id} live schedule2`).toEqual(item.expected.schedule2);
+      const liveLint = lintReturn(item.input, liveCalc);
+      expect(liveLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
+      expect(liveLint.passed, `${item.id} live lint passed`).toBe(true);
+      const liveLintCodes = liveLint.findings.map((f) => f.code);
+      for (const expectedCode of item.expected.expectedTier3LintCodes) {
+        expect(liveLintCodes, `${item.id} missing lint ${expectedCode}`).toContain(expectedCode);
+      }
 
-        const {
-          line1ForeignTaxCreditDollars: _l1,
-          line8TotalNonrefundableCreditsDollars: _l8,
-          ...expectedSch3
-        } = item.expected.schedule3;
-        expect(liveCalc.forms.schedule3, `${item.id} live schedule3`).toEqual(expectedSch3);
-
-        const {
-          line8dForeignEarnedIncomeExclusionDollars: _l8d,
-          line24jForeignHousingDeductionDollars: _l24j,
-          ...expectedSch1
-        } = item.expected.schedule1;
-        expect(liveCalc.forms.schedule1, `${item.id} live schedule1`).toEqual(expectedSch1);
-        expect([...liveCalc.attachedForms].sort(), `${item.id} live attachedForms`).toEqual(
-          [...item.expected.attachedForms].sort()
-        );
-      } else {
+      if (!item.isDomesticLiveCalcVerified) {
         const live8938 = computeForm8938Tier3({
           input: item.input,
-          form2555: refResult.forms.form2555,
+          form2555: liveCalc.forms.form2555,
         });
         const live8606 = computeForm8606Tier3({ input: item.input });
-        expect(live8938, `${item.id} live f8938`).toEqual(item.expected.form8938);
-        expect(live8606, `${item.id} live f8606`).toEqual(item.expected.form8606);
+        expect(live8938, `${item.id} standalone f8938`).toEqual(item.expected.form8938);
+        expect(live8606, `${item.id} standalone f8606`).toEqual(item.expected.form8606);
 
-        const liveLint = evaluateTier3Form8938And8606Lint(item.input, undefined, {
+        const standaloneTier3Lint = evaluateTier3Form8938And8606Lint(item.input, undefined, {
           form8938: live8938,
           form8606: live8606,
-          form2555Attached: refResult.forms.form2555.isAttached,
+          form2555Attached: liveCalc.forms.form2555!.isAttached,
         });
-        for (const finding of liveLint) {
+        for (const finding of standaloneTier3Lint) {
           expect(item.expected.expectedTier3LintCodes, `${item.id} ${finding.code}`).toContain(
             finding.code
           );

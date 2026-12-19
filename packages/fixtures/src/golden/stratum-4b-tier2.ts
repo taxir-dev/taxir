@@ -1074,6 +1074,7 @@ export function evaluateTier2ReferenceReturn(
     isAttached: sch1Attached,
     line3BusinessIncomeOrLossDollars: scheduleC.totalNetProfitOrLossDollars,
     line5RentalRealEstateRoyaltiesDollars: sch1Line5,
+    line8dForeignEarnedIncomeExclusionDollars: ZERO_DOLLARS,
     line8fTaxableHsaDistributionsDollars: form8889.taxableDistributionsDollars,
     line10TotalAdditionalIncomeDollars: sch1Line10,
     line13HsaDeductionDollars: form8889.deductibleHsaContributionDollars,
@@ -1081,6 +1082,7 @@ export function evaluateTier2ReferenceReturn(
     line16SepSimpleQualifiedPlansDollars: scheduleSE.sepContributionDeductionDollars,
     line17SelfEmployedHealthInsuranceDollars: scheduleSE.seHealthInsuranceDeductionDollars,
     line18EarlyWithdrawalPenaltyDollars: earlyWithdrawalPenaltyDollars,
+    line24jForeignHousingDeductionDollars: ZERO_DOLLARS,
     line26TotalAdjustmentsDollars: nonRentalAdjustments,
   });
 
@@ -1287,7 +1289,11 @@ export function evaluateTier2ReferenceReturn(
     ruleset,
     roundingMode,
   });
-  const schedule3 = sch3Result.schedule3;
+  const schedule3: ComputedSchedule3Tier0 = Object.freeze({
+    ...sch3Result.schedule3,
+    line1ForeignTaxCreditDollars: ZERO_DOLLARS,
+    line8TotalNonrefundableCreditsDollars: ZERO_DOLLARS,
+  });
 
   const preExtensionPayments = addDollars(
     line25dTotalWithheld,
@@ -1345,6 +1351,7 @@ export function evaluateTier2ReferenceReturn(
     line17Schedule2PartITax,
     line18TaxPlusSchedule2,
     line19ChildTaxCredit,
+    line20Schedule3NonrefundableCredits: ZERO_DOLLARS,
     line21TotalCredits,
     line22TaxAfterCredits,
     line23OtherTaxes,
@@ -1545,6 +1552,7 @@ function makeF1040Expected(fields: {
     line17Schedule2PartITax: wholeDollars(l17),
     line18TaxPlusSchedule2: wholeDollars(l18),
     line19ChildTaxCredit: wholeDollars(0),
+    line20Schedule3NonrefundableCredits: wholeDollars(0),
     line21TotalCredits: wholeDollars(0),
     line22TaxAfterCredits: wholeDollars(fields.line22TaxAfterCredits ?? l18),
     line23OtherTaxes: wholeDollars(fields.line23OtherTaxes ?? 0),
@@ -1579,6 +1587,7 @@ function makeSch1Expected(fields: {
     isAttached: fields.isAttached,
     line3BusinessIncomeOrLossDollars: wholeDollars(l3),
     line5RentalRealEstateRoyaltiesDollars: wholeDollars(l5),
+    line8dForeignEarnedIncomeExclusionDollars: wholeDollars(0),
     line8fTaxableHsaDistributionsDollars: wholeDollars(0),
     line10TotalAdditionalIncomeDollars: wholeDollars(fields.line10 ?? l3 + l5),
     line13HsaDeductionDollars: wholeDollars(0),
@@ -1586,6 +1595,7 @@ function makeSch1Expected(fields: {
     line16SepSimpleQualifiedPlansDollars: wholeDollars(0),
     line17SelfEmployedHealthInsuranceDollars: wholeDollars(0),
     line18EarlyWithdrawalPenaltyDollars: wholeDollars(0),
+    line24jForeignHousingDeductionDollars: wholeDollars(0),
     line26TotalAdjustmentsDollars: wholeDollars(l15),
   };
 }
@@ -1877,6 +1887,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -1965,6 +1977,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2061,6 +2075,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2212,6 +2228,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2309,6 +2327,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({ line11Med: 54 }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2427,6 +2447,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2522,6 +2544,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2653,6 +2677,8 @@ export const STRATUM_4B_GOLDEN_RETURNS: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({ line11Med: 144 }),
       schedule3: {
         isAttached: true,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(5_000),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(5_000),
@@ -2767,6 +2793,8 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2855,6 +2883,8 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -2950,6 +2980,8 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({}),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -3080,6 +3112,8 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       schedule2: makeSch2Expected({ line12Niit: 950 }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),
@@ -3172,6 +3206,8 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
       }),
       schedule3: {
         isAttached: false,
+        line1ForeignTaxCreditDollars: wholeDollars(0),
+        line8TotalNonrefundableCreditsDollars: wholeDollars(0),
         line10ExtensionPaymentDollars: wholeDollars(0),
         line11ExcessSocialSecurityWithheldDollars: wholeDollars(0),
         line15TotalOtherPaymentsDollars: wholeDollars(0),

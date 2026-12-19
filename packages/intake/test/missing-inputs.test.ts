@@ -86,7 +86,8 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         '/deductions/qualifyingPublicCharityCashOnlyAttested',
       ])
     );
-    expect(plan.activeBlockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    // 1099-INT Box 6 foreign tax paid is now supported in Tier 3 (Form 1116 / § 904(j))
+    expect(plan.activeBlockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
   });
 
   it('emits /header/filingStatus when header is missing and /header/spouseAgeBand only for MFJ (pruning it for MFS)', () => {

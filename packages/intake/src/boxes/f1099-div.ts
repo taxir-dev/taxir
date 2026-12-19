@@ -173,10 +173,9 @@ export function get1099DivBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxC
       targetFormLines: ['Form 1116 / Schedule 3 Line 1'],
       guardrails: [
         {
-          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-          severity: 'HARD_BLOCK',
-          condition: 'box7ForeignTaxPaidCents > 0 triggers Foreign Tax Credit (Form 1116 / § 904(j) check)',
-          blockedFormIds: ['F1116'],
+          lintCode: 'INFO_FORM_1116_SEC904J_DIRECT_BYPASS',
+          severity: 'INFO',
+          condition: 'box7ForeignTaxPaidCents > 0 triggers Foreign Tax Credit (Form 1116 / IRC § 904(j) direct bypass check)',
         },
       ],
       authorityRef: f1040Auth('Form 1116 / Schedule 3 Line 1', 'IRC §§ 901, 904(j); Form 1099-DIV Box 7'),

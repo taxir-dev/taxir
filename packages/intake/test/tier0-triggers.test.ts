@@ -160,7 +160,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-        signals: { hasForeignTaxesPaid: true },
+        signals: { hasScheduleK1: true },
       },
     ];
 
@@ -208,11 +208,11 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       wantsToItemizeDeductions: true,
     });
     const blockedFormIds = new Set(mixed.blockedForms.map((b) => b.formId));
-    expect(blockedFormIds).toEqual(new Set(['F2555', 'F1116']));
+    expect(blockedFormIds).toEqual(new Set());
 
     const requiredFormIds = new Set(mixed.requiredForms.map((f) => f.formId));
     expect(requiredFormIds).toEqual(
-      new Set(['F1040', 'SCH_1', 'SCH_D', 'SCH_E', 'F8889', 'SCH_8812', 'SCH_A'])
+      new Set(['F1040', 'SCH_1', 'SCH_3', 'SCH_D', 'SCH_E', 'F8889', 'SCH_8812', 'SCH_A', 'F2555', 'F1116'])
     );
     expect(mixed.optionalForms.some((f) => f.formId === 'F8949')).toBe(true);
 

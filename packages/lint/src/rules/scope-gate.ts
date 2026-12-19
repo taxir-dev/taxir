@@ -512,7 +512,11 @@ export function checkEitcGate(
   incomeSummary: Tier0IncomeDollarsSummary
 ): LintFinding | null {
   const { header, scopeTriggers } = input;
-  if (scopeTriggers?.claimsForm2555Feie === true || header.filingStatus === 'MFS') {
+  if (
+    scopeTriggers?.claimsForm2555Feie === true ||
+    (input.form2555?.length ?? 0) > 0 ||
+    header.filingStatus === 'MFS'
+  ) {
     return null;
   }
   if (
@@ -685,13 +689,13 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'hasAdditionalMedicareTax8959'
     | 'hasNiit8960'
     | 'hasAmtPreferenceItems6251'
+    | 'claimsForm2555Feie'
+    | 'claimsForm1116Ftc'
+    | 'hasForm8938SpecifiedForeignAssets'
+    | 'hasForm8606NondeductibleIra'
   >;
   readonly forms: readonly FormId[];
 }> = [
-  { key: 'claimsForm2555Feie', forms: ['F2555'] },
-  { key: 'claimsForm1116Ftc', forms: ['F1116'] },
-  { key: 'hasForm8938SpecifiedForeignAssets', forms: ['F8938'] },
-  { key: 'hasForm8606NondeductibleIra', forms: ['F8606'] },
   { key: 'hasScheduleK1', forms: ['SCH_K1'] },
   { key: 'hasForm3921IsoExercise', forms: ['F3921'] },
   { key: 'hasForm8801PriorYearAmtCredit', forms: ['F8801'] },
@@ -704,7 +708,7 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
 ];
 
-/** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 2–4 triggers and box gates. */
+/** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 4 triggers and box gates. */
 export function checkUnsupportedComplexFormsGate(
   input: TaxIRReturnInput,
   _ruleset: TaxYearRuleset
@@ -716,20 +720,6 @@ export function checkUnsupportedComplexFormsGate(
     if (slip.box10DependentCareBenefitsCents > 0) {
       pointers.push(`/income/w2/${w2Idx}/box10DependentCareBenefitsCents`);
       blockedForms.push('F2441');
-    }
-  });
-
-  input.income.interest1099.forEach((slip, idx) => {
-    if (slip.box6ForeignTaxPaidCents > 0) {
-      pointers.push(`/income/interest1099/${idx}/box6ForeignTaxPaidCents`);
-      blockedForms.push('F1116');
-    }
-  });
-
-  input.income.dividends1099.forEach((slip, idx) => {
-    if (slip.box7ForeignTaxPaidCents > 0) {
-      pointers.push(`/income/dividends1099/${idx}/box7ForeignTaxPaidCents`);
-      blockedForms.push('F1116');
     }
   });
 
@@ -758,7 +748,7 @@ export function checkUnsupportedComplexFormsGate(
   return {
     code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     severity: 'HARD_BLOCK',
-    message: `Return requires unsupported Tier 3–4 form(s): ${dedupedForms.join(', ')}.`,
+    message: `Return requires unsupported Tier 4 form(s): ${dedupedForms.join(', ')}.`,
     pointers,
     blockedFormIds: dedupedForms,
     authorityRef: form1040Authority(

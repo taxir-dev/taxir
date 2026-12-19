@@ -4,11 +4,11 @@ import {
   assetRef,
   bizRef,
   cents,
-  compareUtf16CodeUnits,
   depRef,
   dollarsToCents,
   employerRef,
   f1099rRef,
+  FORM1116_INCOME_CATEGORIES,
   getRuleset,
   maxDollars,
   minDollars,
@@ -345,12 +345,16 @@ export function computeForm2555Reference(
           )
         : ZERO_DOLLARS;
 
-    const netExcludedForeignIncomeDollars = maxDollars(
+    const line45NetExclusionDollars = maxDollars(
       ZERO_DOLLARS,
       subDollars(grossExcludedDollars, disallowedAllocableDeductionsDollars)
     );
+    const netExcludedForeignIncomeDollars = addDollars(
+      line45NetExclusionDollars,
+      housingDeductionDollars
+    );
 
-    sumNetExcluded = addDollars(sumNetExcluded, netExcludedForeignIncomeDollars);
+    sumNetExcluded = addDollars(sumNetExcluded, line45NetExclusionDollars);
     sumHousingDeduction = addDollars(sumHousingDeduction, housingDeductionDollars);
 
     filings.push(
@@ -466,6 +470,8 @@ export function computeForm1116Reference(params: {
   readonly taxableIncomeLine15Dollars: WholeDollars;
   readonly seniorDeductionLine18AddBackDollars: WholeDollars;
   readonly regularTaxBeforeCreditsLine18Dollars: WholeDollars;
+  readonly worldwideGrossIncomeDollars?: WholeDollars;
+  readonly apportionableDeductionsLine3aDollars?: WholeDollars;
 }): ComputedForm1116Tier3 {
   const {
     input,
@@ -528,8 +534,10 @@ export function computeForm1116Reference(params: {
   const totalExcludedDollars = form2555.totalNetExcludedForMagiAndFeitwDollars;
   const totalForeignEarnedDollars = roundCentsToDollars(totalQualifyingForeignEarnedCents);
 
-  const sortedBaskets = [...slice.baskets].sort((a, b) =>
-    compareUtf16CodeUnits(a.incomeCategoryCd, b.incomeCategoryCd)
+  const sortedBaskets = [...slice.baskets].sort(
+    (a, b) =>
+      FORM1116_INCOME_CATEGORIES.indexOf(a.incomeCategoryCd) -
+      FORM1116_INCOME_CATEGORIES.indexOf(b.incomeCategoryCd)
   );
 
   // Check IRC § 904(j) direct passive credit bypass eligibility
@@ -569,6 +577,24 @@ export function computeForm1116Reference(params: {
     });
   }
 
+  const totalNonSanctionedForeignGrossDollars = roundCentsToDollars(
+    sumCents(
+      sortedBaskets.flatMap((b) =>
+        b.items
+          .filter((i) => !i.isSanctionedSec901jCountryInd)
+          .map((i) => i.grossForeignIncomeCents)
+      )
+    )
+  );
+  const apportionableLine3aDollars = maxDollars(
+    ZERO_DOLLARS,
+    params.apportionableDeductionsLine3aDollars ?? ZERO_DOLLARS
+  );
+  const worldwideGrossLine3eDollars = maxDollars(
+    maxDollars(ZERO_DOLLARS, params.worldwideGrossIncomeDollars ?? ZERO_DOLLARS),
+    addDollars(totalNonSanctionedForeignGrossDollars, totalExcludedDollars)
+  );
+
   let remainingTaxCapacity = maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine18Dollars);
   let totalCredit = ZERO_DOLLARS;
   let totalCreditable = ZERO_DOLLARS;
@@ -576,11 +602,38 @@ export function computeForm1116Reference(params: {
   const computedBaskets: ComputedForm1116BasketTier3[] = [];
 
   for (const basket of sortedBaskets) {
+    const nonSanctionedItems = basket.items.filter((i) => !i.isSanctionedSec901jCountryInd);
     const grossForeignIncomeDollars = roundCentsToDollars(
-      sumCents(basket.items.map((i) => i.grossForeignIncomeCents))
+      sumCents(nonSanctionedItems.map((i) => i.grossForeignIncomeCents))
     );
-    const allocableDeductionsDollars = roundCentsToDollars(
-      sumCents(basket.items.map((i) => i.definitelyRelatedDeductionsCents))
+    const definitelyRelatedDollars = roundCentsToDollars(
+      sumCents(nonSanctionedItems.map((i) => i.definitelyRelatedDeductionsCents))
+    );
+
+    // IRS Form 1116 Lines 3a–3g ratable deduction apportionment (including Form 2555 excluded income).
+    let apportionedLine3gDollars: WholeDollars = ZERO_DOLLARS;
+    if (
+      apportionableLine3aDollars > 0 &&
+      worldwideGrossLine3eDollars > 0 &&
+      grossForeignIncomeDollars > 0
+    ) {
+      const basketHas2555 = nonSanctionedItems.some(
+        (item) => item.isForeignEarnedIncomeSubjectTo2555Ind
+      );
+      const line3d = basketHas2555
+        ? addDollars(grossForeignIncomeDollars, totalExcludedDollars)
+        : grossForeignIncomeDollars;
+      const line3e = maxDollars(worldwideGrossLine3eDollars, line3d);
+      apportionedLine3gDollars = multiplyDollarsByRationalToDollars(
+        apportionableLine3aDollars,
+        BigInt(line3d),
+        BigInt(line3e)
+      );
+    }
+
+    const allocableDeductionsDollars = addDollars(
+      definitelyRelatedDollars,
+      apportionedLine3gDollars
     );
     const foreignTaxableIncomeDollars = maxDollars(
       ZERO_DOLLARS,
@@ -1305,6 +1358,14 @@ export function evaluateTier3ReferenceReturn(
     taxableIncomeLine15Dollars: line15TaxableIncome,
     seniorDeductionLine18AddBackDollars: pass3.schedule1APartV.allowableSeniorDeductionDollars,
     regularTaxBeforeCreditsLine18Dollars: line18TaxPlusSchedule2,
+    worldwideGrossIncomeDollars: addDollars(
+      maxDollars(ZERO_DOLLARS, line9TotalIncome),
+      form2555.totalNetExcludedForMagiAndFeitwDollars
+    ),
+    apportionableDeductionsLine3aDollars:
+      pass3.selectedMethod === 'STANDARD'
+        ? addDollars(pass3.line12eDeductionDollars, pass3.line12fNonItemizerCharitableDollars)
+        : pass3.line12eDeductionDollars,
   });
   const line20Schedule3NonrefundableCredits = form1116.schedule3Line1ForeignTaxCreditDollars;
   const regularTaxAfterFtcDollars = maxDollars(
@@ -1519,8 +1580,8 @@ export function evaluateTier3ReferenceReturn(
   if (form8960.isAttached) attachedFormsList.push('F8960');
   if (form6251.isAttached) attachedFormsList.push('F6251');
   if (form4868.isAttached) attachedFormsList.push('F4868');
-  if (form1116.isAttached) attachedFormsList.push('F1116');
   if (form2555.isAttached) attachedFormsList.push('F2555');
+  if (form1116.isAttached) attachedFormsList.push('F1116');
   if (form8938.isAttached) attachedFormsList.push('F8938');
   if (form8606.isAttached) attachedFormsList.push('F8606');
 
@@ -1756,6 +1817,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'CH',
           taxHomeEstablishedDt: '2023-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(20_000_000),
           qualifiedHousingExpensesCents: cents(7_000_000),
@@ -1769,6 +1831,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'CH',
           taxHomeEstablishedDt: '2023-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(15_000_000),
           claimsHousingExclusionOrDeductionInd: false,
@@ -1804,6 +1867,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'GB',
           taxHomeEstablishedDt: '2023-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(13_290_000),
           claimsHousingExclusionOrDeductionInd: false,
@@ -1841,6 +1905,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'GB',
           taxHomeEstablishedDt: '2022-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignSelfEmploymentIncomeCents: cents(17_000_000),
           qualifiedHousingExpensesCents: cents(4_500_000),
@@ -1968,6 +2033,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'DE',
           taxHomeEstablishedDt: '2022-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(20_000_000),
           claimsHousingExclusionOrDeductionInd: false,
@@ -2067,7 +2133,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
     taxYear: 2026,
     title: 'Pass 5 Ordering: Form 1116 FTC Before Schedule 8812 Credit Limit Worksheet A',
     description:
-      'MFJ return with 2 qualifying children under 17 ($4,400 CTC) and $3,000 Form 1116 FTC. Applying Form 1116 FIRST reduces regular tax inside Worksheet A, shifting unused CTC into refundable ACTC on Line 28.',
+      'MFJ return with 2 qualifying children under 17 ($4,400 CTC) and $3,000 foreign tax paid ($2,786 Form 1116 FTC after Lines 3a–3g deduction apportionment). Applying Form 1116 FIRST reduces regular tax inside Worksheet A, shifting unused CTC into refundable ACTC on Line 28.',
     authorityCitation: 'IRC § 24(d); Schedule 8812 Credit Limit Worksheet A; Form 1116',
     raw: {
       header: {
@@ -2159,6 +2225,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'GB',
           taxHomeEstablishedDt: '2023-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(13_290_000),
           claimsHousingExclusionOrDeductionInd: false,
@@ -2170,6 +2237,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           taxHomeCountryCd: 'GB',
           taxHomeEstablishedDt: '2023-01-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(13_290_000),
           claimsHousingExclusionOrDeductionInd: false,

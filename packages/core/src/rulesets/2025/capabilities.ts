@@ -30,14 +30,14 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
   forms: {
     F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, Std Ded)'),
     SCH_B: entry('SCH_B', 'SUPPORTED', 0, 'Interest & ordinary dividends > $1,500 and Part III flags'),
-    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, HSA dist) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty)'),
+    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
     SCH_1A: entry('SCH_1A', 'HARD_BLOCK', 1, 'Part V Senior Deduction supported in Tier 1; Parts II–IV (Tips TP/TTOC, Overtime TT, Auto Interest) gated until Tier 4', 'ERR_OBBBA_SCH1A_UNSUPPORTED'),
     SCH_2: entry('SCH_2', 'SUPPORTED', 1, 'Part I Line 1 (Form 6251 Core AMT) and Part II Lines 4 (SE), 11 (Form 8959), and 12 (Form 8960) supported in Tier 2'),
     SCH_3: entry(
       'SCH_3',
       'SUPPORTED',
       0,
-      'Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported in Tier 0; Part I credits gated by individual form'
+      'Part I Line 1 (Form 1116 / § 904(j) Foreign Tax Credit) and Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported'
     ),
     SCH_A: entry('SCH_A', 'SUPPORTED', 1, 'Itemized deductions ($40,000 SALT cap/phaseout, 60%/30% charitable, sec68 disabled)'),
     SCH_C: entry('SCH_C', 'SUPPORTED', 1, 'Profit or loss from business (gross income, expenses, simplified home office, QBI metadata)'),
@@ -54,10 +54,10 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
     F8960: entry('F8960', 'SUPPORTED', 2, 'Net Investment Income Tax (3.8% over $200k/$250k/$125k incl. QSS $250k asymmetry) (Tier 2)'),
     F6251: entry('F6251', 'SUPPORTED', 2, 'Core Alternative Minimum Tax (TY2025 25% phaseout, SALT add-back, Part III LTCG/QDIV rates) (Tier 2)'),
     F4868: entry('F4868', 'SUPPORTED', 2, 'Application for automatic extension of time to file (Tax, Payments, Balance Due, Extension Payment) (Tier 2)'),
-    F1116: entry('F1116', 'HARD_BLOCK', 3, 'Foreign Tax Credit (Tier 3)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F2555: entry('F2555', 'HARD_BLOCK', 3, 'Foreign Earned Income Exclusion (Tier 3)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F8938: entry('F8938', 'HARD_BLOCK', 3, 'Statement of Specified Foreign Financial Assets (Tier 3)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F8606: entry('F8606', 'HARD_BLOCK', 3, 'Nondeductible IRAs / Backdoor Roth (Tier 3)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F1116: entry('F1116', 'SUPPORTED', 3, 'Multi-basket Foreign Tax Credit (General/Passive/Branch, § 904(j) bypass, Form 2555 Line 12 scale-down, Senior Line 18 add-back, 10-yr FIFO carryovers) (Tier 3)'),
+    F2555: entry('F2555', 'SUPPORTED', 3, 'Foreign Earned Income Exclusion ($130,000 TY2025), Notice 2025-16 foreign housing caps, § 911(f) FEITW stacking, and Totalization SE exemption (Tier 3)'),
+    F8938: entry('F8938', 'SUPPORTED', 3, 'Statement of Specified Foreign Financial Assets (domestic $50k/$100k vs abroad $200k/$400k thresholds, FBAR coordination) (Tier 3)'),
+    F8606: entry('F8606', 'SUPPORTED', 3, 'Nondeductible IRAs / Backdoor Roth pro-rata Parts I–II with 5-decimal BigInt basis ratio and IRA limit checks (Tier 3)'),
     F1040NR: entry('F1040NR', 'HARD_BLOCK', 4, 'Nonresident / dual-status alien return (out of scope)', 'ERR_1040NR_OR_DUAL_STATUS'),
     F8621: entry('F8621', 'HARD_BLOCK', 4, 'PFIC reporting (out of scope)', 'ERR_PFIC_8621_REQUIRED'),
     F5471: entry('F5471', 'HARD_BLOCK', 4, 'Foreign corporation reporting (out of scope)', 'ERR_INTL_ENTITY_OR_GIFT'),

@@ -140,6 +140,30 @@ export interface IntakeSignals {
   readonly hasIsoExercise3921?: boolean;
   readonly requestingExtension4868?: boolean;
   readonly outOfCountryOnDueDateInd?: boolean;
+  // Wave 4 Tier 3: Form 2555 FEIE/Housing, Form 1116 FTC, Form 8938 FATCA & Form 8606 Backdoor Roth
+  readonly claimsForm2555Feie?: boolean;
+  readonly hasForeignHousingExpenses?: boolean;
+  readonly hasUsGovtForeignEmployer?: boolean;
+  readonly revokedPriorFeieWithin5Years?: boolean;
+  readonly hasTotalizationSeExemption?: boolean;
+  readonly hasForeignSelfEmploymentIncome?: boolean;
+  readonly claimsForm1116Ftc?: boolean;
+  readonly approximateForeignTaxesPaidUsd?: number;
+  readonly allForeignIncomePassivePayeeStatements?: boolean;
+  readonly hasPriorFtcCarryforwards?: boolean;
+  readonly hasForeignGeneralOrBranchIncome?: boolean;
+  readonly hasSanctionedSec901jCountryTax?: boolean;
+  readonly electsForeignTaxDeductionInsteadOfCredit?: boolean;
+  readonly electsDirectCreditSec904j?: boolean;
+  readonly hasForeignQdOrLtcgOver20k?: boolean;
+  readonly qualifiesAbroadThresholdInd?: boolean;
+  readonly maxForeignAssetValueUsd?: number;
+  readonly yearEndForeignAssetValueUsd?: number;
+  readonly hasForm8606NondeductibleIra?: boolean;
+  readonly hasBackdoorRothConversion?: boolean;
+  readonly hasExistingPreTaxTradIraBalance?: boolean;
+  readonly approximateIraContributionUsd?: number;
+  readonly age50OrOlderInd?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */
@@ -306,6 +330,8 @@ export const RULE_FACT_TOPICS = [
   'vacation_home_personal_use',
   'feie',
   'ftc',
+  'fatca_8938',
+  'form_8606',
 ] as const;
 
 /** Topic union for `getRuleFacts`. */

@@ -46,3 +46,34 @@ export {
   getTier2SurtaxesAmtRuleFacts,
   type Tier2SurtaxesAmtSignals,
 } from './tier2-surtaxes-amt.js';
+export {
+  TIER3_FEIE_2555_RULE_FACT_TOPICS,
+  assessTier3Feie2555Intake,
+  buildTier3Feie2555FormTriggers,
+  getTier3Feie2555MissingInputs,
+  getTier3Feie2555RuleFacts,
+  type Tier3Feie2555IntakeAssessment,
+  type Tier3Feie2555MissingInputPlan,
+  type Tier3Feie2555RuleFactCard,
+  type Tier3Feie2555RuleFactQuery,
+  type Tier3Feie2555RuleFactTopic,
+  type Tier3Feie2555Signals,
+} from './tier3-feie-2555.js';
+export {
+  assessTier3Ftc1116Intake,
+  buildTier3Ftc1116FormTriggers,
+  getTier3Ftc1116MissingInputs,
+  getTier3Ftc1116RuleFacts,
+  type Tier3Ftc1116Signals,
+} from './tier3-ftc-1116.js';
+export {
+  TIER3_8938_8606_RULE_FACT_TOPICS,
+  assessTier3Form8938And8606Intake,
+  buildTier3Form8938And8606FormTriggers,
+  getTier3Form8938And8606MissingInputs,
+  getTier3Form8938And8606RuleFacts,
+  type Tier3Form8938And8606RuleFactCard,
+  type Tier3Form8938And8606RuleFactQuery,
+  type Tier3Form8938And8606RuleFactTopic,
+  type Tier3Form8938And8606Signals,
+} from './tier3-8938-8606.js';

@@ -220,11 +220,15 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         'F8960',
         'F6251',
         'F4868',
+        'F1116',
+        'F2555',
+        'F8938',
+        'F8606',
       ] as const) {
         expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
       }
 
-      for (const gated of ['SCH_1A', 'F2555', 'F1116', 'F8938', 'F8606', 'F3921', 'F4562', 'SCH_K1'] as const) {
+      for (const gated of ['SCH_1A', 'F3921', 'F4562', 'SCH_K1'] as const) {
         expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
       }
     }

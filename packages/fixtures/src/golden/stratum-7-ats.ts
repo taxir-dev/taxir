@@ -473,6 +473,7 @@ export const STRATUM_7_ATS_RETURNS: readonly Stratum7AtsCase[] = [
           taxHomeCountryCd: 'GB',
           taxHomeEstablishedDt: '2022-09-01',
           qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-09-01',
           qualifyingDaysInTaxYear: 365,
           foreignEmployerWagesCents: cents(24_000_000),
           qualifiedHousingExpensesCents: cents(6_000_000),
