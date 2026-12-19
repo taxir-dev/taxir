@@ -1,6 +1,6 @@
 {
   "name": "@taxir/intake",
-  "version": "2026.0.0-alpha.1",
+  "version": "2026.0.0-alpha.2",
   "description": "Deterministic IRS form discovery, source-document box catalog, and missing-input resolution backed by Tier-1 authority",
   "license": "Apache-2.0",
   "homepage": "https://taxir.dev",
