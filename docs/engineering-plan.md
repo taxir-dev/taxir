@@ -42,6 +42,17 @@ packages/fixtures/src/
   golden/         # stratum-1-tier0.ts .. stratum-7-ats.ts
 ```
 
+### 1.2 Hub-File Ownership & Cross-Lane Sync
+
+* **Single-integrator hub files:** Parallel lanes must never concurrently edit shared convergence hubs. Reserve these strictly for the wave integrator after lanes merge:
+  * `packages/core/src/rulesets/<year>/capabilities.ts`
+  * `packages/calc/src/forms/f1040.ts` and `packages/calc/src/forms/index.ts`
+  * `packages/lint/src/index.ts` and `packages/lint/src/rules/scope-gate.ts`
+  * `packages/intake/src/types.ts`, `packages/intake/src/triggers/index.ts`, `packages/intake/src/fact-graph/missing-inputs.ts`, and `packages/intake/src/fact-graph/rule-facts.ts`
+  * `packages/fixtures/src/golden/index.ts` and `packages/fixtures/src/invariants/index.ts`
+* **Cross-lane contract sync:** When parallel lanes split calculation engines from golden fixtures or intake triggers, share concise notes on required intake fields and statutory worksheet assumptions (e.g., deduction apportionment, basket ordering, optional-vs-required dates) before hand-off so convergence reaches `$0` exact parity on the first pass.
+* **Lane exit gate:** Every lane must pass package-scoped `build`, `typecheck`, `check:boundary`, and unit tests before hand-off; the integrator then wires the hub files and runs full monorepo verification (`pnpm build && pnpm check:boundary && pnpm typecheck && pnpm test`).
+
 ---
 
 ## 2. Five-Wave Parallel Build Plan
