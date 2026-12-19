@@ -137,7 +137,7 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
     authorityRef: obbbaSch1AAuthority(
       TAX_YEAR,
       'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A Parts II–IV / Draft Form 1040 Line 13b'
+      'Schedule 1-A Parts II–IV / Form 1040 (2026) Line 13a (Schedule 1-A Line 44)'
     ),
   },
   ERR_UNSUPPORTED_COMPLEX_FORM: {
@@ -650,7 +650,7 @@ export function checkObbbaSch1AGate(
     authorityRef: obbbaSch1AAuthority(
       input.taxYear,
       'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A Parts II–IV / Draft Form 1040 Line 13b'
+      'Schedule 1-A Parts II–IV / Form 1040 (2026) Line 13a (Schedule 1-A Line 44)'
     ),
   };
 }

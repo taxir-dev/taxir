@@ -12,6 +12,8 @@ on:
         type: choice
         options:
           - alpha
+          - beta
+          - rc
           - latest
         default: alpha
 

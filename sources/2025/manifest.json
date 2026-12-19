@@ -1,70 +1,70 @@
 {
   "taxYear": 2025,
   "schemaVersion": "2026.0",
-  "note": "Primary Tier-1 government authorities for TY 2025 verification bootstrap. Replace PENDING_PIN sha256 values with verified archive digests before cutting a stable release.",
+  "note": "Primary Tier-1 government authorities for TY 2025 verification bootstrap. All SHA-256 digests pinned against live official sources as of 2026-12-19.",
   "sources": {
     "rev-proc-2024-40": {
       "title": "IRS Revenue Procedure 2024-40 (TY 2025 Inflation Adjustments)",
       "authorityType": "IRS_REV_PROC",
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-24-40.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "4de9db6b6662b5c305a59100a027051628823b42fd5817ea4e383ad4c302af1f",
+      "lastCheckedAt": "2026-12-19"
     },
     "rev-proc-2025-32": {
       "title": "IRS Revenue Procedure 2025-32 (§ 3 Modifying Rev. Proc. 2024-40 TY 2025 Standard Deduction)",
       "authorityType": "IRS_REV_PROC",
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "e9ada115fb43a4af5ea326ca91edd40ab0bf29b9be01d2c13d7b8fa96214635b",
+      "lastCheckedAt": "2026-12-19"
     },
     "pl-119-21-obbba": {
       "title": "Public Law 119-21 (One Big Beautiful Bill Act — TY 2025 Standard Deduction & TY 2026+ Effective Dates)",
       "authorityType": "PUBLIC_LAW",
       "canonicalUrl": "https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "42f86c3d408bccb1a663c11a51a90d207b3dbc25e689240da51726154be51c8b",
+      "lastCheckedAt": "2026-12-19"
     },
     "ssa-2025-oasdi": {
       "title": "SSA Contribution and Benefit Base (2025 OASDI Wage Base $176,100)",
       "authorityType": "SSA_NOTICE",
       "canonicalUrl": "https://www.ssa.gov/oact/cola/cbb.html",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "a859a419058b68681427665a01964ed8063ac30da2869ae002764c26dcd544a0",
+      "lastCheckedAt": "2026-12-19"
     },
     "irs-f1040-2025-inst": {
       "title": "IRS Form 1040 and 1040-SR Instructions (TY 2025 Final)",
       "authorityType": "IRS_FORM_FINAL",
       "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/i1040gi.pdf",
       "status": "IRS_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "482e9c487c608f1bbeaceef35bc3c0933e8b35443cfff447e4279d590468364a",
+      "lastCheckedAt": "2026-12-19"
     },
     "rev-proc-2024-25": {
       "title": "IRS Revenue Procedure 2024-25 (TY 2025 HSA Contribution Limits: $4,300 / $8,550)",
       "authorityType": "IRS_REV_PROC",
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-24-25.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "6093d2e3923f1f85da962923de667f7fe076b04c61b733e0bd71ebc1ac65dc00",
+      "lastCheckedAt": "2026-12-19"
     },
     "irs-notice-2024-80": {
       "title": "IRS Notice 2024-80 (TY 2025 IRC § 415(c) Defined Contribution / SEP Limit: $70,000)",
       "authorityType": "IRS_NOTICE",
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-24-80.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
-      "lastCheckedAt": "2026-12-18"
+      "sha256": "cbf7843c9c25317455e0373ad70381a13b80ab3dd2ff777f05d1d84ed22e59ad",
+      "lastCheckedAt": "2026-12-19"
     },
     "irs-notice-2025-16": {
       "title": "IRS Notice 2025-16 (TY 2025 IRC § 911 High-Cost Foreign Housing Expense Limits)",
       "authorityType": "IRS_NOTICE",
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-25-16.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "PENDING_PIN",
+      "sha256": "f101524ccd4473d444ce427bb49728f6a836b5f3d72f32c96f8e66962ce36ced",
       "lastCheckedAt": "2026-12-19"
     }
   }
