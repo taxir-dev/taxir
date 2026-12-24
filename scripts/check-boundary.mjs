@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -187,6 +188,46 @@ if (isStableRelease) {
   }
 }
 
+// 5. Archived-source seal: every sources/<year>/manifest.json entry must point at an
+//    archived copy under sources/archive/sha256/ whose bytes re-hash to the pinned digest.
+//    Fully offline, so pins stay verifiable even if the upstream document changes or disappears.
+const ARCHIVE_PREFIX = 'sources/archive/sha256/';
+let archivedSourceCount = 0;
+const sourceManifestFiles = walk(join(ROOT, 'sources'), (file) => /[\\/]sources[\\/]\d{4}[\\/]manifest\.json$/.test(file));
+for (const file of sourceManifestFiles) {
+  const rel = relative(ROOT, file).replace(/\\/g, '/');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  for (const [id, entry] of Object.entries(manifest.sources ?? {})) {
+    const archivePath = entry.archivePath;
+    if (typeof archivePath !== 'string' || archivePath.length === 0) {
+      violations.push(`${rel} source "${id}" has no archivePath (run scripts/archive-sources.mjs)`);
+      continue;
+    }
+    if (!archivePath.startsWith(ARCHIVE_PREFIX) || archivePath.includes('..')) {
+      violations.push(`${rel} source "${id}" archivePath "${archivePath}" must live under ${ARCHIVE_PREFIX}`);
+      continue;
+    }
+    const stem = archivePath.slice(ARCHIVE_PREFIX.length).replace(/\.[^.]+$/, '');
+    if (stem !== entry.sha256) {
+      violations.push(`${rel} source "${id}" archivePath "${archivePath}" is not named after its pinned sha256 ${entry.sha256}`);
+      continue;
+    }
+    let bytes;
+    try {
+      bytes = readFileSync(join(ROOT, archivePath));
+    } catch {
+      violations.push(`${rel} source "${id}" archived file "${archivePath}" is missing`);
+      continue;
+    }
+    const actual = createHash('sha256').update(bytes).digest('hex');
+    if (actual !== entry.sha256) {
+      violations.push(`${rel} source "${id}" archived file "${archivePath}" hashes to ${actual}, expected ${entry.sha256}`);
+      continue;
+    }
+    archivedSourceCount++;
+  }
+}
+
 if (violations.length > 0) {
   console.error(`Boundary check failed with ${violations.length} violation(s):`);
   for (const v of violations) {
@@ -196,7 +237,8 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `Boundary check passed (${packageSrcFiles.length} package source file(s), ${repoTextFiles.length} repo file(s) scanned` +
+  `Boundary check passed (${packageSrcFiles.length} package source file(s), ${repoTextFiles.length} repo file(s) scanned, ` +
+    `${archivedSourceCount} archived source(s) verified` +
     (isStableRelease ? `, stable release gate active for ${releaseTag}` : '') +
     ').'
 );

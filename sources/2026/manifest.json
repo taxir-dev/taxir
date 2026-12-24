@@ -1,7 +1,7 @@
 {
   "taxYear": 2026,
   "schemaVersion": "2026.0",
-  "note": "Primary Tier-1 government authorities for TY 2026. All SHA-256 digests pinned against live official sources as of 2026-12-19. Final 2026 Form 1040 & Schedule 1-A PDFs are verified; instruction-dependent rules remain IRS_DRAFT pending final i1040gi.pdf, Schedule A, Form 8995, and Pub 1436 before cutting stable v2026.0.0.",
+  "note": "Primary Tier-1 government authorities for TY 2026. Every sha256 is sealed by an archived copy of the exact pinned bytes under sources/archive/sha256/ (see archivePath), re-hashed offline by pnpm check:boundary; add or repin sources with scripts/archive-sources.mjs. Final 2026 Form 1040 & Schedule 1-A PDFs are verified; instruction-dependent rules remain IRS_DRAFT pending final i1040gi.pdf, Schedule A, Form 8995, and Pub 1436 reconciliation before cutting stable v2026.0.0.",
   "sources": {
     "rev-proc-2025-32": {
       "title": "IRS Revenue Procedure 2025-32 (TY 2026 Inflation Adjustments)",
@@ -9,7 +9,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf",
       "status": "STATUTORY_FINAL",
       "sha256": "e9ada115fb43a4af5ea326ca91edd40ab0bf29b9be01d2c13d7b8fa96214635b",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/e9ada115fb43a4af5ea326ca91edd40ab0bf29b9be01d2c13d7b8fa96214635b.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "pl-119-21-obbba": {
       "title": "Public Law 119-21 (One Big Beautiful Bill Act — IRC Amendments)",
@@ -17,15 +18,17 @@
       "canonicalUrl": "https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf",
       "status": "STATUTORY_FINAL",
       "sha256": "42f86c3d408bccb1a663c11a51a90d207b3dbc25e689240da51726154be51c8b",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/42f86c3d408bccb1a663c11a51a90d207b3dbc25e689240da51726154be51c8b.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "ssa-2026-oasdi": {
-      "title": "SSA Contribution and Benefit Base (2026 OASDI Wage Base $184,500)",
-      "authorityType": "SSA_NOTICE",
-      "canonicalUrl": "https://www.ssa.gov/oact/cola/cbb.html",
+      "title": "SSA Notice — Cost-of-Living Increase and Other Determinations for 2026 (90 FR 49047; 2026 OASDI Wage Base $184,500)",
+      "authorityType": "FEDERAL_REGISTER",
+      "canonicalUrl": "https://www.govinfo.gov/content/pkg/FR-2025-11-03/pdf/2025-19763.pdf",
       "status": "STATUTORY_FINAL",
-      "sha256": "a859a419058b68681427665a01964ed8063ac30da2869ae002764c26dcd544a0",
-      "lastCheckedAt": "2026-12-19"
+      "sha256": "4d2754905fbbe1f1cc44b043853098c58abb163dc8cc97b7b7417bd8d9326f97",
+      "archivePath": "sources/archive/sha256/4d2754905fbbe1f1cc44b043853098c58abb163dc8cc97b7b7417bd8d9326f97.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-f1040-2026-draft": {
       "title": "IRS Form 1040 (TY 2026 Draft & Instructions)",
@@ -33,7 +36,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-dft/f1040--dft.pdf",
       "status": "IRS_DRAFT",
       "sha256": "e044e765ace334c76bda7910bd3193fc813c7789d06340124359b885c98d58d0",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/e044e765ace334c76bda7910bd3193fc813c7789d06340124359b885c98d58d0.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-f1040-2026-final": {
       "title": "IRS Form 1040 (TY 2026 Final — Created 2026-11-17, published 2026-12-01)",
@@ -41,7 +45,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/f1040.pdf",
       "status": "IRS_FINAL",
       "sha256": "b9c7d6f6027374fdd5dc4688bd9c8b1098084fabe719910aa2607c8e897ee2ef",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/b9c7d6f6027374fdd5dc4688bd9c8b1098084fabe719910aa2607c8e897ee2ef.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-sch1a-2026-draft": {
       "title": "IRS Schedule 1-A (Form 1040) Additional Deductions (TY 2026 Draft)",
@@ -49,7 +54,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-dft/f1040s1a--dft.pdf",
       "status": "IRS_DRAFT",
       "sha256": "e22aec7feb2f5b734e16ee74d70acfdfdc0d66a5292f69cf0ced3b87543d95ac",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/e22aec7feb2f5b734e16ee74d70acfdfdc0d66a5292f69cf0ced3b87543d95ac.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-sch1a-2026-final": {
       "title": "IRS Schedule 1-A (Form 1040) Additional Deductions (TY 2026 Final — published 2026-12-01)",
@@ -57,7 +63,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf",
       "status": "IRS_FINAL",
       "sha256": "d9fa8bcd087b92d10cad7be644b7369e18ecd719d9524f5b0849d2a9a2840b54",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/d9fa8bcd087b92d10cad7be644b7369e18ecd719d9524f5b0849d2a9a2840b54.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-i1040gi-2026-draft": {
       "title": "IRS Form 1040 and 1040-SR Instructions (TY 2026 Draft)",
@@ -65,15 +72,17 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-dft/i1040gi--dft.pdf",
       "status": "IRS_DRAFT",
       "sha256": "d25f70df6575fd1347d9b220a2a8e70d7c49bf20b8428179456d9ecce5219f3f",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/d25f70df6575fd1347d9b220a2a8e70d7c49bf20b8428179456d9ecce5219f3f.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-pub-1436-2026": {
-      "title": "IRS Publication 1436 MeF Test Package (ATS) Scenarios",
+      "title": "IRS Publication 1436 — Assurance Testing System (ATS) Guidelines for MeF Individual Tax Returns (Tax Year 2026, Rev. 10-2026)",
       "authorityType": "IRS_PUBLICATION",
-      "canonicalUrl": "https://www.irs.gov/e-file-providers/modernized-e-file-mef-assurance-testing-system-ats-updates",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/p1436.pdf",
       "status": "IRS_DRAFT",
-      "sha256": "5032943ba5be14ba212749e6a87259ba9d842cbee222d9f86033666652fc0bdf",
-      "lastCheckedAt": "2026-12-19"
+      "sha256": "cf856032c7104b5ad1765b07a1769642b24e771c4fe87089d85c613331d2ce3a",
+      "archivePath": "sources/archive/sha256/cf856032c7104b5ad1765b07a1769642b24e771c4fe87089d85c613331d2ce3a.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "rev-proc-2025-19": {
       "title": "IRS Revenue Procedure 2025-19 (TY 2026 HSA Contribution Limits: $4,400 / $8,750)",
@@ -81,7 +90,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/rp-25-19.pdf",
       "status": "STATUTORY_FINAL",
       "sha256": "ff2ba4bac62ef6940c57578d70f8be88ff3898ac806e921ad52787c11da35bf4",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/ff2ba4bac62ef6940c57578d70f8be88ff3898ac806e921ad52787c11da35bf4.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-notice-2025-67": {
       "title": "IRS Notice 2025-67 (TY 2026 IRC § 415(c) Defined Contribution / SEP Limit: $72,000)",
@@ -89,7 +99,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-25-67.pdf",
       "status": "STATUTORY_FINAL",
       "sha256": "1eea8f141b0cddd182f9f09b3bc8ffad683d27ceb806dfc6da126811dc0a1f8d",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/1eea8f141b0cddd182f9f09b3bc8ffad683d27ceb806dfc6da126811dc0a1f8d.pdf",
+      "lastCheckedAt": "2026-12-24"
     },
     "irs-notice-2026-25": {
       "title": "IRS Notice 2026-25 (TY 2026 IRC § 911 High-Cost Foreign Housing Expense Limits)",
@@ -97,7 +108,8 @@
       "canonicalUrl": "https://www.irs.gov/pub/irs-drop/n-26-25.pdf",
       "status": "STATUTORY_FINAL",
       "sha256": "9a5657ed3162160a7ea011683e9a0b6ccb83a68e15eba9e57774e75d81ec736e",
-      "lastCheckedAt": "2026-12-19"
+      "archivePath": "sources/archive/sha256/9a5657ed3162160a7ea011683e9a0b6ccb83a68e15eba9e57774e75d81ec736e.pdf",
+      "lastCheckedAt": "2026-12-24"
     }
   }
 }

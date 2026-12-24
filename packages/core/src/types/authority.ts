@@ -39,6 +39,11 @@ export interface AuthorityManifestSource {
   readonly canonicalUrl: string;
   readonly status: AuthorityStatus;
   readonly sha256: string;
+  /**
+   * Repo-relative path to the archived copy of the exact pinned bytes
+   * (`sources/archive/sha256/<sha256>.<ext>`), re-hashed offline by `pnpm check:boundary`.
+   */
+  readonly archivePath?: string;
   readonly lastCheckedAt: string;
 }
 

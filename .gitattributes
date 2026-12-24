@@ -1,0 +1,2 @@
+# Archived Tier-1 authority documents: exact pinned bytes, never normalize or diff.
+sources/archive/** binary

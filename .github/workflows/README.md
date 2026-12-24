@@ -31,7 +31,7 @@ npm trust github <package> --file release.yml --repo taxir-dev/taxir --allow-sta
 ## CI Workflow (`ci.yml`)
 
 Runs on every `pull_request` and push to `main`:
-- `pnpm check:boundary` — Enforces zero-PII, zero-network/DB, zero-secret, and zero-commercial-branding guardrails.
+- `pnpm check:boundary` — Enforces zero-PII, zero-network/DB, zero-secret, and zero-commercial-branding guardrails, and re-hashes every archived authority under `sources/archive/sha256/` against its pinned `sources/<year>/manifest.json` digest (offline).
 - `pnpm typecheck`, `pnpm build`, and `pnpm test` across all 6 workspace packages.
 
 ### Planned CI Extensions
