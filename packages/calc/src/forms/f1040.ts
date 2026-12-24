@@ -90,7 +90,7 @@ import { computeScheduleSETier1 } from './sch-se.js';
 import { computeSchedule3Tier0 } from './schedule3.js';
 
 /** Version stamp emitted in `ComputedFederalReturn.calcVersion` and `draft_hash`. */
-export const CALC_VERSION = '2026.0.0-alpha.2' as const;
+export const CALC_VERSION = '2026.0.0-rc.1' as const;
 
 const FBAR_THRESHOLD_CENTS: Cents = cents(1_000_000);
 
