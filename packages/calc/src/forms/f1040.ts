@@ -2,6 +2,7 @@ import type {
   CalcOptions,
   Cents,
   Computed1099RSummaryTier1,
+  ComputedEsppSummaryTier1,
   ComputedFederalReturn,
   ComputedForm1040Tier0,
   ComputedForm1116Tier3,
@@ -67,6 +68,7 @@ import { type DagPassNode, runDagPasses } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import { computeRegularTax } from '../engine/tax-table.js';
 import { compute1099RTier1, merge1099RIntoStateHandoff } from './f1099-r.js';
+import { computeEsppTier1 } from './espp.js';
 import { computeForm1116Tier3 } from './f1116.js';
 import { computeFeitwTaxTier3, computeForm2555Tier3 } from './f2555.js';
 import { computeForm4868Tier2 } from './f4868.js';
@@ -123,6 +125,7 @@ interface CalcWorkingState {
   scheduleSE?: ComputedScheduleSETier1;
   form8889?: ComputedForm8889Tier1;
   form1099R?: Computed1099RSummaryTier1;
+  espp?: ComputedEsppSummaryTier1;
   form8949?: ComputedForm8949Tier1;
   scheduleD?: ComputedScheduleDTier1;
   scheduleE?: ComputedScheduleETier2;
@@ -357,7 +360,14 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         roundingMode
       );
 
-      const f8949Result = computeForm8949Tier1(input, ruleset);
+      const esppResult = computeEsppTier1(input, ruleset, roundingMode, record);
+      state.espp = esppResult.summary;
+
+      const f8949Result = computeForm8949Tier1(
+        input,
+        ruleset,
+        esppResult.syntheticForm8949Lots
+      );
       state.form8949 = f8949Result.summary;
       if (f8949Result.isAttached || f8949Result.boxes.length > 0) {
         for (const entry of f8949Result.auditTrace) {
@@ -412,7 +422,8 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const sch1Line5 = f8582Result.netScheduleEToSchedule1Line5Dollars;
       const sch1Line8d = form2555.schedule1Line8dExclusionDollars;
       const sch1Line8f = f8889Result.taxableDistributionsDollars;
-      const sch1Line10 = addDollars(sch1Line3, sch1Line5, sch1Line8d, sch1Line8f);
+      const sch1Line8k = esppResult.schedule1Line8kStockOptionsDollars;
+      const sch1Line10 = addDollars(sch1Line3, sch1Line5, sch1Line8d, sch1Line8f, sch1Line8k);
       const sch1Line13 = f8889Result.deductibleHsaContributionDollars;
       const sch1Line15 = schSEResult.halfSeDeductionDollars;
       const sch1Line16 = schSEResult.sepContributionDeductionDollars;
@@ -432,6 +443,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         sch1Line5 !== 0 ||
         sch1Line8d !== 0 ||
         sch1Line8f > 0 ||
+        sch1Line8k > 0 ||
         sch1Line26 > 0;
 
       state.schedule1 = Object.freeze({
@@ -440,6 +452,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         line5RentalRealEstateRoyaltiesDollars: sch1Line5,
         line8dForeignEarnedIncomeExclusionDollars: sch1Line8d,
         line8fTaxableHsaDistributionsDollars: sch1Line8f,
+        ...(sch1Line8k > 0 ? { line8kStockOptionsDollars: sch1Line8k } : {}),
         line10TotalAdditionalIncomeDollars: sch1Line10,
         line13HsaDeductionDollars: sch1Line13,
         line15DeductiblePartOfSeTaxDollars: sch1Line15,
@@ -514,7 +527,12 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           createDollarLineTrace({
             lineId: 'f1040.line8',
             outputDollars: state.line8AdditionalIncome,
-            inputs: ['schC.totalNetProfit', 'sch1.line5', 'f8889.line16.taxableDistributions'],
+            inputs: [
+              'schC.totalNetProfit',
+              'sch1.line5',
+              'f8889.line16.taxableDistributions',
+              ...(sch1Line8k > 0 ? ['sch1.line8k'] : []),
+            ],
             formulaId: 'schedule_1_line10_additional_income',
             authorityRef: withAuthorityLine(sch1Auth, 'Schedule 1 Line 10 / Form 1040 Line 8'),
           })
@@ -668,6 +686,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       const dependentEarnedIncome = addDollars(
         state.line1zTotalWages,
+        state.schedule1?.line8kStockOptionsDollars ?? ZERO_DOLLARS,
         maxDollars(ZERO_DOLLARS, subDollars(schC.totalNetProfitOrLossDollars, schSE.halfSeDeductionDollars))
       );
 
@@ -981,6 +1000,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         ZERO_DOLLARS,
         addDollars(
           state.line1zTotalWages,
+          state.schedule1?.line8kStockOptionsDollars ?? ZERO_DOLLARS,
           subDollars(schC.totalNetProfitOrLossDollars, schSE.halfSeDeductionDollars)
         )
       );
@@ -1546,6 +1566,7 @@ export function calculateReturn(
   const form1116 = s.form1116!;
   const form8938 = s.form8938!;
   const form8606 = s.form8606!;
+  const espp = s.espp!;
 
   const forms = Object.freeze({
     f1040,
@@ -1574,6 +1595,7 @@ export function calculateReturn(
     form1116,
     form8938,
     form8606,
+    ...(espp.isAttached ? { espp } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];

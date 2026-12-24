@@ -299,6 +299,23 @@ function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
     authorityRef: ruleset.hsa.selfLimitDollars.authority,
   });
 
+  cards.push({
+    factId: `espp_sec423_${taxYear}`,
+    taxYear,
+    topic: 'espp',
+    formId: 'F3922',
+    title: `TY ${taxYear} IRC § 423 ESPP Holding Periods & Form 3922 Rules`,
+    parameters: {
+      qualifyingGrantHoldingYears: ruleset.espp.qualifyingGrantHoldingYears.value,
+      qualifyingTransferHoldingYears: ruleset.espp.qualifyingTransferHoldingYears.value,
+      maxStatutoryDiscountBps: ruleset.espp.maxStatutoryDiscountBps.value,
+      unreportedOrdinaryIncomeLine: 'Schedule 1 Line 8k',
+      form8949AdjustmentCode: 'B',
+    },
+    summary: `Qualifying ESPP disposition requires > ${ruleset.espp.qualifyingGrantHoldingYears.value} years from grant and > ${ruleset.espp.qualifyingTransferHoldingYears.value} year from transfer/exercise (max ${ruleset.espp.maxStatutoryDiscountBps.value / 100}% discount). Unreported ordinary income not in W-2 Box 1 goes on Schedule 1 Line 8k; Form 1099-B basis adjustments use Form 8949 code B.`,
+    authorityRef: ruleset.espp.qualifyingGrantHoldingYears.authority,
+  });
+
   // 8. Wave 2B, Wave 3 Tier 2 & Wave 4 Tier 3 Rule Facts
   const seenFactIds = new Set(cards.map((c) => c.factId));
   for (const card of [

@@ -5,6 +5,7 @@ import { F1099_B_BOX_CATALOG, get1099BBoxCatalog } from './f1099-b.js';
 import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
+import { F3922_BOX_CATALOG, getForm3922BoxCatalog } from './f3922.js';
 import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
 
@@ -33,6 +34,11 @@ export {
   type Form1099BBoxUnitSemantic,
 } from './f1099-b.js';
 export {
+  F3922_BOX_CATALOG,
+  getForm3922BoxCatalog,
+  type Form3922BoxCatalogEntry,
+} from './f3922.js';
+export {
   SCHEDULE_E_BOX_CATALOG,
   getScheduleEBoxCatalog,
   getScheduleEBoxByPointer,
@@ -50,6 +56,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...get1099RBoxCatalog(taxYear),
     ...getForm1098BoxCatalog(taxYear),
     ...get1099BBoxCatalog(taxYear),
+    ...getForm3922BoxCatalog(taxYear),
     ...getScheduleEBoxCatalog(taxYear),
   ];
 }
@@ -61,11 +68,12 @@ export const TIER0_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F1099_DIV_BOX_CATALOG,
 ];
 
-/** Default TY 2026 Tier 1 box catalog across 1099-R, Form 1098 / Schedule A, and 1099-B. */
+/** Default TY 2026 Tier 1 box catalog across 1099-R, Form 1098 / Schedule A, 1099-B, and Form 3922. */
 export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F1099_R_BOX_CATALOG,
   ...F1098_BOX_CATALOG,
   ...F1099_B_BOX_CATALOG,
+  ...F3922_BOX_CATALOG,
 ];
 
 /** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
@@ -94,6 +102,8 @@ export function getBoxesForDocument(
       ];
     case '1099_B':
       return get1099BBoxCatalog(taxYear);
+    case 'FORM_3922':
+      return getForm3922BoxCatalog(taxYear);
   }
 }
 

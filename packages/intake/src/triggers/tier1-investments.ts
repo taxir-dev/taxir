@@ -21,7 +21,8 @@ import type {
 /** Wave 2C capital-assets informational/validation code surfaced during investment intake. */
 export type Tier1InvestmentLintCode =
   | 'INFO_F8949_EXCEPTION_2_STATEMENT_REQUIRED'
-  | 'INFO_SCH_D_TAX_WORKSHEET_REQUIRED';
+  | 'INFO_SCH_D_TAX_WORKSHEET_REQUIRED'
+  | 'INFO_ESPP_SCHEDULE_1_LINE_8K_APPLIED';
 
 /** Declarative form-trigger record for Tier 1 investments. */
 export interface Tier1InvestmentFormTrigger {
@@ -51,7 +52,7 @@ export interface Tier1InvestmentWarning {
   readonly authorityRef: AuthorityRef;
 }
 
-/** Coarse zero-PII signals for Tier 1 investment discovery (Schedule D & Form 8949). */
+/** Coarse zero-PII signals for Tier 1 investment discovery (Schedule D, Form 8949, and Form 3922 ESPP). */
 export interface Tier1InvestmentSignals {
   readonly hasCapitalAssetSales?: boolean;
   readonly hasPriorYearCapitalLossCarryover?: boolean;
@@ -59,6 +60,8 @@ export interface Tier1InvestmentSignals {
   readonly nonException1LotCount?: number;
   readonly has1099DivCapGainDistributions?: boolean;
   readonly hasUnrecapturedSec1250OrCollectibles28PctGain?: boolean;
+  readonly hasEsppDispositions3922?: boolean;
+  readonly hasEsppOrdinaryIncomeNotInW2?: boolean;
 }
 
 /** Tier 1 investments intake discovery & statement readiness summary. */
@@ -73,7 +76,7 @@ export interface Tier1InvestmentIntakeAssessment {
   readonly authorityRefs: readonly AuthorityRef[];
 }
 
-/** Branch-pruned completeness plan for `income.capitalAssets`. */
+/** Branch-pruned completeness plan for `income.capitalAssets` and `income.esppDispositions`. */
 export interface InvestmentMissingInputPlan {
   readonly taxYear: TaxYear;
   readonly isCompleteForCalculation: boolean;
@@ -107,7 +110,7 @@ function isIsoDate(val: unknown): val is string {
 
 /**
  * Declarative form triggers for Tier 1 investments (Schedule D, Form 8949 Exception 1/2,
- * and Schedule D Tax Worksheet).
+ * Form 3922 ESPP / Schedule 1 Line 8k, and Schedule D Tax Worksheet).
  */
 export function buildTier1InvestmentFormTriggers(
   taxYear: TaxYear = TAX_YEAR
@@ -164,6 +167,25 @@ export function buildTier1InvestmentFormTriggers(
         'Unrecaptured § 1250 (25%) or collectibles (28%) capital gains require routing through the Schedule D Tax Worksheet.',
       authorityRef: ruleset.capitalGains.unrecapturedSec1250RateBps.authority,
     },
+    {
+      triggerId: 'tier1_f3922_espp_dispositions',
+      formId: 'F8949',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasEsppDispositions3922 === true'],
+      reason:
+        'ESPP dispositions (Form 3922) require Form 8949 (basis adjustment code B when 1099-B basis differs) and Schedule D.',
+      authorityRef: ruleset.espp.form8949CodeBAuthority,
+    },
+    {
+      triggerId: 'tier1_sch1_line8k_espp_unreported',
+      formId: 'SCH_1',
+      disposition: 'REQUIRED',
+      lintCode: 'INFO_ESPP_SCHEDULE_1_LINE_8K_APPLIED',
+      signalPredicates: ['hasEsppOrdinaryIncomeNotInW2 === true'],
+      reason:
+        'Unreported ESPP ordinary income not included in W-2 Box 1 must be reported on Schedule 1 Line 8k ("Stock options").',
+      authorityRef: ruleset.espp.schedule1Line8kAuthority,
+    },
   ];
 }
 
@@ -188,17 +210,21 @@ export function assessTier1InvestmentsIntake(
   const requiresScheduleDTaxWorksheet =
     signals.hasUnrecapturedSec1250OrCollectibles28PctGain === true;
 
+  const esppDispositionsActive = signals.hasEsppDispositions3922 === true;
+  const esppLine8kActive = signals.hasEsppOrdinaryIncomeNotInW2 === true;
+
   const schDRequired =
     signals.hasCapitalAssetSales === true ||
     signals.hasPriorYearCapitalLossCarryover === true ||
-    requiresScheduleDTaxWorksheet;
+    requiresScheduleDTaxWorksheet ||
+    esppDispositionsActive;
 
   if (schDRequired) {
     requiredForms.push({
       formId: 'SCH_D',
       required: true,
       reason:
-        'Capital asset sales, prior-year loss carryovers, or 25%/28% rate gains require Schedule D.',
+        'Capital asset sales, ESPP dispositions, prior-year loss carryovers, or 25%/28% rate gains require Schedule D.',
       authorityRef: ruleset.capitalGains.netLossDeductionCapByStatus.SINGLE.authority,
     });
   } else if (signals.has1099DivCapGainDistributions === true) {
@@ -217,7 +243,7 @@ export function assessTier1InvestmentsIntake(
   }
 
   const f8949Required =
-    signals.hasNonCoveredOrAdjustedTrades === true || nonEx1Count > 0;
+    signals.hasNonCoveredOrAdjustedTrades === true || nonEx1Count > 0 || esppDispositionsActive;
 
   if (f8949Required) {
     requiredForms.push({
@@ -225,8 +251,12 @@ export function assessTier1InvestmentsIntake(
       required: true,
       reason: requiresException2StatementPdf
         ? `Non-Exception-1 lots (${nonEx1Count}) exceed ${directRowLimit}; Form 8949 uses Exception 2 code M summary rows with Form8949ExceptionReportingStatement.pdf.`
-        : 'Non-covered or adjusted capital asset transactions require Form 8949.',
-      authorityRef: ruleset.capitalGains.form8949DirectRowLimit.authority,
+        : esppDispositionsActive
+          ? 'ESPP dispositions (Form 3922) require Form 8949 (code B basis adjustment when 1099-B basis differs).'
+          : 'Non-covered or adjusted capital asset transactions require Form 8949.',
+      authorityRef: esppDispositionsActive
+        ? ruleset.espp.form8949CodeBAuthority
+        : ruleset.capitalGains.form8949DirectRowLimit.authority,
     });
   } else if (signals.hasCapitalAssetSales === true) {
     optionalForms.push({
@@ -240,6 +270,24 @@ export function assessTier1InvestmentsIntake(
         'Schedule D Lines 1a & 8a',
         'form1040'
       ),
+    });
+  }
+
+  if (esppLine8kActive) {
+    requiredForms.push({
+      formId: 'SCH_1',
+      required: true,
+      reason:
+        'Unreported ESPP ordinary income not included in W-2 Box 1 must be reported on Schedule 1 Line 8k ("Stock options").',
+      authorityRef: ruleset.espp.schedule1Line8kAuthority,
+    });
+    warnings.push({
+      code: 'INFO_ESPP_SCHEDULE_1_LINE_8K_APPLIED',
+      severity: 'INFO',
+      formId: 'SCH_1',
+      message:
+        'Unreported ESPP ordinary income not included in W-2 Box 1 routes to Schedule 1 Line 8k ("Stock options") and adjusts Form 8949 basis.',
+      authorityRef: ruleset.espp.schedule1Line8kAuthority,
     });
   }
 
@@ -261,6 +309,17 @@ export function assessTier1InvestmentsIntake(
       message:
         'Unrecaptured § 1250 (25%) or collectibles (28%) capital gains require the Schedule D Tax Worksheet.',
       authorityRef: ruleset.capitalGains.unrecapturedSec1250RateBps.authority,
+    });
+  }
+
+  if (esppDispositionsActive) {
+    requiredDocuments.push({
+      docType: 'FORM_3922',
+      required: true,
+      targetForms: esppLine8kActive ? ['F8949', 'SCH_D', 'SCH_1'] : ['F8949', 'SCH_D'],
+      reason:
+        'Employer Form 3922 (Transfer of Stock Acquired Through an ESPP) Boxes 1–8 for IRC § 423 holding-period and ordinary-income calculation.',
+      authorityRef: ruleset.espp.qualifyingGrantHoldingYears.authority,
     });
   }
 
@@ -326,6 +385,7 @@ export function getInvestmentMissingInputs(
   const income = asRecord(partialReturn.income);
   const capitalAssets = asRecord(income?.capitalAssets);
   const lots = asArray(capitalAssets?.lots);
+  const esppDispositions = asArray(income?.esppDispositions);
 
   const missingInputs: MissingInputItem[] = [];
   const prunedBranches: PrunedBranchNote[] = [];
@@ -333,6 +393,8 @@ export function getInvestmentMissingInputs(
 
   const f8949Auth = ruleset.capitalGains.form8949DirectRowLimit.authority;
   const schDAuth = ruleset.capitalGains.netLossDeductionCapByStatus.SINGLE.authority;
+  const f3922Auth = ruleset.espp.qualifyingGrantHoldingYears.authority;
+  const sch1Line8kAuth = ruleset.espp.schedule1Line8kAuthority;
 
   const hasCarryover =
     (isNonNegativeInt(capitalAssets?.priorShortTermLossCarryoverCents) &&
@@ -341,7 +403,12 @@ export function getInvestmentMissingInputs(
       capitalAssets.priorLongTermLossCarryoverCents > 0) ||
     signals?.hasPriorYearCapitalLossCarryover === true;
 
-  if (lots.length === 0 && signals?.hasCapitalAssetSales !== true && !hasCarryover) {
+  const capitalAssetsActive =
+    lots.length > 0 || signals?.hasCapitalAssetSales === true || hasCarryover;
+  const esppActive =
+    esppDispositions.length > 0 || signals?.hasEsppDispositions3922 === true;
+
+  if (!capitalAssetsActive) {
     prunedBranches.push({
       branchId: 'income_capital_assets',
       prunedPointers: ['/income/capitalAssets'],
@@ -349,19 +416,11 @@ export function getInvestmentMissingInputs(
         'No capital asset lots, prior-year carryovers, or capital-sale signals are active.',
       authorityRef: schDAuth,
     });
-
-    return {
-      taxYear,
-      isCompleteForCalculation: true,
-      missingInputs,
-      resolvedForms: [],
-      prunedBranches,
-    };
+  } else {
+    resolvedFormSet.add('SCH_D');
   }
 
-  resolvedFormSet.add('SCH_D');
-
-  if (lots.length > 0) {
+  if (capitalAssetsActive && lots.length > 0) {
     let requiresForm8949 = false;
 
     lots.forEach((rawLot, i) => {
@@ -513,7 +572,7 @@ export function getInvestmentMissingInputs(
         authorityRef: f8949Auth,
       });
     }
-  } else if (signals?.hasCapitalAssetSales === true) {
+  } else if (capitalAssetsActive && signals?.hasCapitalAssetSales === true) {
     missingInputs.push(
       {
         pointer: '/income/capitalAssets/lots/0/lot_ref',
@@ -597,9 +656,160 @@ export function getInvestmentMissingInputs(
     }
   }
 
+  if (!esppActive) {
+    prunedBranches.push({
+      branchId: 'income_espp_dispositions',
+      prunedPointers: ['/income/esppDispositions'],
+      reason: 'No Form 3922 ESPP dispositions or ESPP intake signals are active.',
+      authorityRef: f3922Auth,
+    });
+  } else {
+    resolvedFormSet.add('F8949');
+    resolvedFormSet.add('SCH_D');
+    if (signals?.hasEsppOrdinaryIncomeNotInW2 === true) {
+      resolvedFormSet.add('SCH_1');
+    }
+
+    if (esppDispositions.length === 0) {
+      missingInputs.push({
+        pointer: '/income/esppDispositions',
+        formId: 'F3922',
+        sourceDocType: 'FORM_3922',
+        boxRef: 'Form 3922 Boxes 1–8',
+        required: true,
+        reason:
+          'At least one Form 3922 ESPP disposition is expected when hasEsppDispositions3922 is true.',
+        authorityRef: f3922Auth,
+      });
+    } else {
+      esppDispositions.forEach((rawDisp, i) => {
+        const disp = asRecord(rawDisp);
+
+        if (!isOpaqueRef(disp?.espp_ref)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/espp_ref`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 ESPP Ref',
+            required: true,
+            reason: 'Opaque espp_ref is required to uniquely identify each ESPP disposition.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isIsoDate(disp?.dateOptionGranted)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/dateOptionGranted`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 1',
+            required: true,
+            reason: 'Grant date (YYYY-MM-DD) is required for the 2-year § 423 holding period test.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isIsoDate(disp?.dateOptionExercised)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/dateOptionExercised`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 2',
+            required: true,
+            reason: 'Exercise/purchase date (YYYY-MM-DD) is required for ESPP holding period tests.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isIsoDate(disp?.dateSold)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/dateSold`,
+            formId: 'F8949',
+            sourceDocType: '1099_B',
+            boxRef: '1099-B Box 1c',
+            required: true,
+            reason: 'Sale date (YYYY-MM-DD) is required for ESPP disposition classification.',
+            authorityRef: f8949Auth,
+          });
+        }
+        if (!isNonNegativeInt(disp?.grantDateFmvPerShareCents)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/grantDateFmvPerShareCents`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 3',
+            required: true,
+            reason: 'Grant-date FMV per share (cents) is required for qualifying § 423(c) income.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isNonNegativeInt(disp?.exerciseDateFmvPerShareCents)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/exerciseDateFmvPerShareCents`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 4',
+            required: true,
+            reason:
+              'Exercise-date FMV per share (cents) is required for disqualifying § 421(b) income.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isNonNegativeInt(disp?.exercisePricePerShareCents)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/exercisePricePerShareCents`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 5',
+            required: true,
+            reason: 'Exercise (purchase) price per share (cents) is required for ESPP basis.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (
+          typeof disp?.sharesSoldMicros !== 'number' ||
+          !Number.isSafeInteger(disp.sharesSoldMicros) ||
+          disp.sharesSoldMicros < 1
+        ) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/sharesSoldMicros`,
+            formId: 'F3922',
+            sourceDocType: 'FORM_3922',
+            boxRef: 'Form 3922 Box 6 (Sold)',
+            required: true,
+            reason: 'Positive integer micro-shares sold (1_000_000 = 1.000000 share) are required.',
+            authorityRef: f3922Auth,
+          });
+        }
+        if (!isNonNegativeInt(disp?.proceedsCents)) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/proceedsCents`,
+            formId: 'F8949',
+            sourceDocType: '1099_B',
+            boxRef: '1099-B Box 1d',
+            required: true,
+            reason: 'Gross sale proceeds in integer cents are required for ESPP dispositions.',
+            authorityRef: f8949Auth,
+          });
+        }
+        if (disp?.ordinaryIncomeIncludedInW2Box1Ind === false) {
+          resolvedFormSet.add('SCH_1');
+        } else if (disp?.ordinaryIncomeIncludedInW2Box1Ind === undefined && signals?.hasEsppOrdinaryIncomeNotInW2 === undefined) {
+          missingInputs.push({
+            pointer: `/income/esppDispositions/${i}/ordinaryIncomeIncludedInW2Box1Ind`,
+            formId: 'SCH_1',
+            sourceDocType: 'W2',
+            boxRef: 'W-2 Box 1 Reconciliation',
+            required: false,
+            reason:
+              'Confirm whether ESPP ordinary income is included in W-2 Box 1 or should be reported on Schedule 1 Line 8k.',
+            authorityRef: sch1Line8kAuth,
+          });
+        }
+      });
+    }
+  }
+
   return {
     taxYear,
-    isCompleteForCalculation: missingInputs.length === 0,
+    isCompleteForCalculation: missingInputs.every((item) => !item.required),
     missingInputs,
     resolvedForms: Array.from(resolvedFormSet),
     prunedBranches,

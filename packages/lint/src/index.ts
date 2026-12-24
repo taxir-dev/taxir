@@ -33,10 +33,22 @@ import {
   checkScheduleDTaxWorksheetAdvisory,
   checkSpecialRateBucketsLongTermOnly,
   checkWashSaleAdjustmentSign,
+  checkZeroBasisEquityLot,
   evaluateCapitalAssetsLint,
   type CapitalAssetsLintCode,
   type CapitalAssetsLintFinding,
 } from './rules/capital-assets.js';
+import {
+  ESPP_LINT_CODES,
+  checkEsppDateOrder,
+  checkEsppDiscountLimit,
+  checkEsppMissing1099BReportedBasis,
+  checkEsppSchedule1Line8kAdvisory,
+  checkEsppW2Reconciliation,
+  evaluateEsppLint,
+  type EsppLintCode,
+  type EsppLintFinding,
+} from './rules/espp.js';
 import {
   TIER2_RENTALS_PAL_LINT_CODES,
   checkPalLossSuspendedCarryforward,
@@ -177,6 +189,7 @@ export function lintReturn(
   });
   const obbbaItemizedFindings = evaluateObbbaItemizedLint(input, ruleset, computed?.forms.pass3);
   const capitalAssetsFindings = evaluateCapitalAssetsLint(input, ruleset);
+  const esppFindings = evaluateEsppLint(input, ruleset, computed?.forms.espp);
   const tier2RentalsPalFindings = evaluateTier2RentalsPalLint(input, ruleset, {
     scheduleE: computed?.forms.scheduleE,
     form8582: computed?.forms.form8582,
@@ -210,6 +223,7 @@ export function lintReturn(
     ...tier1SeQbiCreditsFindings,
     ...obbbaItemizedFindings,
     ...capitalAssetsFindings,
+    ...esppFindings,
     ...tier2RentalsPalFindings,
     ...tier2SurtaxesAmtFindings,
     ...tier3Feie2555Findings,
@@ -290,9 +304,17 @@ export {
   evaluateCapitalAssetsLint,
   checkBoxTermConsistency,
   checkWashSaleAdjustmentSign,
+  checkZeroBasisEquityLot,
   checkSpecialRateBucketsLongTermOnly,
   checkForm8949Exception2StatementAdvisory,
   checkScheduleDTaxWorksheetAdvisory,
+  ESPP_LINT_CODES,
+  evaluateEsppLint,
+  checkEsppDateOrder,
+  checkEsppDiscountLimit,
+  checkEsppW2Reconciliation,
+  checkEsppMissing1099BReportedBasis,
+  checkEsppSchedule1Line8kAdvisory,
   TIER2_RENTALS_PAL_LINT_CODES,
   evaluateTier2RentalsPalLint,
   checkPalLossSuspendedCarryforward,
@@ -343,6 +365,8 @@ export type {
   ObbbaItemizedLintFinding,
   CapitalAssetsLintCode,
   CapitalAssetsLintFinding,
+  EsppLintCode,
+  EsppLintFinding,
   Tier2RentalsPalLintCode,
   Tier2RentalsPalLintFinding,
   Tier2RentalsPalLintContext,

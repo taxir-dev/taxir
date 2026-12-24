@@ -139,7 +139,12 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     ruleset.foreignTaxCredit.topOrdinaryRateBps.authority,
     ruleset.form8606.line10RatioDecimalPlaces.authority,
     ruleset.form8606.iraAnnualContributionLimitUnder50Dollars.authority,
-    ruleset.form8606.iraCatchUpAge50Dollars.authority
+    ruleset.form8606.iraCatchUpAge50Dollars.authority,
+    ruleset.espp.qualifyingGrantHoldingYears.authority,
+    ruleset.espp.qualifyingTransferHoldingYears.authority,
+    ruleset.espp.maxStatutoryDiscountBps.authority,
+    ruleset.espp.form8949CodeBAuthority,
+    ruleset.espp.schedule1Line8kAuthority
   );
 
   for (const formId of FORM_IDS) {

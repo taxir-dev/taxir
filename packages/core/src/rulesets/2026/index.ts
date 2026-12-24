@@ -7,6 +7,7 @@ import { NON_ITEMIZER_CHARITABLE_CAP_2026, STANDARD_DEDUCTION_2026 } from './std
 import {
   CAPITAL_GAINS_2026,
   CHILD_TAX_CREDIT_2026,
+  ESPP_2026,
   HSA_2026,
   QBI_2026,
   SCHEDULE_A_2026,
@@ -42,6 +43,7 @@ export const RULESET_2026: TaxYearRuleset = {
   childTaxCredit: CHILD_TAX_CREDIT_2026,
   hsa: HSA_2026,
   capitalGains: CAPITAL_GAINS_2026,
+  espp: ESPP_2026,
   passiveRental: PASSIVE_RENTAL_2026,
   additionalMedicareTax: ADDITIONAL_MEDICARE_TAX_2026,
   niit: NIIT_2026,

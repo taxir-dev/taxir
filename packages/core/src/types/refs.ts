@@ -18,6 +18,9 @@ export type PayerRef = Brand<string, 'PayerRef'>;
 /** Opaque identifier uniquely referencing a Form 8949 / 1099-B capital asset lot. */
 export type LotRef = Brand<string, 'LotRef'>;
 
+/** Opaque identifier uniquely referencing a Form 3922 / ESPP stock disposition. */
+export type EsppRef = Brand<string, 'EsppRef'>;
+
 /** Opaque identifier uniquely referencing a Schedule C business. */
 export type BizRef = Brand<string, 'BizRef'>;
 
@@ -42,6 +45,7 @@ export type OpaqueRef =
   | EmployerRef
   | PayerRef
   | LotRef
+  | EsppRef
   | BizRef
   | RentalRef
   | DepRef
@@ -57,6 +61,7 @@ export const CANONICAL_REF_KEYS = [
   'w2_ref',
   'f1099r_ref',
   'lot_ref',
+  'espp_ref',
   'biz_ref',
   'rental_ref',
   'dep_ref',
@@ -98,6 +103,11 @@ export function payerRef(value: string): PayerRef {
 /** Validates and brands a `LotRef`. */
 export function lotRef(value: string): LotRef {
   return makeRef<LotRef>(value, 'lot_ref');
+}
+
+/** Validates and brands an `EsppRef`. */
+export function esppRef(value: string): EsppRef {
+  return makeRef<EsppRef>(value, 'espp_ref');
 }
 
 /** Validates and brands a `BizRef`. */

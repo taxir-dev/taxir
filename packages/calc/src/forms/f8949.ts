@@ -19,6 +19,7 @@ import {
   roundCentsToDollars,
 } from '@taxir/core';
 import { createRoundedLineTrace, withAuthorityLine } from '../engine/audit-trace.js';
+import { computeEsppTier1 } from './espp.js';
 
 /** Individual transaction row emitted when non-Exception-1 lots <= `form8949DirectRowLimit` (25). */
 export interface Form8949DirectRow {
@@ -160,9 +161,11 @@ function formatLotDateAcquired(lot: CapitalAssetLot): string {
  */
 export function computeForm8949Tier1(
   input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset = getRuleset(input.taxYear)
+  ruleset: TaxYearRuleset = getRuleset(input.taxYear),
+  precomputedEsppLots?: readonly CapitalAssetLot[]
 ): Form8949Tier1Result {
-  const rawLots = input.income.capitalAssets?.lots ?? [];
+  const esppLots = precomputedEsppLots ?? computeEsppTier1(input, ruleset).syntheticForm8949Lots;
+  const rawLots = [...(input.income.capitalAssets?.lots ?? []), ...esppLots];
   const sortedLots = [...rawLots].sort((a, b) =>
     compareUtf16CodeUnits(a.lot_ref, b.lot_ref)
   );

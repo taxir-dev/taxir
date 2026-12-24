@@ -7,6 +7,7 @@ import { NON_ITEMIZER_CHARITABLE_CAP_2025, STANDARD_DEDUCTION_2025 } from './std
 import {
   CAPITAL_GAINS_2025,
   CHILD_TAX_CREDIT_2025,
+  ESPP_2025,
   HSA_2025,
   QBI_2025,
   SCHEDULE_A_2025,
@@ -42,6 +43,7 @@ export const RULESET_2025: TaxYearRuleset = {
   childTaxCredit: CHILD_TAX_CREDIT_2025,
   hsa: HSA_2025,
   capitalGains: CAPITAL_GAINS_2025,
+  espp: ESPP_2025,
   passiveRental: PASSIVE_RENTAL_2025,
   additionalMedicareTax: ADDITIONAL_MEDICARE_TAX_2025,
   niit: NIIT_2025,

@@ -74,6 +74,33 @@
       "sha256": "f101524ccd4473d444ce427bb49728f6a836b5f3d72f32c96f8e66962ce36ced",
       "archivePath": "sources/archive/sha256/f101524ccd4473d444ce427bb49728f6a836b5f3d72f32c96f8e66962ce36ced.pdf",
       "lastCheckedAt": "2026-12-24"
+    },
+    "irs-f3922": {
+      "title": "IRS Form 3922 — Transfer of Stock Acquired Through an Employee Stock Purchase Plan Under Section 423(c) (Rev. April 2025, continuous use)",
+      "authorityType": "IRS_FORM_FINAL",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/f3922.pdf",
+      "status": "IRS_FINAL",
+      "sha256": "98077229f4efb9d964caedd171847e6d6b8ae4b0a3cce60089410e9fb47f7164",
+      "archivePath": "sources/archive/sha256/98077229f4efb9d964caedd171847e6d6b8ae4b0a3cce60089410e9fb47f7164.pdf",
+      "lastCheckedAt": "2026-12-24"
+    },
+    "irs-i3921-3922": {
+      "title": "IRS Instructions for Forms 3921 and 3922 (Rev. April 2025, continuous use)",
+      "authorityType": "IRS_FORM_FINAL",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/i3921.pdf",
+      "status": "IRS_FINAL",
+      "sha256": "b2542664d5fe2eef17fa3fe233ff4dbff6595d746a4633567d830ca7bbee9538",
+      "archivePath": "sources/archive/sha256/b2542664d5fe2eef17fa3fe233ff4dbff6595d746a4633567d830ca7bbee9538.pdf",
+      "lastCheckedAt": "2026-12-24"
+    },
+    "irs-i8949": {
+      "title": "IRS Instructions for Form 8949 — Sales and Other Dispositions of Capital Assets (Code B Basis Adjustments)",
+      "authorityType": "IRS_FORM_FINAL",
+      "canonicalUrl": "https://www.irs.gov/pub/irs-pdf/i8949.pdf",
+      "status": "IRS_FINAL",
+      "sha256": "f077991c83b086810c46cbad3755e0f126cb8dfd88cf8bf8ab2d5605d6e7ab45",
+      "archivePath": "sources/archive/sha256/f077991c83b086810c46cbad3755e0f126cb8dfd88cf8bf8ab2d5605d6e7ab45.pdf",
+      "lastCheckedAt": "2026-12-24"
     }
   }
 }

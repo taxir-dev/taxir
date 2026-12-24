@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   TaxIRReturnInputSchema,
   cents,
+  esppRef,
   lotRef,
   payerRef,
   type CapitalAssetLot,
 } from '@taxir/core';
 import { renderForm1040Pdf } from '../src/forms/f1040.js';
 import {
+  buildEsppReconciliationSpecs,
   renderTier1SupportingStatementsPdf,
   type ScheduleBPayerStatementRow,
 } from '../src/forms/tier1-statements.js';
@@ -243,5 +245,92 @@ describe('Form 8949 Exception 2 & Tier 1 PDF Supporting Statements', () => {
     expect(schCTokens).toContain('Form 1040 — Supporting Statement: Schedule C');
     expect(schCTokens).toContain('Statement 3 of 3');
     expect(schCTokens).toContain('3,000');
+  });
+
+  it('renders ESPP reconciliation statement and merges synthesized ESPP Form 8949 Code B lots', async () => {
+    const returnInput = TaxIRReturnInputSchema.parse({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [],
+        interest1099: [],
+        dividends1099: [],
+        esppDispositions: [
+          {
+            espp_ref: esppRef('espp_pdf_1'),
+            payer_ref: payerRef('brok_1'),
+            owner: 'TAXPAYER',
+            securitySymbolOrDesc: 'ACME',
+            dateOptionGranted: '2023-01-01',
+            dateOptionExercised: '2024-06-30',
+            dateSold: '2025-07-01',
+            grantDateFmvPerShareCents: cents(10_000),
+            exerciseDateFmvPerShareCents: cents(12_000),
+            exercisePricePerShareCents: cents(8_500),
+            sharesSoldMicros: 100_000_000, // 100 shares -> $1,500 ord inc, $5,000 cap gain
+            proceedsCents: cents(1_500_000),
+            receivedForm1099BInd: true,
+            basisReportedToIrsInd: true,
+            reported1099BCostBasisCents: cents(850_000),
+            washSaleDisallowedCents: cents(0),
+            ordinaryIncomeIncludedInW2Box1Ind: false,
+          },
+        ],
+      },
+    });
+
+    const esppSpecs = buildEsppReconciliationSpecs(returnInput);
+    expect(esppSpecs).toHaveLength(1);
+    expect(esppSpecs[0]?.formTitle).toBe('ESPP IRC § 423 Reconciliation');
+    expect(esppSpecs[0]?.rows).toHaveLength(1);
+    expect(esppSpecs[0]?.totalsRow?.[0]).toBe('TOTAL');
+
+    const f1040 = await renderForm1040Pdf(
+      {
+        filingStatus: 'SINGLE',
+        line7aCapitalGainOrLoss: 5_000,
+        line8AdditionalIncome: 1_500,
+        line9TotalIncome: 6_500,
+        line11aAdjustedGrossIncome: 6_500,
+        line12eDeductions: 16_100,
+        line15TaxableIncome: 0,
+        line16Tax: 0,
+        line24TotalTax: 0,
+      },
+      { mode: 'draft_watermarked' }
+    );
+
+    const assembled = await renderTier1SupportingStatementsPdf(
+      {
+        taxYear: 2026,
+        returnInput,
+        primaryParts: [
+          {
+            formId: 'f1040',
+            attachmentOrder: 1,
+            primaryPdfBytes: f1040.primaryPdfBytes,
+          },
+        ],
+      },
+      { mode: 'draft_watermarked' }
+    );
+
+    expect(assembled.statementPageCount).toBe(2);
+    expect(assembled.pageCount).toBe(4);
+
+    const f8949Tokens = await extractPageTextTokens(assembled.pdfBytes, 2);
+    const f8949Text = f8949Tokens.join(' ');
+    expect(f8949Text).toContain('Form 1040 — Supporting Statement: Form 8949');
+    expect(f8949Text).toContain('espp_pdf_1');
+    expect(f8949Text).toContain('B');
+
+    const esppTokens = await extractPageTextTokens(assembled.pdfBytes, 3);
+    const esppText = esppTokens.join(' ');
+    expect(esppText).toContain('Form 1040 — Supporting Statement: ESPP IRC § 423 Reconciliation');
+    expect(esppText).toContain('espp_pdf_1');
+    expect(esppText).toContain('TOTAL');
+    expect(esppText).toContain('15,000');
+    expect(esppText).toContain('1,500');
+    expect(esppText).toContain('5,000');
   });
 });

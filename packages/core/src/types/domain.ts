@@ -54,6 +54,7 @@ export const FORM_IDS = [
   'SCH_SE',
   'SCH_8812',
   'F8949',
+  'F3922',
   'F8995',
   'F8995A',
   'F8889',

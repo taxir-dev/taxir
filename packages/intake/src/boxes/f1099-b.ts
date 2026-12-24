@@ -252,7 +252,14 @@ export function get1099BBoxCatalog(
       required: true,
       targetForms: ['F8949', 'SCH_D'],
       targetFormLines: ['Form 8949 Column (e)', 'Schedule D Column (e)'],
-      guardrails: [],
+      guardrails: [
+        {
+          lintCode: 'WARN_F8949_ZERO_BASIS_EQUITY_LOT',
+          severity: 'WARNING',
+          condition:
+            'assetClass === "equity" && proceedsCents > 0 && costBasisCents === 0 && adjustmentAmtCents === 0',
+        },
+      ],
       authorityRef: f8949Auth(
         'Form 8949 Column (e)',
         'IRC § 1012; Form 1099-B Box 1e; Form 8949 Instructions Column (e)'

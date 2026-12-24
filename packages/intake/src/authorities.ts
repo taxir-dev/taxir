@@ -14,7 +14,14 @@ export const INTAKE_VERIFIED_BY = {
 
 export const INTAKE_VERIFIED_AT = '2026-12-18' as const;
 
-export type IntakeAuthoritySourceKind = 'form1040' | 'sch1a' | 'obbba' | 'oasdi' | 'revproc';
+export type IntakeAuthoritySourceKind =
+  | 'form1040'
+  | 'form3922'
+  | 'form8949'
+  | 'sch1a'
+  | 'obbba'
+  | 'oasdi'
+  | 'revproc';
 
 /**
  * Returns the canonical Tier-1 `AuthorityRef` registered for `formId` in the
@@ -37,7 +44,13 @@ export function makeFormLineAuthority(
   let sourceId: string;
   let status: AuthorityStatus;
 
-  if (taxYear === 2026) {
+  if (sourceKind === 'form3922') {
+    sourceId = 'irs-i3921-3922';
+    status = 'IRS_FINAL';
+  } else if (sourceKind === 'form8949') {
+    sourceId = 'irs-i8949';
+    status = 'IRS_FINAL';
+  } else if (taxYear === 2026) {
     switch (sourceKind) {
       case 'sch1a':
         sourceId = 'irs-sch1a-2026-draft';

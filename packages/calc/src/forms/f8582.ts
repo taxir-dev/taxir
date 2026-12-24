@@ -31,6 +31,7 @@ import {
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
+import { computeEsppTier1 } from './espp.js';
 import { compute1099RTier1 } from './f1099-r.js';
 import { computeForm8889Tier1 } from './f8889.js';
 import { computeForm8949Tier1 } from './f8949.js';
@@ -111,7 +112,8 @@ function computePreScheduleEAgiDollars(
   );
 
   const r1099 = compute1099RTier1(input, roundingMode);
-  const f8949 = computeForm8949Tier1(input, ruleset);
+  const espp = computeEsppTier1(input, ruleset, roundingMode);
+  const f8949 = computeForm8949Tier1(input, ruleset, espp.syntheticForm8949Lots);
   const schD = computeScheduleDTier1(input, ruleset, f8949.summary);
   const line7a = schD.isAttached
     ? schD.form1040Line7aCapitalGainOrLossDollars
@@ -129,7 +131,8 @@ function computePreScheduleEAgiDollars(
     r1099.line5bTaxablePensionsAnnuitiesDollars,
     line7a,
     schC.totalNetProfitOrLossDollars,
-    f8889.taxableDistributionsDollars
+    f8889.taxableDistributionsDollars,
+    espp.schedule1Line8kStockOptionsDollars
   );
 
   const totalAdjustments = addDollars(

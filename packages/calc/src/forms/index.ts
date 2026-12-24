@@ -10,6 +10,7 @@ export * from './sch-a.js';
 export * from './sch-1a-part5.js';
 export * from './pass3-deductions.js';
 export * from './f8949.js';
+export * from './espp.js';
 export * from './sch-d.js';
 export * from './sch-d-worksheet.js';
 export * from './sch-e.js';

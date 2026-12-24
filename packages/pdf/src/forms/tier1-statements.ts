@@ -1,3 +1,4 @@
+import { computeEsppTier1 } from '@taxir/calc';
 import {
   TAX_YEAR,
   centsFromBigInt,
@@ -395,8 +396,79 @@ function deriveScheduleAFromReturnInput(input: TaxIRReturnInput): ScheduleASuppo
 }
 
 /**
+ * Builds an overflow statement table summarizing ESPP IRC § 423 ordinary income,
+ * W-2 Box 1 vs. Schedule 1 Line 8k allocation, adjusted basis, and Form 8949 Code `B`/`W`
+ * adjustments for every disposition in `returnInput.income.esppDispositions`.
+ */
+export function buildEsppReconciliationSpecs(
+  returnInput: TaxIRReturnInput
+): OverflowTableSpec[] {
+  const rawDispositions = returnInput.income.esppDispositions ?? [];
+  if (rawDispositions.length === 0) {
+    return [];
+  }
+
+  const espp = computeEsppTier1(returnInput);
+  const rows: string[][] = espp.details.map(({ disposition, computed }) => [
+    computed.espp_ref,
+    `${computed.dispositionType === 'QUALIFYING' ? 'Q' : 'D'} / ${computed.term === 'LONG_TERM' ? 'LT' : 'ST'}`,
+    `${computed.form8949BoxCategory}${computed.form8949AdjustmentCodes.length > 0 ? ` (${computed.form8949AdjustmentCodes.join(',')})` : ''}`,
+    formatWholeDollars(roundCentsToDollars(disposition.proceedsCents)),
+    formatWholeDollars(computed.ordinaryIncomeDollars),
+    formatWholeDollars(roundCentsToDollars(computed.schedule1Line8kAdditionCents)),
+    formatWholeDollars(roundCentsToDollars(computed.adjustedBasisCents)),
+    formatWholeDollars(computed.capitalGainOrLossDollars),
+  ]);
+
+  const totalProceeds = formatWholeDollars(
+    roundCentsToDollars(
+      centsFromBigInt(
+        espp.details.reduce((sum, item) => sum + BigInt(item.disposition.proceedsCents), 0n)
+      )
+    )
+  );
+  const totalOrd = formatWholeDollars(espp.totalOrdinaryIncomeDollars);
+  const totalLine8k = formatWholeDollars(espp.schedule1Line8kStockOptionsDollars);
+  const totalCapGain = formatWholeDollars(espp.totalCapitalGainOrLossDollars);
+
+  return [
+    {
+      formTitle: 'ESPP IRC § 423 Reconciliation',
+      taxYear: returnInput.taxYear,
+      subtitle: 'Form 3922 Basis Reconciliation & Schedule 1 Line 8k Statement',
+      columns: [
+        { header: 'ESPP Ref', widthRatio: 0.16, align: 'left' },
+        { header: 'Type/Term', widthRatio: 0.10, align: 'center' },
+        { header: '8949 Box', widthRatio: 0.12, align: 'center' },
+        { header: 'Proceeds', widthRatio: 0.13, align: 'right' },
+        { header: 'Ord. Inc.', widthRatio: 0.12, align: 'right' },
+        { header: 'Sch 1 8k', widthRatio: 0.12, align: 'right' },
+        { header: 'Adj. Basis', widthRatio: 0.13, align: 'right' },
+        { header: 'Cap. G/L', widthRatio: 0.12, align: 'right' },
+      ],
+      rows,
+      totalsRow: [
+        'TOTAL',
+        `${espp.dispositions.length} lot(s)`,
+        '',
+        totalProceeds,
+        totalOrd,
+        totalLine8k,
+        '',
+        totalCapGain,
+      ],
+      footnotes: [
+        `TY ${returnInput.taxYear} Form 3922 reconciliation (IRC § 423(c) / § 421(b)). Unreported ordinary income not in W-2 Box 1 flows to Schedule 1 Line 8k ("Stock options").`,
+        'Adjusted basis = purchase cost + ordinary income. Form 8949 Code B adjusts covered broker basis; Code W records IRC § 1091 wash-sale disallowances.',
+      ],
+    },
+  ];
+}
+
+/**
  * Generates vector continuation statement PDFs for Tier 1 schedules (Schedule A, Schedule B
- * > 14 payers, Schedule C Part V > 5 expenses, and Form 8949 Exception 2) using `PdfAssembler`.
+ * > 14 payers, Schedule C Part V > 5 expenses, Form 8949 Exception 2, and ESPP reconciliation)
+ * using `PdfAssembler`.
  */
 export async function renderTier1SupportingStatementsPdf(
   input: Tier1SupportingStatementsInput,
@@ -430,19 +502,32 @@ export async function renderTier1SupportingStatementsPdf(
     includeUnderLimit: input.includeUnderLimitStatements,
   });
 
-  const f8949Lots =
-    input.form8949ExceptionLots ?? input.returnInput?.income.capitalAssets?.lots ?? [];
+  const esppResult =
+    input.form8949ExceptionLots === undefined && input.returnInput !== undefined
+      ? computeEsppTier1(input.returnInput)
+      : undefined;
+  const f8949Lots: readonly CapitalAssetLot[] =
+    input.form8949ExceptionLots ??
+    (input.returnInput !== undefined
+      ? [
+          ...(input.returnInput.income.capitalAssets?.lots ?? []),
+          ...(esppResult?.syntheticForm8949Lots ?? []),
+        ]
+      : []);
   const f8949Specs =
     f8949Lots.length > 0
       ? buildForm8949ExceptionStatementSpecs(f8949Lots, { taxYear }).specs
       : [];
+  const esppSpecs =
+    input.returnInput !== undefined ? buildEsppReconciliationSpecs(input.returnInput) : [];
 
-  // IRS attachment order: Schedule A, Schedule B, Schedule C, Form 8949 Exception 2
+  // IRS attachment order: Schedule A, Schedule B, Schedule C, Form 8949 Exception 2, ESPP reconciliation
   const specs: OverflowTableSpec[] = [
     ...schASpecs,
     ...schBSpecs,
     ...schCSpecs,
     ...f8949Specs,
+    ...esppSpecs,
   ];
 
   const primaryParts = input.primaryParts ?? [];

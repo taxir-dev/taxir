@@ -69,6 +69,9 @@ export const PayerRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'PayerR
 /** Opaque `lot_ref` identifier schema. */
 export const LotRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'LotRef'>();
 
+/** Opaque `espp_ref` identifier schema. */
+export const EsppRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'EsppRef'>();
+
 /** Opaque `biz_ref` identifier schema. */
 export const BizRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'BizRef'>();
 

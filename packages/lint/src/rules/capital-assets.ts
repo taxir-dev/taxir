@@ -17,6 +17,7 @@ export const CAPITAL_ASSETS_LINT_CODES = [
   'ERR_F8949_SPECIAL_RATE_BUCKET_SHORT_TERM',
   'INFO_F8949_EXCEPTION_2_STATEMENT_REQUIRED',
   'INFO_SCH_D_TAX_WORKSHEET_REQUIRED',
+  'WARN_F8949_ZERO_BASIS_EQUITY_LOT',
 ] as const;
 
 export type CapitalAssetsLintCode = (typeof CAPITAL_ASSETS_LINT_CODES)[number];
@@ -227,6 +228,41 @@ export function checkScheduleDTaxWorksheetAdvisory(
 }
 
 /**
+ * Warns (`WARN_F8949_ZERO_BASIS_EQUITY_LOT`) when an equity lot reports positive proceeds
+ * with `$0` cost basis and `$0` adjustment amount—a common symptom of unadjusted ESPP/RSU
+ * Form 1099-B basis that leads to double taxation.
+ */
+export function checkZeroBasisEquityLot(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset
+): CapitalAssetsLintFinding[] {
+  const lots = input.income.capitalAssets?.lots ?? [];
+  const findings: CapitalAssetsLintFinding[] = [];
+
+  lots.forEach((lot, idx) => {
+    if (
+      lot.assetClass === 'equity' &&
+      lot.proceedsCents > 0 &&
+      lot.costBasisCents === 0 &&
+      lot.adjustmentAmtCents === 0
+    ) {
+      findings.push({
+        code: 'WARN_F8949_ZERO_BASIS_EQUITY_LOT',
+        severity: 'WARNING',
+        message: `Form 8949 equity lot (${lot.lot_ref}) has positive proceeds (${lot.proceedsCents} cents) with $0 costBasisCents and $0 adjustmentAmtCents. Verify whether ESPP/RSU or equity compensation basis should be adjusted using Form 8949 code "B".`,
+        pointers: [
+          `/income/capitalAssets/lots/${idx}/costBasisCents`,
+          `/income/capitalAssets/lots/${idx}/adjustmentAmtCents`,
+        ],
+        authorityRef: ruleset.espp.form8949CodeBAuthority,
+      });
+    }
+  });
+
+  return findings;
+}
+
+/**
  * Evaluates all Wave 2C capital-assets validation checks and advisories across Form 8949
  * lots and 1099-DIV special-rate capital gain distributions.
  */
@@ -238,6 +274,7 @@ export function evaluateCapitalAssetsLint(
     ...checkBoxTermConsistency(input, ruleset),
     ...checkWashSaleAdjustmentSign(input, ruleset),
     ...checkSpecialRateBucketsLongTermOnly(input, ruleset),
+    ...checkZeroBasisEquityLot(input, ruleset),
   ];
 
   const exception2Info = checkForm8949Exception2StatementAdvisory(input, ruleset);

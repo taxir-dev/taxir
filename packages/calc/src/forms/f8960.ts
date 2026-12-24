@@ -34,6 +34,7 @@ import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import { compute1099RTier1 } from './f1099-r.js';
+import { computeEsppTier1 } from './espp.js';
 import { computeForm8889Tier1 } from './f8889.js';
 import { computeForm8949Tier1 } from './f8949.js';
 import { computeForm8995Tier1 } from './f8995.js';
@@ -201,7 +202,8 @@ export function computeTier2BaselineIncomeSnapshot(
   ).outputDollars;
 
   const form1099R = compute1099RTier1(input, roundingMode);
-  const form8949 = computeForm8949Tier1(input, ruleset);
+  const espp = computeEsppTier1(input, ruleset, roundingMode);
+  const form8949 = computeForm8949Tier1(input, ruleset, espp.syntheticForm8949Lots);
   const initialSchD = computeScheduleDTier1(input, ruleset, form8949.summary);
   const line7aBeforeCarryover = initialSchD.isAttached
     ? initialSchD.form1040Line7aCapitalGainOrLossDollars
@@ -228,7 +230,8 @@ export function computeTier2BaselineIncomeSnapshot(
       form1099R.line5bTaxablePensionsAnnuitiesDollars,
       line7aBeforeCarryover,
       scheduleC.totalNetProfitOrLossDollars,
-      form8889.taxableDistributionsDollars
+      form8889.taxableDistributionsDollars,
+      espp.schedule1Line8kStockOptionsDollars
     ),
     totalAdjustmentsDollars
   );
@@ -241,6 +244,7 @@ export function computeTier2BaselineIncomeSnapshot(
 
   const dependentEarnedIncome = addDollars(
     line1zTotalWagesDollars,
+    espp.schedule1Line8kStockOptionsDollars,
     maxDollars(
       ZERO_DOLLARS,
       subDollars(scheduleC.totalNetProfitOrLossDollars, scheduleSE.halfSeDeductionDollars)

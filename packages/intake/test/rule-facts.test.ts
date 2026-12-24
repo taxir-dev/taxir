@@ -55,6 +55,7 @@ describe('getRuleFacts authoritative threshold and rule cards', () => {
           'ftc',
           'fatca_8938',
           'form_8606',
+          'espp',
         ])
       );
 

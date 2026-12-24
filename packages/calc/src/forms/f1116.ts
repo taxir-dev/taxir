@@ -354,7 +354,8 @@ export function computeForm1116Tier3(
     input.income.retirement1099R.length > 0 ||
     input.income.scheduleC.length > 0 ||
     input.income.scheduleERentals.length > 0 ||
-    (input.income.capitalAssets?.lots.length ?? 0) > 0;
+    (input.income.capitalAssets?.lots.length ?? 0) > 0 ||
+    (input.income.esppDispositions?.length ?? 0) > 0;
 
   const isSyntheticMinimalOverride =
     !hasIncomeSlips &&
@@ -631,6 +632,7 @@ export function computeForm1116Tier3(
     params.worldwideNetLtcgDollars === undefined &&
     params.scheduleD === undefined &&
     input.income.capitalAssets === undefined &&
+    (input.income.esppDispositions?.length ?? 0) === 0 &&
     input.income.dividends1099.length === 0;
 
   const qdcgtwForRateDiff =

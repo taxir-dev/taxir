@@ -248,6 +248,15 @@ export interface Form8606Rules {
   readonly iraCatchUpAge50Dollars: AuthoritativeValue<WholeDollars>;
 }
 
+/** IRC § 423 / Form 3922 Employee Stock Purchase Plan (ESPP) parameters (Tier 1). */
+export interface EsppRules {
+  readonly qualifyingGrantHoldingYears: AuthoritativeValue<number>;
+  readonly qualifyingTransferHoldingYears: AuthoritativeValue<number>;
+  readonly maxStatutoryDiscountBps: AuthoritativeValue<RateBps>;
+  readonly form8949CodeBAuthority: AuthorityRef;
+  readonly schedule1Line8kAuthority: AuthorityRef;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -265,6 +274,7 @@ export interface TaxYearRuleset {
   readonly childTaxCredit: ChildTaxCreditRules;
   readonly hsa: HsaRules;
   readonly capitalGains: CapitalGainsRules;
+  readonly espp: EsppRules;
   readonly passiveRental: PassiveRentalRules;
   readonly additionalMedicareTax: AdditionalMedicareTaxRules;
   readonly niit: NiitRules;

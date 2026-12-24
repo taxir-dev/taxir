@@ -2,6 +2,7 @@ import { rateBps, wholeDollars } from '../../types/index.js';
 import type {
   CapitalGainsRules,
   ChildTaxCreditRules,
+  EsppRules,
   HsaRules,
   QbiRules,
   ScheduleARules,
@@ -225,4 +226,33 @@ export const CAPITAL_GAINS_2025: CapitalGainsRules = {
   unrecapturedSec1250RateBps: { value: rateBps(2_500), authority: capGains2025Authority },
   collectibles28PctRateBps: { value: rateBps(2_800), authority: capGains2025Authority },
   form8949DirectRowLimit: { value: 25, authority: capGains2025Authority },
+};
+
+const espp2025StatuteAuthority = auth2025({
+  citation: 'IRC § 423(a)(1), § 423(b)(6), § 423(c); Instructions for Forms 3921 and 3922 (Rev. April 2025)',
+  sourceId: 'irs-i3921-3922',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 3922 Boxes 1–8',
+});
+
+const espp2025Form8949CodeBAuthority = auth2025({
+  citation: 'Form 8949 Instructions (Columns (e)–(g), Code B — Incorrect Basis on Form 1099-B)',
+  sourceId: 'irs-i8949',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 8949 Columns (e)–(g), Code B',
+});
+
+const espp2025Sch1Line8kAuthority = auth2025({
+  citation: 'IRC § 423(c), § 421(b); Form 1040 (2025) Instructions, Schedule 1 Line 8k',
+  sourceId: 'irs-f1040-2025-inst',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Schedule 1 Line 8k',
+});
+
+export const ESPP_2025: EsppRules = {
+  qualifyingGrantHoldingYears: { value: 2, authority: espp2025StatuteAuthority },
+  qualifyingTransferHoldingYears: { value: 1, authority: espp2025StatuteAuthority },
+  maxStatutoryDiscountBps: { value: rateBps(1_500), authority: espp2025StatuteAuthority },
+  form8949CodeBAuthority: espp2025Form8949CodeBAuthority,
+  schedule1Line8kAuthority: espp2025Sch1Line8kAuthority,
 };

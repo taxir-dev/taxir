@@ -6,6 +6,7 @@ export * from './dividends1099.js';
 export * from './retirement1099r.js';
 export * from './schedule-c.js';
 export * from './capital-assets.js';
+export * from './espp.js';
 export * from './adjustments.js';
 export * from './deductions.js';
 export * from './payments.js';

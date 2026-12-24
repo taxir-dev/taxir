@@ -1,5 +1,8 @@
-import type { BizRef, OwnerRole, WholeDollars } from '../types/index.js';
-import type { Form8949BoxCategory } from '../schemas/slices/capital-assets.js';
+import type { BizRef, Cents, EsppRef, OwnerRole, WholeDollars } from '../types/index.js';
+import type {
+  CapitalGainTerm,
+  Form8949BoxCategory,
+} from '../schemas/slices/capital-assets.js';
 
 /** Convergence metadata emitted by `@taxir/calc` bounded fixed-point solvers (max 10 iterations). */
 export interface FixedPointConvergenceResult {
@@ -168,6 +171,38 @@ export interface ComputedScheduleDTier1 {
   readonly requiresScheduleDTaxWorksheet: boolean;
 }
 
+/** Classification of an IRC § 423 ESPP stock disposition. */
+export type EsppDispositionType = 'QUALIFYING' | 'DISQUALIFYING';
+
+/** Computed per-lot IRC § 423 ESPP disposition breakdown preserving exact cents. */
+export interface ComputedEsppDispositionLot {
+  readonly espp_ref: EsppRef;
+  readonly dispositionType: EsppDispositionType;
+  readonly term: CapitalGainTerm;
+  readonly form8949BoxCategory: Form8949BoxCategory;
+  readonly purchaseCostCents: Cents;
+  readonly ordinaryIncomeCents: Cents;
+  readonly w2ReportedOrdinaryIncomeCents: Cents;
+  readonly schedule1Line8kAdditionCents: Cents;
+  readonly adjustedBasisCents: Cents;
+  readonly form8949ReportedBasisCents: Cents;
+  readonly form8949AdjustmentCodes: readonly string[];
+  readonly form8949AdjustmentAmtCents: Cents;
+  readonly capitalGainOrLossCents: Cents;
+  readonly ordinaryIncomeDollars: WholeDollars;
+  readonly capitalGainOrLossDollars: WholeDollars;
+}
+
+/** Aggregated Form 3922 / IRC § 423 ESPP disposition output (Tier 1). */
+export interface ComputedEsppSummaryTier1 {
+  readonly isAttached: boolean;
+  readonly dispositions: readonly ComputedEsppDispositionLot[];
+  readonly totalOrdinaryIncomeDollars: WholeDollars;
+  readonly w2ReportedOrdinaryIncomeDollars: WholeDollars;
+  readonly schedule1Line8kStockOptionsDollars: WholeDollars;
+  readonly totalCapitalGainOrLossDollars: WholeDollars;
+}
+
 /** Schedule 1 (Form 1040) additional income & adjustments summary (Tier 1 + Tier 2). */
 export interface ComputedSchedule1Tier1 {
   readonly isAttached: boolean;
@@ -175,6 +210,7 @@ export interface ComputedSchedule1Tier1 {
   readonly line5RentalRealEstateRoyaltiesDollars?: WholeDollars;
   readonly line8dForeignEarnedIncomeExclusionDollars?: WholeDollars;
   readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
+  readonly line8kStockOptionsDollars?: WholeDollars;
   readonly line10TotalAdditionalIncomeDollars: WholeDollars;
   readonly line13HsaDeductionDollars: WholeDollars;
   readonly line15DeductiblePartOfSeTaxDollars: WholeDollars;

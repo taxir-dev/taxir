@@ -9,6 +9,7 @@ import {
   DeductionsSchema,
   DependentSchema,
   Dividends1099Schema,
+  EsppDispositionSchema,
   Form1116SliceSchema,
   Form2555FilingSchema,
   Form4868ExtensionSchema,
@@ -60,6 +61,7 @@ export const TaxIRIncomeSchema = z
     scheduleC: z.array(ScheduleCSchema).default([]),
     scheduleERentals: z.array(ScheduleERentalPropertySchema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
+    esppDispositions: z.array(EsppDispositionSchema).default([]),
   })
   .strict();
 
@@ -83,6 +85,7 @@ export const TaxIRReturnInputSchema = z
       retirement1099R: [],
       scheduleC: [],
       scheduleERentals: [],
+      esppDispositions: [],
     }),
     selfEmployment: ScheduleSEOptionsSchema.optional(),
     passiveActivity: PassiveActivityOptionsSchema.optional(),
@@ -128,6 +131,24 @@ export const TaxIRReturnInputSchema = z
         ['income', 'capitalAssets', 'lots'],
         ctx
       );
+    }
+    enforceUniqueRefs(
+      data.income.esppDispositions,
+      'espp_ref',
+      ['income', 'esppDispositions'],
+      ctx
+    );
+    if (data.income.capitalAssets !== undefined && data.income.esppDispositions.length > 0) {
+      const lotRefs = new Set<string>(data.income.capitalAssets.lots.map((lot) => lot.lot_ref));
+      data.income.esppDispositions.forEach((espp, index) => {
+        if (lotRefs.has(espp.espp_ref)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'esppDispositions', index, 'espp_ref'],
+            message: `espp_ref "${espp.espp_ref}" collides with existing capitalAssets lot_ref`,
+          });
+        }
+      });
     }
 
     if (data.form2555 !== undefined) {

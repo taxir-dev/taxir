@@ -10,6 +10,7 @@ import type {
 } from '../types/index.js';
 import type {
   Computed1099RSummaryTier1,
+  ComputedEsppSummaryTier1,
   ComputedForm8889Tier1,
   ComputedForm8949Tier1,
   ComputedForm8995Tier1,
@@ -190,6 +191,7 @@ export interface ComputedFederalReturn {
     readonly form8889?: ComputedForm8889Tier1;
     readonly form1099R?: Computed1099RSummaryTier1;
     readonly form8949?: ComputedForm8949Tier1;
+    readonly espp?: ComputedEsppSummaryTier1;
     readonly scheduleD?: ComputedScheduleDTier1;
     readonly scheduleE?: ComputedScheduleETier2;
     readonly form8582?: ComputedForm8582Tier2;
@@ -256,6 +258,12 @@ export const OTHER_LINT_CODES = [
   'ERR_F8949_SPECIAL_RATE_BUCKET_SHORT_TERM',
   'INFO_F8949_EXCEPTION_2_STATEMENT_REQUIRED',
   'INFO_SCH_D_TAX_WORKSHEET_REQUIRED',
+  'WARN_F8949_ZERO_BASIS_EQUITY_LOT',
+  'ERR_ESPP_INVALID_DATE_ORDER',
+  'WARN_ESPP_DISCOUNT_EXCEEDS_15_PCT',
+  'WARN_ESPP_W2_ORDINARY_INCOME_MISMATCH',
+  'WARN_ESPP_MISSING_1099B_REPORTED_BASIS',
+  'INFO_ESPP_SCHEDULE_1_LINE_8K_APPLIED',
   'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
   'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
   'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',

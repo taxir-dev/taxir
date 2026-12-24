@@ -24,6 +24,7 @@ export type SourceDocumentType =
   | '1099_INT'
   | '1099_DIV'
   | '1099_B'
+  | 'FORM_3922'
   | '1099_NEC'
   | '1099_MISC'
   | '1099_R'
@@ -113,12 +114,14 @@ export interface IntakeSignals {
   readonly hasMedicalExpenses?: boolean;
   readonly hasValidSsnForSeniorDeduction?: boolean;
   readonly spouseHasValidSsnForSeniorDeduction?: boolean;
-  // Wave 2C: Capital Assets (Form 8949 / Schedule D)
+  // Wave 2C: Capital Assets (Form 8949 / Schedule D) & ESPP (Form 3922)
   readonly hasPriorYearCapitalLossCarryover?: boolean;
   readonly hasNonCoveredOrAdjustedTrades?: boolean;
   readonly nonException1LotCount?: number;
   readonly has1099DivCapGainDistributions?: boolean;
   readonly hasUnrecapturedSec1250OrCollectibles28PctGain?: boolean;
+  readonly hasEsppDispositions3922?: boolean;
+  readonly hasEsppOrdinaryIncomeNotInW2?: boolean;
   // Wave 3 Tier 2: Schedule E Rentals / Form 8582 PAL, Forms 8959 / 8960 / 6251 / 4868
   readonly rentalPropertyCount?: number;
   readonly hasPassiveRentalLosses?: boolean;
@@ -231,6 +234,7 @@ export type BoxCatalogDocType =
   | '1099_R'
   | '1098'
   | '1099_B'
+  | 'FORM_3922'
   | 'CHARITABLE_RECEIPT'
   | 'PAYMENT_RECORD';
 
@@ -251,6 +255,7 @@ export type BoxUnitSemantic =
   | 'CapitalAssetClass'
   | 'RentalPropertyType'
   | 'Days'
+  | 'MicroShares'
   | 'Text';
 
 /** Guardrail trigger attached to an information-return box in the box catalog. */
@@ -332,6 +337,7 @@ export const RULE_FACT_TOPICS = [
   'ftc',
   'fatca_8938',
   'form_8606',
+  'espp',
 ] as const;
 
 /** Topic union for `getRuleFacts`. */

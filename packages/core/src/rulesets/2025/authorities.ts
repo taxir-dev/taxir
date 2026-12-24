@@ -17,7 +17,10 @@ export function auth2025(params: {
     | 'irs-f1040-2025-inst'
     | 'rev-proc-2024-25'
     | 'irs-notice-2024-80'
-    | 'irs-notice-2025-16';
+    | 'irs-notice-2025-16'
+    | 'irs-f3922'
+    | 'irs-i3921-3922'
+    | 'irs-i8949';
   status: AuthorityStatus;
   irsFormLine?: string;
 }): AuthorityRef {

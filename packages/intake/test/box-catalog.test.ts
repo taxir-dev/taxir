@@ -19,6 +19,7 @@ import {
   F1099_DIV_BOX_CATALOG,
   F1099_INT_BOX_CATALOG,
   F1099_R_BOX_CATALOG,
+  F3922_BOX_CATALOG,
   getBoxByPointerPattern,
   getBoxCatalog,
   getBoxesForDocument,
@@ -91,6 +92,16 @@ describe('Tier 0 authoritative box catalog', () => {
     );
     expect(F1099_DIV_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
       expectedDivPointers.sort()
+    );
+
+    const expectedEsppPointers: string[] = [];
+    collectLeafPointersFromSchema(
+      incomeProps.esppDispositions!,
+      '/income/esppDispositions',
+      expectedEsppPointers
+    );
+    expect(F3922_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
+      expectedEsppPointers.sort()
     );
 
     expect(TIER0_BOX_CATALOG).toHaveLength(
@@ -170,8 +181,12 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('1099_DIV')).toHaveLength(F1099_DIV_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_R')).toHaveLength(F1099_R_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_B')).toHaveLength(F1099_B_BOX_CATALOG.length);
+    expect(getBoxesForDocument('FORM_3922')).toHaveLength(F3922_BOX_CATALOG.length);
     expect(TIER1_BOX_CATALOG).toHaveLength(
-      F1099_R_BOX_CATALOG.length + F1098_BOX_CATALOG.length + F1099_B_BOX_CATALOG.length
+      F1099_R_BOX_CATALOG.length +
+        F1098_BOX_CATALOG.length +
+        F1099_B_BOX_CATALOG.length +
+        F3922_BOX_CATALOG.length
     );
 
     for (const year of [2025, 2026] as const) {

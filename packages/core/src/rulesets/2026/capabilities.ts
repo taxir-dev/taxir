@@ -33,7 +33,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
   forms: {
     F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, Std Ded, Draft Line 12f)'),
     SCH_B: entry('SCH_B', 'SUPPORTED', 0, 'Interest & ordinary dividends > $1,500 and Part III flags'),
-    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
+    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist, Line 8k stock options / ESPP) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
     SCH_1A: entry('SCH_1A', 'HARD_BLOCK', 1, 'Part V Senior Deduction supported in Tier 1; Parts II–IV (Tips TP/TTOC, Overtime TT, Auto Interest) gated until Tier 4', 'ERR_OBBBA_SCH1A_UNSUPPORTED'),
     SCH_2: entry('SCH_2', 'SUPPORTED', 1, 'Part I Line 1 (Form 6251 Core AMT) and Part II Lines 4 (SE), 11 (Form 8959), and 12 (Form 8960) supported in Tier 2'),
     SCH_3: entry(
@@ -48,6 +48,18 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     SCH_SE: entry('SCH_SE', 'SUPPORTED', 1, 'Self-employment tax, OASDI coordination, 1/2 SE deduction, and SEHI/SEP fixed-point'),
     SCH_8812: entry('SCH_8812', 'SUPPORTED', 1, 'Credits for qualifying children ($2,200 CTC / $1,700 ACTC) and other dependents ($500 ODC)'),
     F8949: entry('F8949', 'SUPPORTED', 1, 'Sales and other dispositions of capital assets (Exception 1 bypass, direct <= 25, Exception 2 PDF)'),
+    F3922: {
+      formId: 'F3922',
+      status: 'SUPPORTED',
+      tier: 1,
+      note: 'Transfer of stock acquired through an IRC § 423 ESPP (qualifying/disqualifying ordinary income, Schedule 1 Line 8k, Form 8949 Code B reconciliation)',
+      authority: auth2026({
+        citation: 'IRC § 423(c), § 6039(a)(2); Instructions for Forms 3921 and 3922 (Rev. April 2025)',
+        sourceId: 'irs-i3921-3922',
+        status: 'IRS_FINAL',
+        irsFormLine: 'Form 3922 Boxes 1–8',
+      }),
+    },
     F8995: entry('F8995', 'SUPPORTED', 1, 'QBI deduction simplified computation + $400 active minimum (Tier 1)'),
     F8995A: entry('F8995A', 'SUPPORTED', 1, 'QBI deduction complex computation with SSTB phaseout & W-2/UBIA limits (Tier 1)'),
     F8889: entry('F8889', 'SUPPORTED', 1, 'Health Savings Accounts (limits, Bronze/Catastrophic ACA, DPC, Box 12 W, distributions)'),

@@ -189,6 +189,19 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2025.foreignEarnedIncome.housingLimitByLocalityDollars.CH_ZURICH.value).toBe(39_219);
     expect(r2025.form8606.iraAnnualContributionLimitUnder50Dollars.value).toBe(7_000);
     expect(r2025.form8606.iraCatchUpAge50Dollars.value).toBe(1_000);
+
+    // Tier 1: ESPP (IRC § 423 / Form 3922)
+    expect(r2026.espp.qualifyingGrantHoldingYears.value).toBe(2);
+    expect(r2026.espp.qualifyingTransferHoldingYears.value).toBe(1);
+    expect(r2026.espp.maxStatutoryDiscountBps.value).toBe(1_500);
+    expect(r2026.espp.form8949CodeBAuthority.sourceId).toBe('irs-i8949');
+    expect(r2026.espp.schedule1Line8kAuthority.sourceId).toBe('irs-f1040-2026-draft');
+
+    expect(r2025.espp.qualifyingGrantHoldingYears.value).toBe(2);
+    expect(r2025.espp.qualifyingTransferHoldingYears.value).toBe(1);
+    expect(r2025.espp.maxStatutoryDiscountBps.value).toBe(1_500);
+    expect(r2025.espp.form8949CodeBAuthority.sourceId).toBe('irs-i8949');
+    expect(r2025.espp.schedule1Line8kAuthority.sourceId).toBe('irs-f1040-2025-inst');
   });
 
   it('covers all FORM_IDS in CapabilityManifest and throws on unsupported tax years', () => {
@@ -211,6 +224,7 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         'SCH_SE',
         'SCH_8812',
         'F8949',
+        'F3922',
         'F8995',
         'F8995A',
         'F8889',
