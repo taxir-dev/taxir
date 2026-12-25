@@ -95,6 +95,7 @@ import {
 } from './rules/tier3-ftc-1116.js';
 import {
   TIER3_FORM_8938_8606_LINT_CODES,
+  checkForm86061099RReconciliation,
   checkForm8606ExcessIraContribution,
   checkForm8606ProRataTaxableConversion,
   checkForm8938FbarRequired,
@@ -198,6 +199,8 @@ export function lintReturn(
     form8959: computed?.forms.form8959,
     form8960: computed?.forms.form8960,
     form6251: computed?.forms.form6251,
+    form1116: computed?.forms.form1116,
+    form2555: computed?.forms.form2555,
     pass3: computed?.forms.pass3,
     regularTaxLine16Dollars: computed?.forms.f1040.line16Tax,
     agiDollars: computed?.forms.f1040.line11AdjustedGrossIncome,
@@ -346,6 +349,7 @@ export {
   checkForm8938FbarRequired,
   checkForm8606ProRataTaxableConversion,
   checkForm8606ExcessIraContribution,
+  checkForm86061099RReconciliation,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,

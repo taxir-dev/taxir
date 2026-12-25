@@ -918,4 +918,114 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(m2026.sources[ref.sourceId]).toBeDefined();
     }
   });
+
+  it('enforces closed-world Form 4952 (F4952) hard-block whenever the Form 4952 filing exception is unmet', () => {
+    // (a) Strictly exempt: $3,000 investment interest < $5,000 taxable interest, no other inv expenses, no PAB
+    const exempt = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
+          interest1099: [{ payer_ref: payerRef('int_1'), box1InterestIncomeCents: cents(500_000) }],
+          dividends1099: [],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: { investmentInterestCents: cents(300_000) },
+        },
+      })
+    );
+    expect(exempt.hardBlocked).toBe(false);
+    expect(exempt.passed).toBe(true);
+
+    // (b) Exact equality ($5,000 === $5,000) conservatively hard-blocks F4952 per Form 4952 p. 2 ("more than")
+    const tie = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
+          interest1099: [{ payer_ref: payerRef('int_1'), box1InterestIncomeCents: cents(500_000) }],
+          dividends1099: [],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: { investmentInterestCents: cents(500_000) },
+        },
+      })
+    );
+    expect(tie.hardBlocked).toBe(true);
+    expect(tie.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    const tieFinding = tie.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
+    expect(tieFinding?.blockedFormIds).toContain('F4952');
+
+    // (c) $12,000 investment interest > $3,000 basic NII ($2k interest + $5k ord - $4k qual div) -> F4952 hard-block
+    const excessWithQualDiv = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
+          interest1099: [{ payer_ref: payerRef('int_1'), box1InterestIncomeCents: cents(200_000) }],
+          dividends1099: [
+            {
+              payer_ref: payerRef('div_1'),
+              box1aOrdinaryDividendsCents: cents(500_000),
+              box1bQualifiedDividendsCents: cents(400_000),
+            },
+          ],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: { investmentInterestCents: cents(1_200_000) },
+        },
+      })
+    );
+    expect(excessWithQualDiv.hardBlocked).toBe(true);
+    expect(
+      excessWithQualDiv.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')
+        ?.blockedFormIds
+    ).toContain('F4952');
+
+    // (d) $3,000 < $5,000 BUT other allocable investment expenses > $0 -> F4952 hard-block
+    const otherExpenses = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
+          interest1099: [{ payer_ref: payerRef('int_1'), box1InterestIncomeCents: cents(500_000) }],
+          dividends1099: [],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: { investmentInterestCents: cents(300_000) },
+        },
+        niit: { investmentExpensesAllocableToNiiCents: cents(10_000) },
+      })
+    );
+    expect(otherExpenses.hardBlocked).toBe(true);
+    expect(
+      otherExpenses.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds
+    ).toContain('F4952');
+
+    // (e) $3,000 < $5,000 BUT specified PAB interest > $0 -> AMT Form 4952 hard-block
+    const pabInterest = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
+          interest1099: [
+            {
+              payer_ref: payerRef('int_1'),
+              box1InterestIncomeCents: cents(500_000),
+              box8TaxExemptInterestCents: cents(100_000),
+              box9SpecifiedPrivateActivityBondInterestCents: cents(100_000),
+            },
+          ],
+          dividends1099: [],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: { investmentInterestCents: cents(300_000) },
+        },
+      })
+    );
+    expect(pabInterest.hardBlocked).toBe(true);
+    expect(
+      pabInterest.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds
+    ).toContain('F4952');
+  });
 });

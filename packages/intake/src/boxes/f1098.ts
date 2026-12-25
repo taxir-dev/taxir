@@ -184,10 +184,22 @@ export function getForm1098BoxCatalog(
       pointerPattern: '/deductions/itemized/investmentInterestCents',
       unit: 'Cents',
       required: false,
-      targetForms: ['SCH_A'],
-      targetFormLines: ['Schedule A Line 9', 'Schedule A Line 10'],
-      guardrails: [sec68Guardrail],
-      authorityRef: f1098Auth('Schedule A Line 9', 'IRC § 163(d); Schedule A Line 9'),
+      targetForms: ['SCH_A', 'F4952'],
+      targetFormLines: ['Schedule A Line 9', 'Schedule A Line 10', 'Form 4952'],
+      guardrails: [
+        {
+          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+          severity: 'HARD_BLOCK',
+          blockedFormIds: ['F4952'],
+          condition:
+            'investmentInterestCents > 0 and Form 4952 filing exception is unmet (investment interest >= basic NII from interest + non-qualified ordinary dividends, other deductible investment expenses > $0, or PAB interest > $0)',
+        },
+        sec68Guardrail,
+      ],
+      authorityRef: f1098Auth(
+        'Schedule A Line 9',
+        'IRC § 163(d); Schedule A Line 9; Form 4952'
+      ),
     },
     {
       id: 'charity_receipt_cash_cy',

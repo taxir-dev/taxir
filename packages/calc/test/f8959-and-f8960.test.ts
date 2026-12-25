@@ -14,6 +14,7 @@ import {
   type TaxIRReturnInput,
   type TaxIRReturnInputRaw,
 } from '@taxir/core';
+import { calculateReturn } from '../src/forms/f1040.js';
 import { computeForm8959Tier2 } from '../src/forms/f8959.js';
 import { computeForm8960Tier2 } from '../src/forms/f8960.js';
 
@@ -397,5 +398,607 @@ describe('@taxir/calc Tier 2: Form 8959 Additional Medicare Tax & Form 8960 NIIT
     expect(capLossRes.magiWithForm2555AddBackDollars).toBe(218_500);
     expect(capLossRes.taxableNiiBaseDollars).toBe(8_500);
     expect(capLossRes.netInvestmentIncomeTaxLine17Dollars).toBe(323); // 3.8% * 8,500 = $323
+  });
+
+  it('caps Form 8960 Line 9a investment interest at Schedule A Line 9 allowed deduction and zeroes it when taking the Standard Deduction (F3)', () => {
+    // (a) Itemizer with $12k investment interest, $3k basic NII ($2k interest + $1k non-qualified div), $50k LTCG
+    // Basic NII caps Sch A Line 9 at $3k -> Form 8960 Line 9a deducts $3k (NOT $12k) -> NII = $2k + $5k + $50k - $3k = $54k
+    const cappedItemizer = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(25_000_000), // $250k
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(200_000), // $2k
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(500_000), // $5k ordinary
+            box1bQualifiedDividendsCents: cents(400_000), // $4k qualified -> $1k non-qual
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_lt'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-10',
+              dateSold: '2025-06-15',
+              proceedsCents: cents(10_000_000),
+              costBasisCents: cents(5_000_000), // $50k LTCG
+            },
+          ],
+        },
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(2_000_000), // $20k
+          investmentInterestCents: cents(1_200_000), // $12k -> capped at $3k
+        },
+      },
+    });
+    const standaloneCapped = computeForm8960Tier2({ input: cappedItemizer });
+    const fullCapped = calculateReturn(cappedItemizer);
+    expect(standaloneCapped.netInvestmentIncomeDollars).toBe(54_000);
+    expect(fullCapped.forms.form8960).toEqual(standaloneCapped);
+
+    // (b) Standard deduction filer with $10k investment interest & $15k taxable interest -> Form 8960 Line 9a = $0
+    const stdFiler = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(1_500_000), // $15k
+          },
+        ],
+      },
+      deductions: {
+        method: 'STANDARD', // $15,750 standard > $10,000 itemized -> selects STANDARD
+        itemized: {
+          investmentInterestCents: cents(1_000_000), // $10k
+        },
+      },
+    });
+    const standaloneStd = computeForm8960Tier2({ input: stdFiler });
+    const fullStd = calculateReturn(stdFiler);
+    expect(fullStd.forms.pass3?.selectedMethod).toBe('STANDARD');
+    expect(standaloneStd.netInvestmentIncomeDollars).toBe(15_000);
+    expect(fullStd.forms.form8960).toEqual(standaloneStd);
+  });
+
+  it('maintains standalone vs calculateReturn Form 8960 parity for Form 8606 MAGI (excluded from NII), Form 2555 add-back without double-count, and RE Pro NII exclusion (F4)', () => {
+    // 1. Form 8606 taxable conversion included in Line 13 MAGI, excluded from Part I NII (IRC § 1411(c)(5))
+    const f8606NiitInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(16_000_000), // $160k
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(3_000_000), // $30k
+            box1bQualifiedDividendsCents: cents(3_000_000),
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalRothConversionsCents: cents(4_000_000), // $40k taxable conversion -> MAGI $230k, NII $30k
+        },
+      ],
+    });
+    const standalone8606 = computeForm8960Tier2({ input: f8606NiitInput });
+    const full8606 = calculateReturn(f8606NiitInput);
+    expect(standalone8606.netInvestmentIncomeDollars).toBe(30_000);
+    expect(standalone8606.magiWithForm2555AddBackDollars).toBe(230_000);
+    expect(standalone8606.netInvestmentIncomeTaxLine17Dollars).toBe(1_140);
+    expect(full8606.forms.form8960).toEqual(standalone8606);
+
+    // 2. Standalone Form 2555 add-back parity (no input.niit) AND anti-double-count (both input.form2555 & input.niit)
+    const expatDualFeie = makeInput({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_tp'),
+            employer_ref: employerRef('emp_tp'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(13_290_000),
+          },
+          {
+            w2_ref: w2Ref('w2_sp'),
+            employer_ref: employerRef('emp_sp'),
+            owner: 'SPOUSE',
+            box1WagesCents: cents(13_290_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_f'),
+            box1aOrdinaryDividendsCents: cents(3_000_000), // $30k
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_tp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2023-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(13_290_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+        {
+          owner: 'SPOUSE',
+          employer_ref: employerRef('emp_sp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2023-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2023-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(13_290_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+    const standaloneExpat = computeForm8960Tier2({ input: expatDualFeie });
+    const fullExpat = calculateReturn(expatDualFeie);
+    expect(standaloneExpat.magiWithForm2555AddBackDollars).toBe(295_800);
+    expect(standaloneExpat.netInvestmentIncomeTaxLine17Dollars).toBe(1_140);
+    expect(fullExpat.forms.form8960).toEqual(standaloneExpat);
+
+    const expatWithNiitDuplicate = makeInput({
+      ...expatDualFeie,
+      niit: {
+        form2555ExcludedForeignIncomeCents: cents(26_580_000),
+      },
+    });
+    const standaloneNoDouble = computeForm8960Tier2({ input: expatWithNiitDuplicate });
+    expect(standaloneNoDouble.magiWithForm2555AddBackDollars).toBe(295_800);
+    expect(standaloneNoDouble.netInvestmentIncomeTaxLine17Dollars).toBe(1_140);
+    expect(calculateReturn(expatWithNiitDuplicate).forms.form8960).toEqual(standaloneNoDouble);
+
+    // 3. Standalone RE Pro non-passive rental loss must NOT reduce Form 8960 NII
+    const reProNiit = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(26_000_000), // $260k
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(3_000_000), // $30k
+          },
+        ],
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('repro_1'),
+            realEstateProfessionalInd: true,
+            rentsReceivedCents: cents(1_000_000),
+            repairsCents: cents(4_000_000), // -$30k non-passive loss -> AGI = $260k, NII remains $30k
+          },
+        ],
+      },
+    });
+    const standaloneRePro = computeForm8960Tier2({ input: reProNiit });
+    const fullRePro = calculateReturn(reProNiit);
+    expect(standaloneRePro.netInvestmentIncomeDollars).toBe(30_000);
+    expect(standaloneRePro.magiWithForm2555AddBackDollars).toBe(260_000);
+    expect(standaloneRePro.netInvestmentIncomeTaxLine17Dollars).toBe(1_140);
+    expect(fullRePro.forms.form8960).toEqual(standaloneRePro);
+
+    // 4. BUG-F4-2 Repro 2A: plain ComputedForm8582Tier2 with RE Pro loss (-$30k) must NOT wipe out $30k NII
+    // Both needsSnapshot === true (partial params) and needsSnapshot === false (all full.forms.* params)
+    const partialLossPlain8582 = computeForm8960Tier2({
+      input: reProNiit,
+      form8582: fullRePro.forms.form8582,
+    });
+    expect(partialLossPlain8582).toEqual(fullRePro.forms.form8960);
+
+    const allParamsLossPlain8582 = computeForm8960Tier2({
+      input: reProNiit,
+      agiDollars: fullRePro.forms.f1040.line11AdjustedGrossIncome,
+      taxableInterestDollars: fullRePro.forms.f1040.line2bTaxableInterest,
+      ordinaryDividendsDollars: fullRePro.forms.f1040.line3bOrdinaryDividends,
+      capitalGainDistributionsDollars: fullRePro.forms.f1040.line7aCapitalGainDistributions,
+      scheduleD: fullRePro.forms.scheduleD,
+      scheduleE: fullRePro.forms.scheduleE,
+      form8582: fullRePro.forms.form8582,
+      scheduleA: fullRePro.forms.scheduleA,
+    });
+    expect(allParamsLossPlain8582).toEqual(fullRePro.forms.form8960);
+
+    // 5. BUG-F4-2 Repro 2B: plain ComputedForm8582Tier2 with RE Pro gain (+$50k) must NOT invent phantom NIIT
+    const reProGain = makeInput({
+      ...reProNiit,
+      income: {
+        ...reProNiit.income,
+        scheduleERentals: [
+          {
+            rental_ref: rentalRef('repro_gain'),
+            realEstateProfessionalInd: true,
+            rentsReceivedCents: cents(6_000_000),
+            taxesCents: cents(1_000_000), // +$50k RE Pro non-passive gain
+          },
+        ],
+      },
+    });
+    const fullReProGain = calculateReturn(reProGain);
+    expect(fullReProGain.forms.form8960?.netInvestmentIncomeDollars).toBe(30_000);
+    expect(fullReProGain.forms.form8960?.netInvestmentIncomeTaxLine17Dollars).toBe(1_140);
+
+    const partialGainPlain8582 = computeForm8960Tier2({
+      input: reProGain,
+      form8582: fullReProGain.forms.form8582,
+    });
+    expect(partialGainPlain8582).toEqual(fullReProGain.forms.form8960);
+
+    const allParamsGainPlain8582 = computeForm8960Tier2({
+      input: reProGain,
+      agiDollars: fullReProGain.forms.f1040.line11AdjustedGrossIncome,
+      taxableInterestDollars: fullReProGain.forms.f1040.line2bTaxableInterest,
+      ordinaryDividendsDollars: fullReProGain.forms.f1040.line3bOrdinaryDividends,
+      capitalGainDistributionsDollars: fullReProGain.forms.f1040.line7aCapitalGainDistributions,
+      scheduleD: fullReProGain.forms.scheduleD,
+      scheduleE: fullReProGain.forms.scheduleE,
+      form8582: fullReProGain.forms.form8582,
+      scheduleA: fullReProGain.forms.scheduleA,
+    });
+    expect(allParamsGainPlain8582).toEqual(fullReProGain.forms.form8960);
+
+    // 6. BUG-F4-2 synthetic override: genuine synthetic form8582 differing from input's Schedule E is still honored
+    const synthetic8582 = {
+      ...fullReProGain.forms.form8582!,
+      netScheduleEToSchedule1Line5Dollars: wholeDollars(10_000),
+    };
+    const syntheticPartialRes = computeForm8960Tier2({
+      input: reProGain,
+      form8582: synthetic8582,
+    });
+    expect(syntheticPartialRes.netInvestmentIncomeDollars).toBe(40_000);
+
+    const syntheticAllParamsRes = computeForm8960Tier2({
+      input: reProGain,
+      agiDollars: fullReProGain.forms.f1040.line11AdjustedGrossIncome,
+      taxableInterestDollars: fullReProGain.forms.f1040.line2bTaxableInterest,
+      ordinaryDividendsDollars: fullReProGain.forms.f1040.line3bOrdinaryDividends,
+      capitalGainDistributionsDollars: fullReProGain.forms.f1040.line7aCapitalGainDistributions,
+      scheduleD: fullReProGain.forms.scheduleD,
+      scheduleE: fullReProGain.forms.scheduleE,
+      form8582: synthetic8582,
+      scheduleA: fullReProGain.forms.scheduleA,
+    });
+    expect(syntheticAllParamsRes.netInvestmentIncomeDollars).toBe(40_000);
+  });
+
+  it('narrows Form 8960 Line 13 Form 2555 MAGI add-back strictly to IRC § 1411(d)(1) FEIE minus allocable Line 44 (excluding housing exclusion & deduction)', () => {
+    // 1. Single TY 2025: $250k foreign wages + $20k interest; $130k FEIE + $25k housing exclusion (Line 45 = $155k)
+    // AGI = $115,000; Form 8960 Line 13 MAGI = $115,000 + $130,000 = $245,000 (NOT $270,000!)
+    // Excess = $45,000; NII = $20,000 -> NIIT = 3.8% * $20,000 = $760
+    const singleHousing = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(2_000_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_1'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(22_500_000),
+          employerProvidedHousingCents: cents(2_500_000),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(4_580_000), // $45,800 - $20,800 base = $25,000 Line 36
+        },
+      ],
+    });
+    const standaloneSingle = computeForm8960Tier2({ input: singleHousing });
+    const fullSingle = calculateReturn(singleHousing);
+    expect(fullSingle.forms.f1040.line11AdjustedGrossIncome).toBe(115_000);
+    expect(standaloneSingle.magiWithForm2555AddBackDollars).toBe(245_000);
+    expect(standaloneSingle.excessMagiOverThresholdDollars).toBe(45_000);
+    expect(standaloneSingle.netInvestmentIncomeTaxLine17Dollars).toBe(760);
+    expect(fullSingle.forms.form8960).toEqual(standaloneSingle);
+
+    // 2. Threshold-crossing case (S7-07-2025 / 2025 i1040gi p. 113): MFJ TY 2025, $240k foreign wages + $15k div,
+    // $130k FEIE + $39,200 London housing exclusion -> AGI = $85,800, Form 8960 Line 13 MAGI = $215,800 <= $250,000 -> $0 NIIT!
+    const mfjThreshold = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(24_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(1_500_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_1'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          employerProvidedHousingCents: cents(4_000_000),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(6_000_000), // $60k - $20.8k = $39.2k housing exclusion
+        },
+      ],
+    });
+    const standaloneThreshold = computeForm8960Tier2({ input: mfjThreshold });
+    const fullThreshold = calculateReturn(mfjThreshold);
+    expect(fullThreshold.forms.f1040.line11AdjustedGrossIncome).toBe(85_800);
+    expect(standaloneThreshold.magiWithForm2555AddBackDollars).toBe(215_800);
+    expect(standaloneThreshold.excessMagiOverThresholdDollars).toBe(0);
+    expect(standaloneThreshold.netInvestmentIncomeTaxLine17Dollars).toBe(0);
+    expect(standaloneThreshold.isAttached).toBe(false);
+    expect(fullThreshold.forms.form8960).toEqual(standaloneThreshold);
+    expect(fullThreshold.attachedForms).not.toContain('F8960');
+
+    // 3. MFJ dual Form 2555 (Lines 42 + 36 + 44 + 50 on Taxpayer; Line 42 on Spouse; Totalization SE-exempt)
+    // AGI = $49,635; per-filing add-back = $222,353 -> MAGI = $271,988 -> excess $21,988 -> NIIT = $836!
+    const mfjDualExpat = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      selfEmployment: {
+        exemptTotalizationInd: true,
+        totalizationCountryCd: 'GB',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_tp'),
+            employer_ref: employerRef('emp_tp'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(13_000_000), // $100k wages + $30k emp housing
+          },
+          {
+            w2_ref: w2Ref('w2_sp'),
+            employer_ref: employerRef('emp_sp'),
+            owner: 'SPOUSE',
+            box1WagesCents: cents(10_000_000),
+          },
+        ],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_tp'),
+            owner: 'TAXPAYER',
+            principalBusinessActivityCd: '541511',
+            grossReceiptsCents: cents(4_000_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(4_000_000), // $40k NII
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_tp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(10_000_000),
+          employerProvidedHousingCents: cents(3_000_000),
+          foreignSelfEmploymentIncomeCents: cents(4_000_000),
+          allocableDeductionsCents: cents(1_000_000),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(6_500_000),
+        },
+        {
+          owner: 'SPOUSE',
+          employer_ref: employerRef('emp_sp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'JP',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(10_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+    const standaloneDual = computeForm8960Tier2({ input: mfjDualExpat });
+    const fullDual = calculateReturn(mfjDualExpat);
+    expect(fullDual.forms.f1040.line11AdjustedGrossIncome).toBe(49_635);
+    expect(standaloneDual.magiWithForm2555AddBackDollars).toBe(271_988);
+    expect(standaloneDual.excessMagiOverThresholdDollars).toBe(21_988);
+    expect(standaloneDual.netInvestmentIncomeTaxLine17Dollars).toBe(836);
+    expect(fullDual.forms.form8960).toEqual(standaloneDual);
+  });
+
+  it('gives authoritative structured input.form2555 precedence over legacy input.niit.form2555ExcludedForeignIncomeCents (FIX-6)', () => {
+    // 1. Counterexample 5A: S7-07-2025 ($130k FEIE + $39.2k London housing exclusion) + legacy input.niit ($169.2k)
+    // Structured Form 2555 IRC § 1411(d)(1) add-back is strictly $130,000 -> MAGI = $215,800 <= $250k -> $0 NIIT!
+    const ce5a = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_5a'),
+            employer_ref: employerRef('emp_5a'),
+            box1WagesCents: cents(24_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_5a'),
+            box1aOrdinaryDividendsCents: cents(1_500_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_5a'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          employerProvidedHousingCents: cents(4_000_000),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(6_000_000),
+        },
+      ],
+      niit: {
+        form2555ExcludedForeignIncomeCents: cents(16_920_000), // Legacy total incl. housing exclusion
+      },
+    });
+    const full5a = calculateReturn(ce5a);
+    const standalone5a = computeForm8960Tier2({ input: ce5a });
+    expect(full5a.forms.form8960?.magiWithForm2555AddBackDollars).toBe(215_800);
+    expect(full5a.forms.form8960?.netInvestmentIncomeTaxLine17Dollars).toBe(0);
+    expect(full5a.forms.form8960?.isAttached).toBe(false);
+    expect(standalone5a).toEqual(full5a.forms.form8960);
+
+    // 2. Counterexample 5B: Disqualified Form 2555 (PPT = 200 < 330 -> $0 excluded from AGI) + legacy input.niit ($130k)
+    // Wages are already in AGI ($190k); legacy input.niit MUST NOT double-count them -> MAGI = $190,000, NIIT = $0!
+    const ce5b = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_5b'),
+            employer_ref: employerRef('emp_5b'),
+            box1WagesCents: cents(18_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_5b'),
+            box1aOrdinaryDividendsCents: cents(1_000_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_5b'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2025-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 200, // Disqualified
+          foreignEmployerWagesCents: cents(18_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+      niit: {
+        form2555ExcludedForeignIncomeCents: cents(13_000_000),
+      },
+    });
+    const full5b = calculateReturn(ce5b);
+    const standalone5b = computeForm8960Tier2({ input: ce5b });
+    expect(full5b.forms.f1040.line11AdjustedGrossIncome).toBe(190_000);
+    expect(full5b.forms.form8960?.magiWithForm2555AddBackDollars).toBe(190_000);
+    expect(full5b.forms.form8960?.netInvestmentIncomeTaxLine17Dollars).toBe(0);
+    expect(full5b.forms.form8960?.isAttached).toBe(false);
+    expect(standalone5b).toEqual(full5b.forms.form8960);
   });
 });

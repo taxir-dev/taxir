@@ -3173,7 +3173,7 @@ export const STRATUM_4B_VARIANT_CASES: readonly Stratum4bGoldenCase[] = [
     title: 'TY 2025 25% AMT phaseout ($1,252,700) paired against S4B-07 TY 2026 OBBBA 50% phaseout ($1,000,000)',
     description:
       'Identical $1,270,000 AMTI as S4B-07 evaluated under TY 2025 ruleset: 25% phaseout above $1,252,700 reduces $137,000 exemption by only $4,325 (leaving $132,675 exemption and $144,343 AMT) vs TY 2026 $135,000 reduction ($5,200 exemption, $181,142 AMT).',
-    authorityCitation: 'Rev. Proc. 2024-40 § 2.09 vs. P.L. 119-21 (OBBBA) IRC § 55(d)(2)',
+    authorityCitation: 'Rev. Proc. 2024-40 § 2.11 vs. P.L. 119-21 (OBBBA) IRC § 55(d)(2)',
     input: buildS4b07Input(2025),
     expected: {
       f1040: makeF1040Expected({

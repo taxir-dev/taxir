@@ -3,14 +3,14 @@ import type { NonItemizerCharitableCap, StandardDeductionRules } from '../types.
 import { auth2026 } from './authorities.js';
 
 const stdBaseAuthority = auth2026({
-  citation: 'Rev. Proc. 2025-32 § 4.15(1); IRC § 63(c)(2), § 63(c)(7)',
+  citation: 'Rev. Proc. 2025-32 § 4.14(1); IRC § 63(c)(2), § 63(c)(7)',
   sourceId: 'rev-proc-2025-32',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 1040 Line 12e',
 });
 
 const stdAdditionalAuthority = auth2026({
-  citation: 'Rev. Proc. 2025-32 § 4.15(3); IRC § 63(f)',
+  citation: 'Rev. Proc. 2025-32 § 4.14(3); IRC § 63(f)',
   sourceId: 'rev-proc-2025-32',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 1040 Standard Deduction Chart for People Age 65 or Older or Blind',
@@ -34,7 +34,7 @@ export const STANDARD_DEDUCTION_2026: StandardDeductionRules = {
   dependentMinimumDollars: {
     value: wholeDollars(1_350),
     authority: auth2026({
-      citation: 'Rev. Proc. 2025-32 § 4.15(2); IRC § 63(c)(5)(A)',
+      citation: 'Rev. Proc. 2025-32 § 4.14(2); IRC § 63(c)(5)(A)',
       sourceId: 'rev-proc-2025-32',
       status: 'STATUTORY_FINAL',
       irsFormLine: 'Form 1040 Standard Deduction Worksheet for Dependents',
@@ -43,7 +43,7 @@ export const STANDARD_DEDUCTION_2026: StandardDeductionRules = {
   dependentEarnedIncomeAddonDollars: {
     value: wholeDollars(450),
     authority: auth2026({
-      citation: 'Rev. Proc. 2025-32 § 4.15(2); IRC § 63(c)(5)(B)',
+      citation: 'Rev. Proc. 2025-32 § 4.14(2); IRC § 63(c)(5)(B)',
       sourceId: 'rev-proc-2025-32',
       status: 'STATUTORY_FINAL',
       irsFormLine: 'Form 1040 Standard Deduction Worksheet for Dependents',

@@ -1,0 +1,7 @@
+# Pinned TY 2025 external differential oracle packages (Python >= 3.11; verified on Python 3.12).
+# Install strictly outside the repository working tree:
+#   uv venv /home/antigravity/.venv-taxir-oracles --python 3.12
+#   uv pip install --python /home/antigravity/.venv-taxir-oracles/bin/python --only-binary :all: -r requirements-oracles.txt
+policyengine-core==3.50.1
+policyengine-us==2.273.0
+policyengine-taxsim==3.8.2

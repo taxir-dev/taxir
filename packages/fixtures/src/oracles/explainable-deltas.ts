@@ -24,14 +24,19 @@ export interface TaxTableInterval {
 export type ExplainableDeltaCategory =
   | 'EXACT_MATCH'
   | 'IRC_SEC_3_TAX_TABLE_MIDPOINT'
+  | 'EXACT_INTERMEDIATE_ROUNDING'
   | 'REGISTERED_UPSTREAM_GAP';
 
-/** Registered upstream oracle provision gap tracked to a pinned upstream issue. */
+/** Registered upstream oracle provision gap or exact closed-form intermediate rounding delta. */
 export interface RegisteredUpstreamProvisionGap {
   readonly id: string;
   readonly description: string;
   readonly upstreamIssueRef: string;
   readonly expectedDeltaDollars: WholeDollars;
+  readonly engineId?: string;
+  readonly pinnedVersion?: string;
+  readonly statutoryAuthority?: string;
+  readonly category?: 'EXACT_INTERMEDIATE_ROUNDING' | 'REGISTERED_UPSTREAM_GAP';
 }
 
 /** Return line identifiers covered by automated differential oracle reconciliation. */
@@ -51,6 +56,11 @@ export interface OracleReconciliationInput {
   readonly filingStatus: FilingStatus;
   readonly ruleset: TaxYearRuleset;
   readonly preferentialIncomeDollars?: WholeDollars;
+  /**
+   * Optional exact closed-form midpoint delta override (e.g., when AMT or tax-capacity-limited
+   * nonrefundable credits partially or fully absorb `regularTax` midpoint delta on `totalTax`).
+   */
+  readonly midpointDeltaOverride?: WholeDollars;
   readonly registeredGap?: RegisteredUpstreamProvisionGap;
 }
 
@@ -129,19 +139,19 @@ export function getTaxTableInterval(
 }
 
 /**
- * Evaluates continuous piecewise-linear bracket tax at an exact rational dollar amount
- * `amountNum / amountDen` and applies IRS `HALF_UP` whole-dollar rounding once.
+ * Computes exact unrounded piecewise-linear bracket tax as a rational `num / den`
+ * where `den = amountDen * 10_000n`.
  */
-export function computeContinuousBracketTaxAtRational(
+export function computeContinuousBracketTaxRationalExact(
   amountNum: bigint,
   amountDen: bigint,
   brackets: readonly TaxBracketStep[]
-): WholeDollars {
+): { readonly num: bigint; readonly den: bigint } {
   if (amountDen <= 0n) {
     throw new RangeError('amountDen must be positive');
   }
   if (amountNum <= 0n) {
-    return wholeDollars(0);
+    return { num: 0n, den: amountDen * 10_000n };
   }
 
   let prevMin = 0n;
@@ -160,7 +170,20 @@ export function computeContinuousBracketTaxAtRational(
     }
   }
 
-  return wholeDollarsFromBigInt(roundRationalHalfUp(taxNum, amountDen * 10_000n));
+  return { num: taxNum, den: amountDen * 10_000n };
+}
+
+/**
+ * Evaluates continuous piecewise-linear bracket tax at an exact rational dollar amount
+ * `amountNum / amountDen` and applies IRS `HALF_UP` whole-dollar rounding once.
+ */
+export function computeContinuousBracketTaxAtRational(
+  amountNum: bigint,
+  amountDen: bigint,
+  brackets: readonly TaxBracketStep[]
+): WholeDollars {
+  const { num, den } = computeContinuousBracketTaxRationalExact(amountNum, amountDen, brackets);
+  return wholeDollarsFromBigInt(roundRationalHalfUp(num, den));
 }
 
 /**
@@ -267,6 +290,206 @@ export function computeQdcgtwTaxDollars(params: {
 }
 
 /**
+ * Exact closed-form intermediate-rounding delta between IRS QDCGTW per-line whole-dollar
+ * rounding (`round(L18) + round(L21) + round(L22)`) and unrounded continuous summation
+ * (`round(exactL18 + exactL21 + exactL22)`), as performed by continuous microsimulations
+ * (`policyengine-us`, NBER TAXSIM-35).
+ *
+ * Strictly `$0` except when two or more QDCGTW components have exact fractional parts
+ * whose separate `HALF_UP` roundings differ from rounding their unrounded sum (e.g.,
+ * two `.50` halves summing to an integer while each rounds up individually -> `+$1`).
+ */
+export function computeQdcgtwIntermediateRoundingDelta(params: {
+  readonly taxableIncomeDollars: WholeDollars;
+  readonly preferentialIncomeDollars: WholeDollars;
+  readonly filingStatus: FilingStatus;
+  readonly ruleset: TaxYearRuleset;
+}): WholeDollars {
+  const ti = Math.max(0, params.taxableIncomeDollars);
+  const pref = Math.max(0, params.preferentialIncomeDollars);
+  if (ti === 0 || pref === 0) {
+    return wholeDollars(0);
+  }
+
+  const { zeroRateCeilingDollars, fifteenRateCeilingDollars } =
+    params.ruleset.qdcgtw[params.filingStatus];
+
+  const line5 = Math.max(0, ti - pref);
+  const line7 = Math.min(ti, zeroRateCeilingDollars);
+  const line8 = Math.min(line5, line7);
+  const line9 = line7 - line8;
+  const line10 = Math.min(ti, pref);
+  const line12 = line10 - line9;
+  const line14 = Math.min(ti, fifteenRateCeilingDollars);
+  const line15 = line5 + line9;
+  const line16 = Math.max(0, line14 - line15);
+  const line17 = Math.min(line12, line16);
+  const line19 = line9 + line17;
+  const line20 = line10 - line19;
+
+  // IRS per-line rounded continuous QDCGTW (Lines 18, 21, 22 rounded individually)
+  const irsContinuousRounded = computeQdcgtwTaxDollars({
+    taxableIncomeDollars: params.taxableIncomeDollars,
+    preferentialIncomeDollars: params.preferentialIncomeDollars,
+    filingStatus: params.filingStatus,
+    ruleset: params.ruleset,
+    useTaxTableBelowCeiling: false,
+  });
+
+  // Exact unrounded continuous sum (denominator = 10_000n)
+  const ord5 = computeContinuousBracketTaxRationalExact(
+    BigInt(line5),
+    1n,
+    params.ruleset.ordinaryBrackets[params.filingStatus]
+  );
+  const exactLine23Num = BigInt(line17) * 1_500n + BigInt(line20) * 2_000n + ord5.num;
+  const ordTi = computeContinuousBracketTaxRationalExact(
+    BigInt(ti),
+    1n,
+    params.ruleset.ordinaryBrackets[params.filingStatus]
+  );
+  const exactMinNum = exactLine23Num < ordTi.num ? exactLine23Num : ordTi.num;
+  const unroundedContinuous = wholeDollarsFromBigInt(roundRationalHalfUp(exactMinNum, 10_000n));
+
+  return wholeDollars(irsContinuousRounded - unroundedContinuous);
+}
+
+/**
+ * Exact closed-form Schedule SE intermediate-rounding delta between IRS per-line whole-dollar
+ * rounding (`round(Line 10 OASDI) + round(Line 11 Medicare)`) and unrounded continuous summation
+ * (`round(exactLine10 + exactLine11)`), using pure BigInt rational arithmetic.
+ */
+export function computeScheduleSeIntermediateRoundingDelta(params: {
+  readonly owners: readonly {
+    readonly netProfitDollars: WholeDollars;
+    readonly w2SsWagesDollars: WholeDollars;
+  }[];
+  readonly ruleset: TaxYearRuleset;
+}): WholeDollars {
+  const seRules = params.ruleset.selfEmployment;
+  const oasdiCap = BigInt(params.ruleset.payroll.oasdiWageBaseDollars.value);
+  const factorBps = BigInt(seRules.netEarningsFactorBps.value); // 9235
+  const oasdiRateBps = BigInt(seRules.oasdiSeRateBps.value); // 1240
+  const medRateBps = BigInt(seRules.medicareSeRateBps.value); // 290
+  const minThreshold = seRules.seFilingThresholdDollars.value; // 400
+
+  let irsSeTotal = 0;
+  let unroundedSeNum = 0n; // denominator = 100_000_000n (10_000 * 10_000)
+
+  for (const owner of params.owners) {
+    if (owner.netProfitDollars <= 0) continue;
+    const netProfit = BigInt(owner.netProfitDollars);
+    const irsNetEarnings = Number(roundRationalHalfUp(netProfit * factorBps, 10_000n));
+    if (irsNetEarnings < minThreshold) continue;
+
+    const oasdiRoom = oasdiCap > BigInt(owner.w2SsWagesDollars) ? oasdiCap - BigInt(owner.w2SsWagesDollars) : 0n;
+
+    // IRS Schedule SE Lines 10 & 11 rounded individually
+    const irsOasdiBase = BigInt(irsNetEarnings) < oasdiRoom ? BigInt(irsNetEarnings) : oasdiRoom;
+    const irsLine10 = Number(roundRationalHalfUp(irsOasdiBase * oasdiRateBps, 10_000n));
+    const irsLine11 = Number(roundRationalHalfUp(BigInt(irsNetEarnings) * medRateBps, 10_000n));
+    irsSeTotal += irsLine10 + irsLine11;
+
+    // Continuous unrounded Schedule SE (exact rational denominator = 100_000_000n)
+    const exactNetEarningsNum = netProfit * factorBps; // den = 10_000n
+    const oasdiRoomScaled = oasdiRoom * 10_000n;
+    const exactOasdiBaseNum =
+      exactNetEarningsNum < oasdiRoomScaled ? exactNetEarningsNum : oasdiRoomScaled;
+    unroundedSeNum += exactOasdiBaseNum * oasdiRateBps + exactNetEarningsNum * medRateBps;
+  }
+
+  const unroundedSeTotal = wholeDollarsFromBigInt(
+    roundRationalHalfUp(unroundedSeNum, 100_000_000n)
+  );
+  return wholeDollars(irsSeTotal - unroundedSeTotal);
+}
+
+/**
+ * Exact closed-form BigInt rational derivation of the taxable-income rounding delta
+ * (`irsTaxableIncome - roundHalfUp(exactUnroundedTi)`) caused when IRS Form 1040 rounds
+ * Schedule SE half-SE deduction, AGI (Line 11), and Form 8995 QBI (Line 13a) to whole
+ * dollars prior to subtracting to Line 15, whereas continuous microsimulations carry
+ * unrounded fractional values through the AGI -> QBI -> TI chain.
+ *
+ * Returns `$0` whenever the unrounded rational TI rounds to the exact same whole dollar
+ * as IRS per-line whole-dollar arithmetic.
+ */
+export function computeUnroundedSeQbiTiRoundingDelta(params: {
+  readonly grossIncomeDollars: WholeDollars;
+  readonly otherAdjustmentsDollars: WholeDollars;
+  readonly nonQbiDeductionsDollars: WholeDollars;
+  readonly owners: readonly {
+    readonly netProfitDollars: WholeDollars;
+    readonly w2SsWagesDollars: WholeDollars;
+  }[];
+  readonly qbiEnabledBelowPhaseIn: boolean;
+  readonly irsTaxableIncomeDollars: WholeDollars;
+  readonly ruleset: TaxYearRuleset;
+}): WholeDollars {
+  const seRules = params.ruleset.selfEmployment;
+  const oasdiCap = BigInt(params.ruleset.payroll.oasdiWageBaseDollars.value);
+  const factorBps = BigInt(seRules.netEarningsFactorBps.value); // 9235
+  const oasdiRateBps = BigInt(seRules.oasdiSeRateBps.value); // 1240
+  const medRateBps = BigInt(seRules.medicareSeRateBps.value); // 290
+  const minThreshold = seRules.seFilingThresholdDollars.value; // 400
+
+  let unroundedSeNum = 0n; // denominator = 100_000_000n
+  let totalSeProfit = 0n;
+
+  for (const owner of params.owners) {
+    if (owner.netProfitDollars <= 0) continue;
+    const netProfit = BigInt(owner.netProfitDollars);
+    totalSeProfit += netProfit;
+    const irsNetEarnings = Number(roundRationalHalfUp(netProfit * factorBps, 10_000n));
+    if (irsNetEarnings < minThreshold) continue;
+
+    const oasdiRoom =
+      oasdiCap > BigInt(owner.w2SsWagesDollars) ? oasdiCap - BigInt(owner.w2SsWagesDollars) : 0n;
+    const exactNetEarningsNum = netProfit * factorBps; // den = 10_000n
+    const oasdiRoomScaled = oasdiRoom * 10_000n;
+    const exactOasdiBaseNum =
+      exactNetEarningsNum < oasdiRoomScaled ? exactNetEarningsNum : oasdiRoomScaled;
+    unroundedSeNum += exactOasdiBaseNum * oasdiRateBps + exactNetEarningsNum * medRateBps;
+  }
+
+  if (unroundedSeNum === 0n) {
+    return wholeDollars(0);
+  }
+
+  // Common denominator D = 200_000_000n so half-SE = unroundedSeNum / D is exact.
+  const D = 200_000_000n;
+  const exactHalfSeNum = unroundedSeNum;
+  const exactAgiNum =
+    BigInt(params.grossIncomeDollars) * D -
+    exactHalfSeNum -
+    BigInt(params.otherAdjustmentsDollars) * D;
+  const exactPreQbiTiNum = exactAgiNum - BigInt(params.nonQbiDeductionsDollars) * D;
+
+  let unroundedTiDollars: WholeDollars;
+  if (params.qbiEnabledBelowPhaseIn && exactPreQbiTiNum > 0n) {
+    const exactBizQbiNum = totalSeProfit * D - exactHalfSeNum;
+    const exactQbiBaseNum =
+      exactBizQbiNum < exactPreQbiTiNum
+        ? exactBizQbiNum > 0n
+          ? exactBizQbiNum
+          : 0n
+        : exactPreQbiTiNum;
+    // 20% = 1/5 -> multiply by 5n (denominator D5 = 1_000_000_000n) for exact integer division
+    const D5 = D * 5n;
+    const exactTiNum = exactPreQbiTiNum * 5n - exactQbiBaseNum;
+    unroundedTiDollars =
+      exactTiNum > 0n ? wholeDollarsFromBigInt(roundRationalHalfUp(exactTiNum, D5)) : wholeDollars(0);
+  } else {
+    unroundedTiDollars =
+      exactPreQbiTiNum > 0n
+        ? wholeDollarsFromBigInt(roundRationalHalfUp(exactPreQbiTiNum, D))
+        : wholeDollars(0);
+  }
+
+  return wholeDollars(params.irsTaxableIncomeDollars - unroundedTiDollars);
+}
+
+/**
  * Closed-form legal difference (`irsTaxTableTax - continuousBracketTax`) between
  * IRC § 3 IRS Tax Table midpoint lookup (`< $100k`) and continuous bracket algebra.
  * Guaranteed strictly `0` when `taxableIncomeDollars <= 0` or `>= $100,000`.
@@ -327,23 +550,25 @@ export function qdcgtwMidpointDelta(
  * Reconciles `@taxir/calc` whole-dollar output against an open microsimulation oracle.
  * Enforces strict `$0` exact equality above `$100k` and allows non-zero differences
  * below `$100k` ONLY when matched exactly by `taxTableMidpointDelta` / `qdcgtwMidpointDelta`
- * (or a registered upstream provision gap).
+ * (or a registered upstream provision gap / exact closed-form intermediate rounding delta).
  */
 export function reconcileOracleDelta(input: OracleReconciliationInput): OracleReconciliationResult {
   const rawDeltaDollars = wholeDollars(input.actualDollars - input.oracleDollars);
   const prefDollars = input.preferentialIncomeDollars ?? wholeDollars(0);
 
   const midpointDelta =
-    input.lineId === 'regularTax' || input.lineId === 'totalTax'
-      ? prefDollars > 0
-        ? qdcgtwMidpointDelta(
-            input.taxableIncomeDollars,
-            prefDollars,
-            input.filingStatus,
-            input.ruleset
-          )
-        : taxTableMidpointDelta(input.taxableIncomeDollars, input.filingStatus, input.ruleset)
-      : wholeDollars(0);
+    input.midpointDeltaOverride !== undefined
+      ? input.midpointDeltaOverride
+      : input.lineId === 'regularTax' || input.lineId === 'totalTax'
+        ? prefDollars > 0
+          ? qdcgtwMidpointDelta(
+              input.taxableIncomeDollars,
+              prefDollars,
+              input.filingStatus,
+              input.ruleset
+            )
+          : taxTableMidpointDelta(input.taxableIncomeDollars, input.filingStatus, input.ruleset)
+        : wholeDollars(0);
 
   const registeredDelta = input.registeredGap?.expectedDeltaDollars ?? wholeDollars(0);
   const explainableDeltaDollars = wholeDollars(midpointDelta + registeredDelta);
@@ -354,7 +579,7 @@ export function reconcileOracleDelta(input: OracleReconciliationInput): OracleRe
   if (rawDeltaDollars === 0 && explainableDeltaDollars === 0) {
     category = 'EXACT_MATCH';
   } else if (input.registeredGap !== undefined && registeredDelta !== 0) {
-    category = 'REGISTERED_UPSTREAM_GAP';
+    category = input.registeredGap.category ?? 'REGISTERED_UPSTREAM_GAP';
   } else {
     category = 'IRC_SEC_3_TAX_TABLE_MIDPOINT';
   }
@@ -367,9 +592,12 @@ export function reconcileOracleDelta(input: OracleReconciliationInput): OracleRe
       `rawDelta=$${rawDeltaDollars}, expectedExplainableDelta=$${explainableDeltaDollars})`;
   } else if (category === 'EXACT_MATCH') {
     reason = `${input.lineId}: exact $0 match ($${input.actualDollars})`;
-  } else if (category === 'REGISTERED_UPSTREAM_GAP' && input.registeredGap !== undefined) {
+  } else if (
+    (category === 'REGISTERED_UPSTREAM_GAP' || category === 'EXACT_INTERMEDIATE_ROUNDING') &&
+    input.registeredGap !== undefined
+  ) {
     reason =
-      `${input.lineId}: reconciled via registered gap ${input.registeredGap.id} ` +
+      `${input.lineId}: reconciled via ${category === 'EXACT_INTERMEDIATE_ROUNDING' ? 'exact intermediate rounding' : 'registered gap'} ${input.registeredGap.id} ` +
       `(${input.registeredGap.upstreamIssueRef}), midpointDelta=$${midpointDelta}, ` +
       `registeredDelta=$${registeredDelta}`;
   } else {

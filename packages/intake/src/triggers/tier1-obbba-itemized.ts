@@ -1,9 +1,18 @@
 import {
   AGE_BANDS,
   FILING_STATUSES,
+  HARD_STOP_LINT_CODES,
   TAX_YEAR,
+  ZERO_CENTS,
+  ZERO_DOLLARS,
+  addCents,
+  addDollars,
+  cents,
   getRuleset,
   isOpaqueRef,
+  maxDollars,
+  roundCentsToDollars,
+  subDollars,
   type AgeBand,
   type AuthorityRef,
   type FilingStatus,
@@ -681,9 +690,60 @@ export function getObbbaItemizedMissingInputs(
     }
   }
 
-  const activeBlockedCodes = blockedSet.has('ERR_OBBBA_SCH1A_UNSUPPORTED')
-    ? (['ERR_OBBBA_SCH1A_UNSUPPORTED'] as const)
-    : ([] as const);
+  // 5. Closed-world Form 4952 hard-block check when Schedule A Line 9 investment interest > $0
+  const rawInvestmentInterestCents = nonNegativeIntOrZero(itemized?.investmentInterestCents);
+  if (rawInvestmentInterestCents > 0) {
+    const interestSlips = asArray(income?.interest1099).map(asRecord);
+    const dividendSlips = asArray(income?.dividends1099).map(asRecord);
+    const taxableInterestDollars = roundCentsToDollars(
+      addCents(
+        ZERO_CENTS,
+        ...interestSlips.map((slip) =>
+          addCents(
+            cents(nonNegativeIntOrZero(slip?.box1InterestIncomeCents)),
+            cents(nonNegativeIntOrZero(slip?.box3UsSavingsBondsTreasuryCents))
+          )
+        )
+      )
+    );
+    const ordinaryDividendsDollars = roundCentsToDollars(
+      addCents(
+        ZERO_CENTS,
+        ...dividendSlips.map((slip) =>
+          cents(nonNegativeIntOrZero(slip?.box1aOrdinaryDividendsCents))
+        )
+      )
+    );
+    const qualifiedDividendsDollars = roundCentsToDollars(
+      addCents(
+        ZERO_CENTS,
+        ...dividendSlips.map((slip) =>
+          cents(nonNegativeIntOrZero(slip?.box1bQualifiedDividendsCents))
+        )
+      )
+    );
+    const basicNiiDollars = addDollars(
+      taxableInterestDollars,
+      maxDollars(ZERO_DOLLARS, subDollars(ordinaryDividendsDollars, qualifiedDividendsDollars))
+    );
+    const rawInvestmentInterestDollars = roundCentsToDollars(cents(rawInvestmentInterestCents));
+    const niitRecord = asRecord(partialReturn.niit);
+    const hasOtherInvestmentExpenses =
+      nonNegativeIntOrZero(niitRecord?.investmentExpensesAllocableToNiiCents) > 0;
+    const hasPrivateActivityBondInterest = interestSlips.some(
+      (slip) => nonNegativeIntOrZero(slip?.box9SpecifiedPrivateActivityBondInterestCents) > 0
+    );
+
+    if (
+      rawInvestmentInterestDollars >= basicNiiDollars ||
+      hasOtherInvestmentExpenses ||
+      hasPrivateActivityBondInterest
+    ) {
+      blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
+  }
+
+  const activeBlockedCodes = HARD_STOP_LINT_CODES.filter((code) => blockedSet.has(code));
 
   return {
     taxYear,

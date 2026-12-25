@@ -32,8 +32,11 @@ import {
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import { computeRegularTax } from '../engine/tax-table.js';
-import { computeQdcgtw } from './qdcgtw.js';
-import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
+import { computeQdcgtw, type QdcgtwResult } from './qdcgtw.js';
+import {
+  computeScheduleDTaxWorksheet,
+  type ScheduleDTaxWorksheetResult,
+} from './sch-d-worksheet.js';
 
 /** Tax computation method used on Line 4 of the Foreign Earned Income Tax Worksheet. */
 export type FeitwLine4Method =
@@ -706,6 +709,295 @@ export function computeForm2555Tier3(
 }
 
 /**
+ * Computes the `IRC § 1411(d)(1)–(2)` / `Treas. Reg. § 1.1411-2(c)` Form 8960 Line 13
+ * Form 2555 MAGI add-back: strictly `§ 911(a)(1)` FEIE (`Form 2555 Line 42`) minus the
+ * portion of `§ 911(d)(6)` disallowed deductions (`Form 2555 Line 44`) allocable to
+ * Line 42, evaluated independently per qualifying Form 2555 filing and summed.
+ *
+ * Strictly excludes `§ 911(a)(2)` employer housing exclusion (`Form 2555 Line 36`) and
+ * `§ 911(c)(3)` self-employed housing deduction (`Form 2555 Line 50`).
+ */
+export function computeForm2555NiitMagiAddBackDollars(
+  form2555: ComputedForm2555Tier3
+): WholeDollars {
+  if (!form2555.isAttached || form2555.filings.length === 0) {
+    return ZERO_DOLLARS;
+  }
+
+  let totalBig = 0n;
+  for (const filing of form2555.filings) {
+    if (!filing.qualifies) {
+      continue;
+    }
+    const line42 = maxDollars(ZERO_DOLLARS, filing.foreignEarnedIncomeExclusionDollars);
+    if (line42 <= 0) {
+      continue;
+    }
+    const line36 = maxDollars(ZERO_DOLLARS, filing.housingExclusionDollars);
+    const line44 = maxDollars(ZERO_DOLLARS, filing.disallowedAllocableDeductionsDollars);
+    const grossLine43 = addDollars(line42, line36);
+    const allocableLine44 =
+      line44 > 0 && grossLine43 > 0
+        ? line36 === 0
+          ? line44
+          : minDollars(
+              line44,
+              multiplyDollarsByRationalToDollars(line44, BigInt(line42), BigInt(grossLine43))
+            )
+        : ZERO_DOLLARS;
+    totalBig += BigInt(maxDollars(ZERO_DOLLARS, subDollars(line42, allocableLine44)));
+  }
+
+  return wholeDollarsFromBigInt(totalBig);
+}
+
+/**
+ * Returns the positive Form 2555 Line 45 (`IRC § 911(a)`) gross-income exclusion
+ * (`-schedule1Line8dExclusionDollars`, clamped `>= 0`).
+ *
+ * Distinct from `totalNetExcludedForMagiAndFeitwDollars` (`Line 45 + Line 50`):
+ * Form 1040 Line 9 subtracts ONLY Line 45 (`Schedule 1 Line 8d`), whereas Line 50
+ * (`IRC § 911(c)(3)` self-employed foreign housing deduction) is subtracted later on
+ * Form 1040 Line 10 (`Schedule 1 Line 24j`).
+ */
+export function computeForm2555Line45ExclusionDollars(
+  form2555: ComputedForm2555Tier3
+): WholeDollars {
+  return maxDollars(ZERO_DOLLARS, subDollars(ZERO_DOLLARS, form2555.schedule1Line8dExclusionDollars));
+}
+
+/**
+ * Computes total Form 2555 Line 26 foreign earned income (`foreignEmployerWages +
+ * employerProvidedHousing + foreignSelfEmploymentIncome`) summed strictly over
+ * qualifying Form 2555 filings (`filing.qualifies === true`), for Form 1116 Line 12
+ * proportional foreign tax scale-down (`IRC § 911(d)(6)`).
+ */
+export function computeQualifyingForm2555ForeignEarnedIncomeDollars(
+  input: TaxIRReturnInput,
+  resolvedForm2555?: ComputedForm2555Tier3,
+  ruleset: TaxYearRuleset = getRuleset(input.taxYear),
+  roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE
+): WholeDollars {
+  const rawFilings = input.form2555 ?? [];
+  if (rawFilings.length === 0) {
+    return ZERO_DOLLARS;
+  }
+
+  const effective2555 =
+    resolvedForm2555 !== undefined && resolvedForm2555.filings.length > 0
+      ? resolvedForm2555
+      : computeForm2555Tier3(input, ruleset, roundingMode);
+  if (effective2555.filings.length === 0) {
+    return ZERO_DOLLARS;
+  }
+
+  const sortedRaw = [...rawFilings].sort(
+    (a, b) => OWNER_ROLES.indexOf(a.owner) - OWNER_ROLES.indexOf(b.owner)
+  );
+  let totalDollars: WholeDollars = ZERO_DOLLARS;
+  for (let i = 0; i < sortedRaw.length; i += 1) {
+    const rawFiling = sortedRaw[i]!;
+    const computedFiling =
+      effective2555.filings[i]?.owner === rawFiling.owner
+        ? effective2555.filings[i]
+        : effective2555.filings.find((cf) => cf.owner === rawFiling.owner);
+    if (computedFiling === undefined || !computedFiling.qualifies) {
+      continue;
+    }
+    const filingTotalFeiDollars = aggregateCentsForLine(
+      [
+        rawFiling.foreignEmployerWagesCents,
+        rawFiling.employerProvidedHousingCents,
+        rawFiling.foreignSelfEmploymentIncomeCents,
+      ],
+      roundingMode
+    ).outputDollars;
+    totalDollars = addDollars(totalDollars, filingTotalFeiDollars);
+  }
+  return totalDollars;
+}
+
+/** Output of FEITW-stacked Schedule D Tax Worksheet with IRC § 911(f)(2) 4-step excess reduction. */
+export interface FeitwStackedScheduleDWorksheetResult {
+  readonly worksheet: ScheduleDTaxWorksheetResult;
+  readonly capitalGainExcessDollars: WholeDollars;
+}
+
+/**
+ * Evaluates the IRS Schedule D Tax Worksheet under IRC § 911(f) FEITW stacking
+ * (`taxableIncomeLine15Dollars + excludedAddBackDollars`) with the exact 4-step
+ * conservation-preserving capital-gain excess reduction (`2025 i1040gi.pdf` pp. 37–38 &
+ * Schedule D Unrecaptured § 1250 Gain Worksheet Lines 14–18).
+ */
+export function computeFeitwStackedScheduleDWorksheet(params: {
+  readonly taxableIncomeLine15Dollars: WholeDollars;
+  readonly excludedAddBackDollars: WholeDollars;
+  readonly qualifiedDividendsDollars: WholeDollars;
+  readonly scheduleDLine15Dollars: WholeDollars;
+  readonly scheduleDLine16Dollars: WholeDollars;
+  readonly scheduleDLine18Dollars: WholeDollars;
+  readonly scheduleDLine19Dollars: WholeDollars;
+  readonly form4952Line4gDollars?: WholeDollars;
+  readonly form4952Line4eDollars?: WholeDollars;
+  readonly filingStatus: FilingStatus;
+  readonly ruleset: TaxYearRuleset;
+}): FeitwStackedScheduleDWorksheetResult {
+  const { filingStatus, ruleset } = params;
+  const line1 = maxDollars(ZERO_DOLLARS, params.taxableIncomeLine15Dollars);
+  const line2c = maxDollars(ZERO_DOLLARS, params.excludedAddBackDollars);
+  const qualDivs = maxDollars(ZERO_DOLLARS, params.qualifiedDividendsDollars);
+  const schD15 = maxDollars(ZERO_DOLLARS, params.scheduleDLine15Dollars);
+  const schD16 = maxDollars(ZERO_DOLLARS, params.scheduleDLine16Dollars);
+  const schD18 = maxDollars(ZERO_DOLLARS, params.scheduleDLine18Dollars);
+  const schD19 = maxDollars(ZERO_DOLLARS, params.scheduleDLine19Dollars);
+  const f4952Line4g = maxDollars(ZERO_DOLLARS, params.form4952Line4gDollars ?? ZERO_DOLLARS);
+  const f4952Line4e = maxDollars(ZERO_DOLLARS, params.form4952Line4eDollars ?? ZERO_DOLLARS);
+
+  if (line1 <= 0) {
+    return {
+      worksheet: computeScheduleDTaxWorksheet({
+        taxableIncomeDollars: ZERO_DOLLARS,
+        qualifiedDividendsDollars: qualDivs,
+        scheduleDLine15Dollars: schD15,
+        scheduleDLine16Dollars: schD16,
+        scheduleDLine18Dollars: schD18,
+        scheduleDLine19Dollars: schD19,
+        form4952Line4gDollars: f4952Line4g,
+        form4952Line4eDollars: f4952Line4e,
+        filingStatus,
+        ruleset,
+      }),
+      capitalGainExcessDollars: ZERO_DOLLARS,
+    };
+  }
+
+  const line3 = addDollars(line1, line2c);
+  const line7MinSchD15And16 = minDollars(schD15, schD16);
+  const line5Net4952Excess = maxDollars(ZERO_DOLLARS, subDollars(f4952Line4g, f4952Line4e));
+  const line6EligibleQualDivs = maxDollars(ZERO_DOLLARS, subDollars(qualDivs, line5Net4952Excess));
+  const line8Min4952 = minDollars(f4952Line4g, f4952Line4e);
+  const line9EligibleNetCapGain = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(line7MinSchD15And16, line8Min4952)
+  );
+  const line10TotalPref = addDollars(line6EligibleQualDivs, line9EligibleNetCapGain);
+
+  // IRC § 911(f)(2) capital gain excess: max(0, Schedule D WS Line 10 - Form 1040 Line 15)
+  const capitalGainExcessDollars =
+    line2c > 0 ? maxDollars(ZERO_DOLLARS, subDollars(line10TotalPref, line1)) : ZERO_DOLLARS;
+
+  let adjustedQualDivs = qualDivs;
+  let adjustedLine9 = line9EligibleNetCapGain;
+  let adjustedSchD18 = schD18;
+  let adjustedSchD19 = schD19;
+
+  if (capitalGainExcessDollars > 0) {
+    // 1. Reduce eligible net capital gain (Schedule D Tax WS Line 9)
+    const reducedFromLine9 = minDollars(adjustedLine9, capitalGainExcessDollars);
+    adjustedLine9 = subDollars(adjustedLine9, reducedFromLine9);
+    // 2. Reduce qualified dividends (Schedule D Tax WS Line 6) by remaining excess
+    const remainingExcess = subDollars(capitalGainExcessDollars, reducedFromLine9);
+    if (remainingExcess > 0) {
+      adjustedQualDivs = maxDollars(ZERO_DOLLARS, subDollars(adjustedQualDivs, remainingExcess));
+    }
+    // 3. Reduce Schedule D Line 18 (28% collectibles) by capital gain excess
+    const reducedFrom28Pct = minDollars(adjustedSchD18, capitalGainExcessDollars);
+    adjustedSchD18 = subDollars(adjustedSchD18, reducedFrom28Pct);
+    // 4. Unrecaptured § 1250 Gain WS Lines 14–18: excess remaining after 28% collectibles
+    //    reduces § 1250 gain, capped at reduced net capital gain (preserves 0%/15%/20% pool).
+    const remainingExcessFor1250 = subDollars(capitalGainExcessDollars, reducedFrom28Pct);
+    adjustedSchD19 = minDollars(
+      adjustedLine9,
+      maxDollars(ZERO_DOLLARS, subDollars(adjustedSchD19, remainingExcessFor1250))
+    );
+  }
+
+  const adjustedLine7 = addDollars(adjustedLine9, line8Min4952);
+  const worksheet = computeScheduleDTaxWorksheet({
+    taxableIncomeDollars: line3,
+    qualifiedDividendsDollars: adjustedQualDivs,
+    scheduleDLine15Dollars: adjustedLine7,
+    scheduleDLine16Dollars: adjustedLine7,
+    scheduleDLine18Dollars: adjustedSchD18,
+    scheduleDLine19Dollars: adjustedSchD19,
+    form4952Line4gDollars: f4952Line4g,
+    form4952Line4eDollars: f4952Line4e,
+    filingStatus,
+    ruleset,
+  });
+
+  return { worksheet, capitalGainExcessDollars };
+}
+
+/** Output of FEITW-stacked QDCGTW with IRC § 911(f)(2) capital-gain excess reduction. */
+export interface FeitwStackedQdcgtwResult {
+  readonly qdcgtw: QdcgtwResult;
+  readonly capitalGainExcessDollars: WholeDollars;
+}
+
+/**
+ * Evaluates the IRS Qualified Dividends and Capital Gain Tax Worksheet (QDCGTW) under
+ * IRC § 911(f) FEITW stacking (`taxableIncomeLine15Dollars + excludedAddBackDollars`) with
+ * the exact IRC § 911(f)(2) capital-gain excess reduction (`capGain -> qualDivs`).
+ */
+export function computeFeitwStackedQdcgtw(params: {
+  readonly taxableIncomeLine15Dollars: WholeDollars;
+  readonly excludedAddBackDollars: WholeDollars;
+  readonly qualifiedDividendsDollars: WholeDollars;
+  readonly capitalGainDistributionsDollars: WholeDollars;
+  readonly filingStatus: FilingStatus;
+  readonly ruleset: TaxYearRuleset;
+}): FeitwStackedQdcgtwResult {
+  const { filingStatus, ruleset } = params;
+  const line1 = maxDollars(ZERO_DOLLARS, params.taxableIncomeLine15Dollars);
+  const line2c = maxDollars(ZERO_DOLLARS, params.excludedAddBackDollars);
+  const qualDivs = maxDollars(ZERO_DOLLARS, params.qualifiedDividendsDollars);
+  const rawQdcgtwCapGain = maxDollars(ZERO_DOLLARS, params.capitalGainDistributionsDollars);
+
+  if (line1 <= 0) {
+    return {
+      qdcgtw: computeQdcgtw({
+        taxableIncomeDollars: ZERO_DOLLARS,
+        qualifiedDividendsDollars: qualDivs,
+        capitalGainDistributionsDollars: rawQdcgtwCapGain,
+        filingStatus,
+        ruleset,
+      }),
+      capitalGainExcessDollars: ZERO_DOLLARS,
+    };
+  }
+
+  const line3 = addDollars(line1, line2c);
+  const rawPref = addDollars(qualDivs, rawQdcgtwCapGain);
+
+  // IRC § 911(f)(2) capital gain excess: max(0, QDCGTW Line 4 - Form 1040 Line 15)
+  const capitalGainExcessDollars =
+    line2c > 0 ? maxDollars(ZERO_DOLLARS, subDollars(rawPref, line1)) : ZERO_DOLLARS;
+
+  let adjustedCapGain = rawQdcgtwCapGain;
+  let adjustedQualDivs = qualDivs;
+
+  if (capitalGainExcessDollars > 0) {
+    const reducedFromCapGain = minDollars(adjustedCapGain, capitalGainExcessDollars);
+    adjustedCapGain = subDollars(adjustedCapGain, reducedFromCapGain);
+    const remainingExcess = subDollars(capitalGainExcessDollars, reducedFromCapGain);
+    if (remainingExcess > 0) {
+      adjustedQualDivs = maxDollars(ZERO_DOLLARS, subDollars(adjustedQualDivs, remainingExcess));
+    }
+  }
+
+  const qdcgtw = computeQdcgtw({
+    taxableIncomeDollars: line3,
+    qualifiedDividendsDollars: adjustedQualDivs,
+    capitalGainDistributionsDollars: adjustedCapGain,
+    filingStatus,
+    ruleset,
+  });
+
+  return { qdcgtw, capitalGainExcessDollars };
+}
+
+/**
  * Evaluates the IRC § 911(f) Foreign Earned Income Tax Worksheet (FEITW), stacking
  * `netExcludedForeignIncomeDollars` beneath Form 1040 Line 15 `taxableIncomeDollars`:
  * - Regular Tax Table (`< $100,000`) / Tax Computation Worksheet (`>= $100,000`)
@@ -753,40 +1045,12 @@ export function computeFeitwTaxTier3(params: FeitwTaxTier3Params): ComputedFeitw
         : line7MinSchD15And16;
 
     if (useSchDWorksheet && (qualDivs > 0 || line7MinSchD15And16 > 0)) {
-      const line5Net4952Excess = maxDollars(ZERO_DOLLARS, subDollars(f4952Line4g, f4952Line4e));
-      const line6EligibleQualDivs = maxDollars(
-        ZERO_DOLLARS,
-        subDollars(qualDivs, line5Net4952Excess)
-      );
-      const line8Min4952 = minDollars(f4952Line4g, f4952Line4e);
-      const line9EligibleNetCapGain = maxDollars(
-        ZERO_DOLLARS,
-        subDollars(line7MinSchD15And16, line8Min4952)
-      );
-      const line10TotalPref = addDollars(line6EligibleQualDivs, line9EligibleNetCapGain);
-
-      // IRC § 911(f)(2) capital gain excess: max(0, Schedule D WS Line 10 - Form 1040 Line 15)
-      capitalGainExcessDollars =
-        line2c > 0 ? maxDollars(ZERO_DOLLARS, subDollars(line10TotalPref, line1)) : ZERO_DOLLARS;
-
-      let adjustedQualDivs = qualDivs;
-      let adjustedLine9 = line9EligibleNetCapGain;
-
-      if (capitalGainExcessDollars > 0) {
-        const reducedFromLine9 = minDollars(adjustedLine9, capitalGainExcessDollars);
-        adjustedLine9 = subDollars(adjustedLine9, reducedFromLine9);
-        const remainingExcess = subDollars(capitalGainExcessDollars, reducedFromLine9);
-        if (remainingExcess > 0) {
-          adjustedQualDivs = maxDollars(ZERO_DOLLARS, subDollars(adjustedQualDivs, remainingExcess));
-        }
-      }
-
-      const adjustedLine7 = addDollars(adjustedLine9, line8Min4952);
-      const ws = computeScheduleDTaxWorksheet({
-        taxableIncomeDollars: line3,
-        qualifiedDividendsDollars: adjustedQualDivs,
-        scheduleDLine15Dollars: adjustedLine7,
-        scheduleDLine16Dollars: adjustedLine7,
+      const stackedSchD = computeFeitwStackedScheduleDWorksheet({
+        taxableIncomeLine15Dollars: line1,
+        excludedAddBackDollars: line2c,
+        qualifiedDividendsDollars: qualDivs,
+        scheduleDLine15Dollars: schD15,
+        scheduleDLine16Dollars: schD16,
         scheduleDLine18Dollars: schD18,
         scheduleDLine19Dollars: schD19,
         form4952Line4gDollars: f4952Line4g,
@@ -795,38 +1059,23 @@ export function computeFeitwTaxTier3(params: FeitwTaxTier3Params): ComputedFeitw
         ruleset,
       });
 
-      line4 = ws.line47FinalTaxDollars;
-      line4RawCents = ws.finalTaxRawCents;
+      capitalGainExcessDollars = stackedSchD.capitalGainExcessDollars;
+      line4 = stackedSchD.worksheet.line47FinalTaxDollars;
+      line4RawCents = stackedSchD.worksheet.finalTaxRawCents;
       line4Method = 'SCHEDULE_D_TAX_WORKSHEET';
     } else if (!useSchDWorksheet && (qualDivs > 0 || rawQdcgtwCapGain > 0)) {
-      const rawPref = addDollars(qualDivs, rawQdcgtwCapGain);
-
-      // IRC § 911(f)(2) capital gain excess: max(0, QDCGTW Line 4 - Form 1040 Line 15)
-      capitalGainExcessDollars =
-        line2c > 0 ? maxDollars(ZERO_DOLLARS, subDollars(rawPref, line1)) : ZERO_DOLLARS;
-
-      let adjustedCapGain = rawQdcgtwCapGain;
-      let adjustedQualDivs = qualDivs;
-
-      if (capitalGainExcessDollars > 0) {
-        const reducedFromCapGain = minDollars(adjustedCapGain, capitalGainExcessDollars);
-        adjustedCapGain = subDollars(adjustedCapGain, reducedFromCapGain);
-        const remainingExcess = subDollars(capitalGainExcessDollars, reducedFromCapGain);
-        if (remainingExcess > 0) {
-          adjustedQualDivs = maxDollars(ZERO_DOLLARS, subDollars(adjustedQualDivs, remainingExcess));
-        }
-      }
-
-      const qdcgtw = computeQdcgtw({
-        taxableIncomeDollars: line3,
-        qualifiedDividendsDollars: adjustedQualDivs,
-        capitalGainDistributionsDollars: adjustedCapGain,
+      const stackedQdcgtw = computeFeitwStackedQdcgtw({
+        taxableIncomeLine15Dollars: line1,
+        excludedAddBackDollars: line2c,
+        qualifiedDividendsDollars: qualDivs,
+        capitalGainDistributionsDollars: rawQdcgtwCapGain,
         filingStatus,
         ruleset,
       });
 
-      line4 = qdcgtw.line25FinalTaxDollars;
-      line4RawCents = qdcgtw.finalTaxRawCents;
+      capitalGainExcessDollars = stackedQdcgtw.capitalGainExcessDollars;
+      line4 = stackedQdcgtw.qdcgtw.line25FinalTaxDollars;
+      line4RawCents = stackedQdcgtw.qdcgtw.finalTaxRawCents;
       line4Method = 'QDCGTW';
     } else {
       const line4Reg = computeRegularTax(line3, filingStatus, ruleset);

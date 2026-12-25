@@ -34,6 +34,14 @@ import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import { computeRegularTax } from '../engine/tax-table.js';
+import {
+  computeFeitwStackedQdcgtw,
+  computeFeitwStackedScheduleDWorksheet,
+  computeFeitwTaxTier3,
+  computeForm2555Line45ExclusionDollars,
+  computeForm2555Tier3,
+  computeQualifyingForm2555ForeignEarnedIncomeDollars,
+} from './f2555.js';
 import { computeTier2BaselineIncomeSnapshot } from './f8960.js';
 import { computeQdcgtw } from './qdcgtw.js';
 import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
@@ -70,6 +78,7 @@ export interface Form1116Tier3Params {
   readonly worldwideNetLtcgDollars?: WholeDollars;
   readonly form2555?: ComputedForm2555Tier3;
   readonly form2555ExcludedForeignEarnedIncomeDollars?: WholeDollars;
+  readonly form2555RelatedDisallowedDeductionsDollars?: WholeDollars;
   readonly form2555TotalForeignEarnedIncomeDollars?: WholeDollars;
   readonly worldwideGrossIncomeDollars?: WholeDollars;
   readonly apportionableDeductionsLine3aDollars?: WholeDollars;
@@ -80,11 +89,6 @@ interface PayeeStatementSynthesis {
   readonly items: readonly Form1116CountryItem[];
   readonly totalTaxesCents: Cents;
   readonly hasSanctionedCountry: boolean;
-}
-
-interface EstimatedForm2555Totals {
-  readonly excludedDollars: WholeDollars;
-  readonly totalForeignEarnedDollars: WholeDollars;
 }
 
 interface BasketTaxAndIncomeScratch {
@@ -173,114 +177,6 @@ function synthesizePayeeStatementItems(input: TaxIRReturnInput): PayeeStatementS
   }
 
   return { items, totalTaxesCents, hasSanctionedCountry };
-}
-
-function estimateForm2555Totals(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset
-): EstimatedForm2555Totals {
-  const filings = input.form2555 ?? [];
-  if (filings.length === 0) {
-    return {
-      excludedDollars: ZERO_DOLLARS,
-      totalForeignEarnedDollars: ZERO_DOLLARS,
-    };
-  }
-
-  const feieRules = ruleset.foreignEarnedIncome;
-  const daysInYear = BigInt(feieRules.daysInTaxYear.value);
-  const maxExclusion = feieRules.maxExclusionDollars.value;
-  const housingBaseAnnual = feieRules.housingBaseAnnualDollars.value;
-  const pptMinDays = feieRules.pptRequiredForeignDays.value;
-
-  let excludedTotalDollars = ZERO_DOLLARS;
-  let earnedTotalDollars = ZERO_DOLLARS;
-
-  for (const filing of filings) {
-    const filingForeignEarnedDollars = roundCentsToDollars(
-      addCents(filing.foreignEmployerWagesCents, filing.foreignSelfEmploymentIncomeCents)
-    );
-    earnedTotalDollars = addDollars(earnedTotalDollars, filingForeignEarnedDollars);
-
-    if (filing.employerTypeCd === 'US_GOVT' || filing.revokedPriorFeieWithin5YearsInd) {
-      continue;
-    }
-    if (
-      filing.qualificationTest === 'PHYSICAL_PRESENCE' &&
-      filing.qualifyingDaysInTaxYear < pptMinDays
-    ) {
-      continue;
-    }
-    if (filing.qualifyingDaysInTaxYear <= 0) {
-      continue;
-    }
-
-    const qDaysNum = Math.min(filing.qualifyingDaysInTaxYear, feieRules.daysInTaxYear.value);
-    const qDays = BigInt(qDaysNum);
-    const proratedMaxExcl = multiplyDollarsByRationalToDollars(maxExclusion, qDays, daysInYear);
-
-    let housingExclusionDollars = ZERO_DOLLARS;
-    if (filing.claimsHousingExclusionOrDeductionInd && filing.qualifiedHousingExpensesCents > 0) {
-      const annualHousingLimit =
-        filing.customAnnualHousingLimitDollars ??
-        feieRules.housingLimitByLocalityDollars[filing.housingLocalityCd].value;
-      const proratedHousingBase = multiplyDollarsByRationalToDollars(
-        housingBaseAnnual,
-        qDays,
-        daysInYear
-      );
-      const proratedHousingLimit = multiplyDollarsByRationalToDollars(
-        annualHousingLimit,
-        qDays,
-        daysInYear
-      );
-      const qualifiedHousingDollars = roundCentsToDollars(filing.qualifiedHousingExpensesCents);
-      const eligibleHousing = maxDollars(
-        ZERO_DOLLARS,
-        subDollars(minDollars(qualifiedHousingDollars, proratedHousingLimit), proratedHousingBase)
-      );
-      const employerProvidedHousingDollars = roundCentsToDollars(filing.employerProvidedHousingCents);
-      housingExclusionDollars = minDollars(
-        eligibleHousing,
-        minDollars(filingForeignEarnedDollars, employerProvidedHousingDollars)
-      );
-    }
-
-    const remainingEarnedForFeie = maxDollars(
-      ZERO_DOLLARS,
-      subDollars(filingForeignEarnedDollars, housingExclusionDollars)
-    );
-    const feieDollars = minDollars(remainingEarnedForFeie, proratedMaxExcl);
-    const grossExcludedDollars = addDollars(feieDollars, housingExclusionDollars);
-
-    let disallowedDeductionsDollars = ZERO_DOLLARS;
-    const allocableDeductionsDollars = roundCentsToDollars(filing.allocableDeductionsCents);
-    if (
-      allocableDeductionsDollars > 0 &&
-      grossExcludedDollars > 0 &&
-      filingForeignEarnedDollars > 0
-    ) {
-      disallowedDeductionsDollars = minDollars(
-        allocableDeductionsDollars,
-        multiplyDollarsByRationalToDollars(
-          allocableDeductionsDollars,
-          BigInt(grossExcludedDollars),
-          BigInt(filingForeignEarnedDollars)
-        )
-      );
-    }
-
-    const netExcludedDollars = maxDollars(
-      ZERO_DOLLARS,
-      subDollars(grossExcludedDollars, disallowedDeductionsDollars)
-    );
-    excludedTotalDollars = addDollars(excludedTotalDollars, netExcludedDollars);
-  }
-
-  return {
-    excludedDollars: excludedTotalDollars,
-    totalForeignEarnedDollars: earnedTotalDollars,
-  };
 }
 
 function basketCategoryOrderIndex(category: Form1116IncomeCategory): number {
@@ -420,44 +316,145 @@ export function computeForm1116Tier3(
             ).outputDollars
         ));
 
+  const resolvedForm2555: ComputedForm2555Tier3 | undefined =
+    params.form2555 ??
+    snapshot?.form2555 ??
+    ((input.form2555?.length ?? 0) > 0
+      ? computeForm2555Tier3(input, ruleset, roundingMode)
+      : undefined);
+
+  const excluded2555Dollars = maxDollars(
+    ZERO_DOLLARS,
+    params.form2555ExcludedForeignEarnedIncomeDollars ??
+      resolvedForm2555?.totalNetExcludedForMagiAndFeitwDollars ??
+      ZERO_DOLLARS
+  );
+
+  // FEITW Line 2b disallowed § 911(d)(6) deductions and Line 2c net stacking add-back.
+  // Used strictly for IRC § 911(f) FEITW stacking & standalone Line 16 regular tax fallback;
+  // Line 12 foreign-tax scale-down and Lines 3d/3e gross income keep excluded2555Dollars / Line 45.
+  const feitwRelatedDisallowed2555Dollars = maxDollars(
+    ZERO_DOLLARS,
+    params.form2555RelatedDisallowedDeductionsDollars ?? ZERO_DOLLARS
+  );
+  const feitwLine2c2555Dollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(excluded2555Dollars, feitwRelatedDisallowed2555Dollars)
+  );
+
+  // Form 2555 Line 45 (§ 911(a) gross-income exclusion ONLY, excluding Line 50 § 911(c)(3) deduction)
+  // for Form 1116 Lines 3d/3e gross-income apportionment.
+  const excluded2555Line45Dollars = maxDollars(
+    ZERO_DOLLARS,
+    params.form2555ExcludedForeignEarnedIncomeDollars !== undefined
+      ? resolvedForm2555 !== undefined &&
+        params.form2555ExcludedForeignEarnedIncomeDollars ===
+          resolvedForm2555.totalNetExcludedForMagiAndFeitwDollars
+        ? computeForm2555Line45ExclusionDollars(resolvedForm2555)
+        : params.form2555ExcludedForeignEarnedIncomeDollars
+      : resolvedForm2555 !== undefined
+        ? computeForm2555Line45ExclusionDollars(resolvedForm2555)
+        : ZERO_DOLLARS
+  );
+
   const usesSchDWorksheet =
     resolvedSchD !== undefined &&
     resolvedSchD.isAttached &&
     resolvedSchD.requiresScheduleDTaxWorksheet;
 
+  const useFeitwStackedPrefBuckets =
+    feitwLine2c2555Dollars > 0 && taxableIncomeLine15Dollars > 0;
+
   const schDWs = usesSchDWorksheet
-    ? computeScheduleDTaxWorksheet({
-        taxableIncomeDollars: taxableIncomeLine15Dollars,
-        qualifiedDividendsDollars: rawWorldwideQdDollars,
-        scheduleDLine15Dollars: resolvedSchD.netLongTermGainOrLossDollars,
-        scheduleDLine16Dollars: resolvedSchD.combinedNetGainOrLossDollars,
-        scheduleDLine18Dollars: resolvedSchD.collectibles28PctGainDollars,
-        scheduleDLine19Dollars: resolvedSchD.unrecapturedSec1250GainDollars,
-        filingStatus,
-        ruleset,
-      })
+    ? useFeitwStackedPrefBuckets
+      ? computeFeitwStackedScheduleDWorksheet({
+          taxableIncomeLine15Dollars,
+          excludedAddBackDollars: feitwLine2c2555Dollars,
+          qualifiedDividendsDollars: rawWorldwideQdDollars,
+          scheduleDLine15Dollars: resolvedSchD.netLongTermGainOrLossDollars,
+          scheduleDLine16Dollars: resolvedSchD.combinedNetGainOrLossDollars,
+          scheduleDLine18Dollars: resolvedSchD.collectibles28PctGainDollars,
+          scheduleDLine19Dollars: resolvedSchD.unrecapturedSec1250GainDollars,
+          filingStatus,
+          ruleset,
+        }).worksheet
+      : computeScheduleDTaxWorksheet({
+          taxableIncomeDollars: taxableIncomeLine15Dollars,
+          qualifiedDividendsDollars: rawWorldwideQdDollars,
+          scheduleDLine15Dollars: resolvedSchD.netLongTermGainOrLossDollars,
+          scheduleDLine16Dollars: resolvedSchD.combinedNetGainOrLossDollars,
+          scheduleDLine18Dollars: resolvedSchD.collectibles28PctGainDollars,
+          scheduleDLine19Dollars: resolvedSchD.unrecapturedSec1250GainDollars,
+          filingStatus,
+          ruleset,
+        })
     : undefined;
 
   const initialQdcgtw =
     schDWs === undefined && (rawWorldwideQdDollars > 0 || rawWorldwideNetLtcgDollars > 0)
-      ? computeQdcgtw({
-          taxableIncomeDollars: taxableIncomeLine15Dollars,
-          qualifiedDividendsDollars: rawWorldwideQdDollars,
-          capitalGainDistributionsDollars: rawWorldwideNetLtcgDollars,
-          filingStatus,
-          ruleset,
-        })
+      ? useFeitwStackedPrefBuckets
+        ? computeFeitwStackedQdcgtw({
+            taxableIncomeLine15Dollars,
+            excludedAddBackDollars: feitwLine2c2555Dollars,
+            qualifiedDividendsDollars: rawWorldwideQdDollars,
+            capitalGainDistributionsDollars: rawWorldwideNetLtcgDollars,
+            filingStatus,
+            ruleset,
+          }).qdcgtw
+        : computeQdcgtw({
+            taxableIncomeDollars: taxableIncomeLine15Dollars,
+            qualifiedDividendsDollars: rawWorldwideQdDollars,
+            capitalGainDistributionsDollars: rawWorldwideNetLtcgDollars,
+            filingStatus,
+            ruleset,
+          })
       : undefined;
 
-  const regularTaxBeforeCreditsDollars = maxDollars(
-    ZERO_DOLLARS,
-    params.regularTaxBeforeCreditsDollars ??
-      (schDWs !== undefined
-        ? schDWs.line47FinalTaxDollars
-        : initialQdcgtw !== undefined
-          ? initialQdcgtw.line25FinalTaxDollars
-          : computeRegularTax(taxableIncomeLine15Dollars, filingStatus, ruleset).taxDollars)
-  );
+  let standaloneRegularTaxDollars: WholeDollars;
+  if (params.regularTaxBeforeCreditsDollars !== undefined) {
+    standaloneRegularTaxDollars = params.regularTaxBeforeCreditsDollars;
+  } else if (taxableIncomeLine15Dollars <= 0) {
+    standaloneRegularTaxDollars = ZERO_DOLLARS;
+  } else if (feitwLine2c2555Dollars > 0) {
+    standaloneRegularTaxDollars = computeFeitwTaxTier3({
+      taxableIncomeDollars: taxableIncomeLine15Dollars,
+      netExcludedForeignIncomeDollars: excluded2555Dollars,
+      relatedDisallowedDeductionsDollars: feitwRelatedDisallowed2555Dollars,
+      filingStatus,
+      ruleset,
+      qualifiedDividendsDollars: rawWorldwideQdDollars,
+      capitalGainDistributionsDollars: rawWorldwideNetLtcgDollars,
+      scheduleDLine15Dollars:
+        resolvedSchD !== undefined && resolvedSchD.isAttached
+          ? resolvedSchD.netLongTermGainOrLossDollars
+          : undefined,
+      scheduleDLine16Dollars:
+        resolvedSchD !== undefined && resolvedSchD.isAttached
+          ? resolvedSchD.combinedNetGainOrLossDollars
+          : undefined,
+      scheduleDLine18Dollars:
+        resolvedSchD !== undefined && resolvedSchD.isAttached
+          ? resolvedSchD.collectibles28PctGainDollars
+          : undefined,
+      scheduleDLine19Dollars:
+        resolvedSchD !== undefined && resolvedSchD.isAttached
+          ? resolvedSchD.unrecapturedSec1250GainDollars
+          : undefined,
+      requiresScheduleDTaxWorksheet: usesSchDWorksheet,
+    }).line6FinalTaxDollars;
+  } else if (schDWs !== undefined) {
+    standaloneRegularTaxDollars = schDWs.line47FinalTaxDollars;
+  } else if (initialQdcgtw !== undefined) {
+    standaloneRegularTaxDollars = initialQdcgtw.line25FinalTaxDollars;
+  } else {
+    standaloneRegularTaxDollars = computeRegularTax(
+      taxableIncomeLine15Dollars,
+      filingStatus,
+      ruleset
+    ).taxDollars;
+  }
+
+  const regularTaxBeforeCreditsDollars = maxDollars(ZERO_DOLLARS, standaloneRegularTaxDollars);
 
   // 4. IRC § 904(j) de minimis direct credit bypass check.
   const electDirect904j = input.form1116?.electDirectCreditSec904jInd ?? true;
@@ -596,30 +593,22 @@ export function computeForm1116Tier3(
   const totalForeignQdLtcgDollars = roundCentsToDollars(totalForeignQdLtcgCents);
   const nonExcludedSubject2555GrossDollars = roundCentsToDollars(nonExcludedSubject2555GrossCents);
 
-  const needsEstimated2555 =
-    (input.form2555?.length ?? 0) > 0 &&
-    ((params.form2555 === undefined &&
-      params.form2555ExcludedForeignEarnedIncomeDollars === undefined) ||
-      params.form2555TotalForeignEarnedIncomeDollars === undefined);
-
-  const estimated2555 = needsEstimated2555
-    ? estimateForm2555Totals(input, ruleset)
-    : { excludedDollars: ZERO_DOLLARS, totalForeignEarnedDollars: ZERO_DOLLARS };
-
-  const excluded2555Dollars = maxDollars(
-    ZERO_DOLLARS,
-    params.form2555ExcludedForeignEarnedIncomeDollars ??
-      params.form2555?.totalNetExcludedForMagiAndFeitwDollars ??
-      ((input.form2555?.length ?? 0) > 0
-        ? estimated2555.excludedDollars
-        : roundCentsToDollars(input.niit?.form2555ExcludedForeignIncomeCents ?? ZERO_CENTS))
-  );
+  const qualifyingForeignEarned2555Dollars =
+    params.form2555TotalForeignEarnedIncomeDollars === undefined &&
+    (input.form2555?.length ?? 0) > 0
+      ? computeQualifyingForm2555ForeignEarnedIncomeDollars(
+          input,
+          resolvedForm2555,
+          ruleset,
+          roundingMode
+        )
+      : ZERO_DOLLARS;
 
   const totalForeignEarned2555Dollars = maxDollars(
     ZERO_DOLLARS,
     params.form2555TotalForeignEarnedIncomeDollars ??
-      (estimated2555.totalForeignEarnedDollars > 0
-        ? estimated2555.totalForeignEarnedDollars
+      (qualifyingForeignEarned2555Dollars > 0
+        ? qualifyingForeignEarned2555Dollars
         : addDollars(nonExcludedSubject2555GrossDollars, excluded2555Dollars))
   );
 
@@ -639,13 +628,22 @@ export function computeForm1116Tier3(
     schDWs !== undefined
       ? undefined
       : noWorldwidePrefProvided
-        ? computeQdcgtw({
-            taxableIncomeDollars: taxableIncomeLine15Dollars,
-            qualifiedDividendsDollars: totalForeignQdLtcgDollars,
-            capitalGainDistributionsDollars: ZERO_DOLLARS,
-            filingStatus,
-            ruleset,
-          })
+        ? useFeitwStackedPrefBuckets
+          ? computeFeitwStackedQdcgtw({
+              taxableIncomeLine15Dollars,
+              excludedAddBackDollars: feitwLine2c2555Dollars,
+              qualifiedDividendsDollars: totalForeignQdLtcgDollars,
+              capitalGainDistributionsDollars: ZERO_DOLLARS,
+              filingStatus,
+              ruleset,
+            }).qdcgtw
+          : computeQdcgtw({
+              taxableIncomeDollars: taxableIncomeLine15Dollars,
+              qualifiedDividendsDollars: totalForeignQdLtcgDollars,
+              capitalGainDistributionsDollars: ZERO_DOLLARS,
+              filingStatus,
+              ruleset,
+            })
         : initialQdcgtw;
 
   let taxedAt0: WholeDollars = ZERO_DOLLARS;
@@ -721,33 +719,44 @@ export function computeForm1116Tier3(
         ? ZERO_DOLLARS
         : resolvedPass3 !== undefined
           ? resolvedPass3.selectedMethod === 'STANDARD'
-            ? addDollars(
-                resolvedPass3.line12eDeductionDollars,
-                resolvedPass3.line12fNonItemizerCharitableDollars
+            ? resolvedPass3.line12eDeductionDollars
+            : maxDollars(
+                ZERO_DOLLARS,
+                subDollars(
+                  resolvedPass3.line12eDeductionDollars,
+                  resolvedPass3.scheduleA.deductibleCharitableDollars
+                )
               )
-            : resolvedPass3.line12eDeductionDollars
           : ZERO_DOLLARS;
+
+  const snapshotLine10ExclLine50: WholeDollars =
+    snapshot !== undefined
+      ? subDollars(
+          snapshot.pass1.schedule1Line26TotalAdjustmentsDollars,
+          snapshot.pass1.schedule1Line24jForeignHousingDeductionDollars
+        )
+      : ZERO_DOLLARS;
 
   let baseWorldwideGrossDollars: WholeDollars;
   if (params.worldwideGrossIncomeDollars !== undefined) {
     baseWorldwideGrossDollars = maxDollars(ZERO_DOLLARS, params.worldwideGrossIncomeDollars);
-  } else if (snapshot !== undefined) {
-    const grossFromSnapshot = addDollars(
-      snapshot.line1zTotalWagesDollars,
-      snapshot.line2bTaxableInterestDollars,
-      snapshot.line3bOrdinaryDividendsDollars,
-      snapshot.form1099R.line4bTaxableIraDistributionsDollars,
-      snapshot.form1099R.line5bTaxablePensionsAnnuitiesDollars,
-      maxDollars(ZERO_DOLLARS, snapshot.line7aCapitalGainOrLossDollars),
-      maxDollars(ZERO_DOLLARS, snapshot.scheduleC.totalNetProfitOrLossDollars),
-      maxDollars(ZERO_DOLLARS, snapshot.netScheduleELine5Dollars),
-      snapshot.form8889.taxableDistributionsDollars
-    );
-    baseWorldwideGrossDollars = addDollars(grossFromSnapshot, excluded2555Dollars);
   } else if (params.agiDollars !== undefined) {
-    baseWorldwideGrossDollars = addDollars(
-      maxDollars(ZERO_DOLLARS, params.agiDollars),
-      excluded2555Dollars
+    // Exact identity: AGI + (Line 10 excl. Form 2555 Line 50) + (Line 45 + Line 50) === Line 9 + Line 45
+    // on all real returns, while honoring synthetic agiDollars / excluded2555Dollars overrides.
+    baseWorldwideGrossDollars = maxDollars(
+      ZERO_DOLLARS,
+      addDollars(params.agiDollars, snapshotLine10ExclLine50, excluded2555Dollars)
+    );
+  } else if (snapshot !== undefined) {
+    const line9FromSnapshot = addDollars(
+      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
+      snapshot.netScheduleELine5Dollars
+    );
+    // Form 1040 Line 9 subtracted ONLY snapshot.form2555's Line 45 (Schedule 1 Line 8d), never
+    // Line 50 or a synthetic form2555ExcludedForeignEarnedIncomeDollars override.
+    baseWorldwideGrossDollars = maxDollars(
+      ZERO_DOLLARS,
+      addDollars(line9FromSnapshot, computeForm2555Line45ExclusionDollars(snapshot.form2555))
     );
   } else {
     baseWorldwideGrossDollars = ZERO_DOLLARS;
@@ -755,7 +764,7 @@ export function computeForm1116Tier3(
 
   const worldwideGrossLine3eDollars = maxDollars(
     baseWorldwideGrossDollars,
-    addDollars(totalNonSanctionedForeignGrossDollars, excluded2555Dollars)
+    addDollars(totalNonSanctionedForeignGrossDollars, excluded2555Line45Dollars)
   );
 
   // 8. Per-basket Form 1116 computation with sequential regular-tax headroom tracking.
@@ -835,7 +844,7 @@ export function computeForm1116Tier3(
         (item) => item.isForeignEarnedIncomeSubjectTo2555Ind
       );
       const line3d = basketHas2555
-        ? addDollars(grossForeignIncomeDollars, excluded2555Dollars)
+        ? addDollars(grossForeignIncomeDollars, excluded2555Line45Dollars)
         : grossForeignIncomeDollars;
       const line3e = maxDollars(worldwideGrossLine3eDollars, line3d);
       apportionedLine3gDollars = multiplyDollarsByRationalToDollars(
@@ -1186,4 +1195,341 @@ export function computeForm1116Tier3(
     seniorDeductionLine18AddBackDollars,
     baskets: Object.freeze(computedBaskets),
   });
+}
+
+/** Input parameters for pure `computeAmtForeignTaxCreditDollars` (`Form 6251 Line 8`, `IRC § 59(a)`). */
+export interface AmtForeignTaxCreditParams {
+  readonly input: TaxIRReturnInput;
+  readonly ruleset?: TaxYearRuleset;
+  readonly roundingMode?: RoundingMode;
+  readonly form1116: ComputedForm1116Tier3;
+  readonly pass3: ComputedPass3DeductionsTier1;
+  readonly amtiDollars: WholeDollars;
+  readonly line7AmtTaxBeforeFtcDollars: WholeDollars;
+  readonly worldwideGrossIncomeDollars: WholeDollars;
+  readonly privateActivityBondInterestDollars?: WholeDollars;
+  readonly otherAmtAdjustmentsDollars?: WholeDollars;
+  readonly form2555?: ComputedForm2555Tier3;
+  readonly form2555ExcludedForeignEarnedIncomeDollars?: WholeDollars;
+  readonly amtPartIIITaxedAt0Dollars?: WholeDollars;
+  readonly amtPartIIITaxedAt15Dollars?: WholeDollars;
+  readonly amtPartIIITaxedAt20Dollars?: WholeDollars;
+  readonly amtPartIIITaxedAt25Dollars?: WholeDollars;
+}
+
+/**
+ * Pure, zero-float, zero-trace computation of IRS Form 6251 Line 8 Alternative Minimum Tax
+ * Foreign Tax Credit (`IRC § 59(a)(1)(B)` default AMT Form 1116 + `IRC § 904(j)` direct
+ * credit pass-through):
+ * - When `form1116.usedSec904jDirectCreditBypass` is true: returns `min(Line 7, Sch 3 Line 1)`
+ * - When `form1116.isAttached` is true and `amtiDollars > 0`:
+ *   - Recomputes AMT Form 1116 Line 3a apportionable deductions (disallowing Standard Deduction
+ *     per `IRC § 56(b)(1)(E)` and SALT per `IRC § 56(b)(1)(A)(ii)`, restoring § 68 per
+ *     `IRC § 56(b)(1)(F)`, and keeping TY 2026 `IRC § 170(p)` Line 12f charity allowed)
+ *   - Uses AMT Form 1116 Line 18 = `amtiDollars` with 28% top-rate Part III capital-gain
+ *     rate-differential adjustment when non-exempt (`Treas. Reg. § 1.904(b)-1(g)`)
+ *   - Limits each basket in canonical `FORM1116_INCOME_CATEGORIES` order against
+ *     `line7AmtTaxBeforeFtcDollars` with shared sequential headroom.
+ */
+export function computeAmtForeignTaxCreditDollars(
+  params: AmtForeignTaxCreditParams
+): WholeDollars {
+  const { input, form1116, pass3, amtiDollars, line7AmtTaxBeforeFtcDollars } = params;
+  if (line7AmtTaxBeforeFtcDollars <= 0 || form1116.deductionInsteadOfCreditApplied) {
+    return ZERO_DOLLARS;
+  }
+
+  if (form1116.usedSec904jDirectCreditBypass) {
+    return minDollars(line7AmtTaxBeforeFtcDollars, form1116.schedule3Line1ForeignTaxCreditDollars);
+  }
+
+  if (!form1116.isAttached || amtiDollars <= 0) {
+    return ZERO_DOLLARS;
+  }
+
+  const ruleset = params.ruleset ?? getRuleset(input.taxYear);
+  const roundingMode = params.roundingMode ?? DEFAULT_ROUNDING_MODE;
+  const ftcRules = ruleset.foreignTaxCredit;
+
+  // Reconstruct canonical effective baskets (explicit + auto-synthesized PASSIVE if absent)
+  const payeeSynthesis = synthesizePayeeStatementItems(input);
+  const explicitBaskets = input.form1116?.baskets ?? [];
+  const hasExplicitPassive = explicitBaskets.some((b) => b.incomeCategoryCd === 'PASSIVE');
+  const unsortableBaskets: Form1116BasketInput[] = [...explicitBaskets];
+  if (!hasExplicitPassive && payeeSynthesis.items.length > 0) {
+    unsortableBaskets.push({
+      incomeCategoryCd: 'PASSIVE',
+      paidOrAccruedInd: 'PAID',
+      items: [...payeeSynthesis.items],
+      priorCarryforwards: [],
+      carrybackToPriorYearCents: ZERO_CENTS,
+    });
+  }
+
+  const effectiveBaskets = unsortableBaskets.sort(
+    (a, b) =>
+      basketCategoryOrderIndex(a.incomeCategoryCd) - basketCategoryOrderIndex(b.incomeCategoryCd)
+  );
+  if (effectiveBaskets.length === 0) {
+    return ZERO_DOLLARS;
+  }
+
+  const scratches: BasketTaxAndIncomeScratch[] = [];
+  let totalNonSanctionedForeignGrossCents: Cents = ZERO_CENTS;
+  let totalForeignQdLtcgCents: Cents = ZERO_CENTS;
+
+  for (const basket of effectiveBaskets) {
+    const nonSanctionedItems: Form1116CountryItem[] = [];
+    const sanctionedItems: Form1116CountryItem[] = [];
+    let nonSanctionedGrossCents: Cents = ZERO_CENTS;
+    let nonSanctionedQdLtcgCents: Cents = ZERO_CENTS;
+
+    for (const item of basket.items) {
+      const isSanctioned =
+        item.isSanctionedSec901jCountryInd || isSec901jSanctionedCountry(item.foreignCountryCd);
+      if (isSanctioned) {
+        sanctionedItems.push(item);
+        continue;
+      }
+      nonSanctionedItems.push(item);
+      nonSanctionedGrossCents = addCents(nonSanctionedGrossCents, item.grossForeignIncomeCents);
+      const itemQdLtcg = minCents(
+        item.grossForeignQualifiedDividendsAndLtcgCents,
+        item.grossForeignIncomeCents
+      );
+      nonSanctionedQdLtcgCents = addCents(nonSanctionedQdLtcgCents, itemQdLtcg);
+    }
+
+    totalNonSanctionedForeignGrossCents = addCents(
+      totalNonSanctionedForeignGrossCents,
+      nonSanctionedGrossCents
+    );
+    totalForeignQdLtcgCents = addCents(totalForeignQdLtcgCents, nonSanctionedQdLtcgCents);
+
+    const rawGrossDollars = roundCentsToDollars(nonSanctionedGrossCents);
+    const rawQdLtcgDollars = minDollars(
+      rawGrossDollars,
+      roundCentsToDollars(nonSanctionedQdLtcgCents)
+    );
+    const rawOrdinaryDollars = maxDollars(
+      ZERO_DOLLARS,
+      subDollars(rawGrossDollars, rawQdLtcgDollars)
+    );
+
+    scratches.push({
+      basket,
+      nonSanctionedItems,
+      sanctionedItems,
+      nonSanctionedGrossCents,
+      nonSanctionedQdLtcgCents,
+      rawGrossDollars,
+      rawQdLtcgDollars,
+      rawOrdinaryDollars,
+    });
+  }
+
+  const totalNonSanctionedForeignGrossDollars = roundCentsToDollars(
+    totalNonSanctionedForeignGrossCents
+  );
+  const totalForeignQdLtcgDollars = roundCentsToDollars(totalForeignQdLtcgCents);
+
+  const resolvedForm2555: ComputedForm2555Tier3 | undefined =
+    params.form2555 ??
+    ((input.form2555?.length ?? 0) > 0
+      ? computeForm2555Tier3(input, ruleset, roundingMode)
+      : undefined);
+
+  // Form 2555 Line 45 (§ 911(a) gross-income exclusion ONLY, excluding Line 50 § 911(c)(3) deduction)
+  // for AMT Form 1116 Lines 3d/3e gross-income apportionment.
+  const excluded2555Line45Dollars = maxDollars(
+    ZERO_DOLLARS,
+    params.form2555ExcludedForeignEarnedIncomeDollars !== undefined
+      ? resolvedForm2555 !== undefined &&
+        params.form2555ExcludedForeignEarnedIncomeDollars ===
+          resolvedForm2555.totalNetExcludedForMagiAndFeitwDollars
+        ? computeForm2555Line45ExclusionDollars(resolvedForm2555)
+        : params.form2555ExcludedForeignEarnedIncomeDollars
+      : resolvedForm2555 !== undefined
+        ? computeForm2555Line45ExclusionDollars(resolvedForm2555)
+        : ZERO_DOLLARS
+  );
+
+  // AMT Capital Gain Rate-Differential Adjustment (28% top AMT rate = ruleset.amt.rate28Bps)
+  const amtTaxedAt0 = maxDollars(ZERO_DOLLARS, params.amtPartIIITaxedAt0Dollars ?? ZERO_DOLLARS);
+  const amtTaxedAt15 = maxDollars(ZERO_DOLLARS, params.amtPartIIITaxedAt15Dollars ?? ZERO_DOLLARS);
+  const amtTaxedAt20 = maxDollars(ZERO_DOLLARS, params.amtPartIIITaxedAt20Dollars ?? ZERO_DOLLARS);
+  const amtTaxedAt25 = maxDollars(ZERO_DOLLARS, params.amtPartIIITaxedAt25Dollars ?? ZERO_DOLLARS);
+  const totalAmtPref = addDollars(amtTaxedAt0, amtTaxedAt15, amtTaxedAt20, amtTaxedAt25);
+
+  const exemptCapDollars = ftcRules.qdcgtwAdjustmentExemptForeignGainCapDollars.value;
+  const requiresAmtRateDiff =
+    totalAmtPref > 0 &&
+    (totalForeignQdLtcgDollars > exemptCapDollars || amtTaxedAt20 > 0 || amtTaxedAt25 > 0);
+
+  const amtTopBps = BigInt(ruleset.amt.rate28Bps.value);
+  const rate15Bps = 1_500n;
+  const rate20Bps = 2_000n;
+  const rate25Bps = BigInt(ruleset.capitalGains.unrecapturedSec1250RateBps.value);
+
+  let amtLine18ReductionDollars: WholeDollars = ZERO_DOLLARS;
+  if (requiresAmtRateDiff) {
+    const reductionNumerator =
+      BigInt(amtTaxedAt0) * amtTopBps +
+      BigInt(amtTaxedAt15) * (amtTopBps - rate15Bps) +
+      BigInt(amtTaxedAt20) * (amtTopBps - rate20Bps) +
+      BigInt(amtTaxedAt25) * (amtTopBps - rate25Bps);
+    amtLine18ReductionDollars = wholeDollarsFromBigInt(
+      roundRationalHalfUp(reductionNumerator, amtTopBps)
+    );
+  }
+
+  const amtDenominatorLine18Dollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(amtiDollars, amtLine18ReductionDollars)
+  );
+  if (amtDenominatorLine18Dollars <= 0) {
+    return ZERO_DOLLARS;
+  }
+
+  let rem25: WholeDollars = amtTaxedAt25;
+  let rem20: WholeDollars = amtTaxedAt20;
+  let rem15: WholeDollars = amtTaxedAt15;
+  let rem0: WholeDollars = amtTaxedAt0;
+
+  // AMT Form 1116 Line 3a apportionable deductions
+  const amtApportionableLine3aDollars: WholeDollars =
+    pass3.selectedMethod === 'STANDARD'
+      ? ZERO_DOLLARS
+      : maxDollars(
+          ZERO_DOLLARS,
+          addDollars(
+            subDollars(
+              subDollars(pass3.line12eDeductionDollars, pass3.scheduleA.deductibleSaltDollars),
+              pass3.scheduleA.deductibleCharitableDollars
+            ),
+            pass3.scheduleA.sec68ReductionDollars
+          )
+        );
+
+  // AMT Form 1116 Line 3e worldwide gross income (excludes MFS AMTI add-back per IRC § 55(d)(2);
+  // preserves signed Form 6251 Line 2b state tax refund exclusions & negative ISO basis adjustments)
+  const amtWorldwideGrossLine3eDollars = maxDollars(
+    addDollars(
+      maxDollars(ZERO_DOLLARS, params.worldwideGrossIncomeDollars),
+      maxDollars(ZERO_DOLLARS, params.privateActivityBondInterestDollars ?? ZERO_DOLLARS),
+      params.otherAmtAdjustmentsDollars ?? ZERO_DOLLARS
+    ),
+    addDollars(totalNonSanctionedForeignGrossDollars, excluded2555Line45Dollars)
+  );
+
+  let remainingLine7HeadroomDollars: WholeDollars = line7AmtTaxBeforeFtcDollars;
+  let totalAmtFtcDollars: WholeDollars = ZERO_DOLLARS;
+
+  for (const scratch of scratches) {
+    const { basket, nonSanctionedItems } = scratch;
+    const regBasket = form1116.baskets.find(
+      (b) => b.incomeCategoryCd === basket.incomeCategoryCd
+    );
+    if (regBasket === undefined) {
+      continue;
+    }
+
+    let amtGrossForeignIncomeDollars = scratch.rawGrossDollars;
+    if (requiresAmtRateDiff && scratch.rawQdLtcgDollars > 0) {
+      let unallocated = scratch.rawQdLtcgDollars;
+
+      const slice25 = minDollars(unallocated, rem25);
+      rem25 = subDollars(rem25, slice25);
+      unallocated = subDollars(unallocated, slice25);
+
+      const slice20 = minDollars(unallocated, rem20);
+      rem20 = subDollars(rem20, slice20);
+      unallocated = subDollars(unallocated, slice20);
+
+      const slice15 = minDollars(unallocated, rem15);
+      rem15 = subDollars(rem15, slice15);
+      unallocated = subDollars(unallocated, slice15);
+
+      const slice0 = minDollars(unallocated, rem0);
+      rem0 = subDollars(rem0, slice0);
+      unallocated = subDollars(unallocated, slice0);
+
+      const residualOrdinary = unallocated;
+      const adjustedPrefNumerator =
+        BigInt(slice25) * rate25Bps +
+        BigInt(slice20) * rate20Bps +
+        BigInt(slice15) * rate15Bps;
+      const adjustedPrefDollars = wholeDollarsFromBigInt(
+        roundRationalHalfUp(adjustedPrefNumerator, amtTopBps)
+      );
+
+      amtGrossForeignIncomeDollars = addDollars(
+        scratch.rawOrdinaryDollars,
+        residualOrdinary,
+        adjustedPrefDollars
+      );
+    }
+
+    const definitelyRelatedDollars = aggregateCentsForLine(
+      nonSanctionedItems.map((item) => item.definitelyRelatedDeductionsCents),
+      roundingMode
+    ).outputDollars;
+
+    let amtApportionedLine3gDollars: WholeDollars = ZERO_DOLLARS;
+    if (
+      amtApportionableLine3aDollars > 0 &&
+      amtWorldwideGrossLine3eDollars > 0 &&
+      amtGrossForeignIncomeDollars > 0
+    ) {
+      const basketHas2555 = nonSanctionedItems.some(
+        (item) => item.isForeignEarnedIncomeSubjectTo2555Ind
+      );
+      const line3d = basketHas2555
+        ? addDollars(amtGrossForeignIncomeDollars, excluded2555Line45Dollars)
+        : amtGrossForeignIncomeDollars;
+      const line3e = maxDollars(amtWorldwideGrossLine3eDollars, line3d);
+      amtApportionedLine3gDollars = multiplyDollarsByRationalToDollars(
+        amtApportionableLine3aDollars,
+        BigInt(line3d),
+        BigInt(line3e)
+      );
+    }
+
+    const amtAllocableDeductionsDollars = addDollars(
+      definitelyRelatedDollars,
+      amtApportionedLine3gDollars
+    );
+    const amtForeignTiDollars = maxDollars(
+      ZERO_DOLLARS,
+      subDollars(amtGrossForeignIncomeDollars, amtAllocableDeductionsDollars)
+    );
+
+    let amtBasketLimitDollars: WholeDollars = ZERO_DOLLARS;
+    if (amtForeignTiDollars > 0) {
+      const cappedAmtForeignTi = minDollars(amtForeignTiDollars, amtDenominatorLine18Dollars);
+      amtBasketLimitDollars = multiplyDollarsByRationalToDollars(
+        line7AmtTaxBeforeFtcDollars,
+        BigInt(cappedAmtForeignTi),
+        BigInt(amtDenominatorLine18Dollars)
+      );
+    }
+
+    const availableTaxesDollars = addDollars(
+      regBasket.creditableCurrentTaxesDollars,
+      regBasket.priorCarryoverAvailableDollars
+    );
+    const effectiveAmtCeilingDollars = minDollars(
+      amtBasketLimitDollars,
+      remainingLine7HeadroomDollars
+    );
+    const amtBasketCreditDollars = minDollars(availableTaxesDollars, effectiveAmtCeilingDollars);
+
+    remainingLine7HeadroomDollars = subDollars(
+      remainingLine7HeadroomDollars,
+      amtBasketCreditDollars
+    );
+    totalAmtFtcDollars = addDollars(totalAmtFtcDollars, amtBasketCreditDollars);
+  }
+
+  return totalAmtFtcDollars;
 }

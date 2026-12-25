@@ -8,15 +8,27 @@ import {
   depRef,
   employerRef,
   getRuleset,
+  lotRef,
   payerRef,
   w2Ref,
   wholeDollars,
   type AuditTraceEntry,
   type ComputedForm2555Tier3,
+  type FilingStatus,
   type TaxIRReturnInput,
   type TaxIRReturnInputRaw,
 } from '@taxir/core';
-import { computeForm1116Tier3, isSec901jSanctionedCountry } from '../src/forms/f1116.js';
+import { calculateReturn } from '../src/forms/f1040.js';
+import {
+  computeAmtForeignTaxCreditDollars,
+  computeForm1116Tier3,
+  isSec901jSanctionedCountry,
+} from '../src/forms/f1116.js';
+import {
+  computeForm2555Tier3,
+  computeQualifyingForm2555ForeignEarnedIncomeDollars,
+} from '../src/forms/f2555.js';
+import { computeForm6251Tier2 } from '../src/forms/f6251.js';
 import { computeForm8959Tier2 } from '../src/forms/f8959.js';
 import { computeForm8960Tier2 } from '../src/forms/f8960.js';
 import { computeSchedule8812Tier1 } from '../src/forms/sch-8812.js';
@@ -117,11 +129,15 @@ describe('@taxir/calc Tier 3: Form 1116 Multi-Basket Foreign Tax Credit', () => 
     }
   });
 
-  it('enforces IRC § 904(j) de minimis direct credit bypass boundaries ($300 Single/HOH/MFS, $600 MFJ/QSS) and opt-out rules', () => {
+  it('enforces IRC § 904(j) de minimis direct credit bypass boundaries ($300 Single/HOH/MFS + TY 2025 QSS, $600 MFJ) and opt-out rules', () => {
     for (const taxYear of [2025, 2026] as const) {
       const ruleset = getRuleset(taxYear);
+      const cap300Statuses: readonly FilingStatus[] =
+        taxYear === 2025 ? ['SINGLE', 'HOH', 'MFS', 'QSS'] : ['SINGLE', 'HOH', 'MFS'];
+      const cap600Statuses: readonly FilingStatus[] =
+        taxYear === 2025 ? ['MFJ'] : ['MFJ', 'QSS'];
 
-      for (const filingStatus of ['SINGLE', 'HOH', 'MFS'] as const) {
+      for (const filingStatus of cap300Statuses) {
         const at300 = makeInput({
           taxYear,
           header: { filingStatus, taxpayerAgeBand: '24_to_54' },
@@ -169,7 +185,7 @@ describe('@taxir/calc Tier 3: Form 1116 Multi-Basket Foreign Tax Credit', () => 
         expect(res301.usedSec904jDirectCreditBypass).toBe(false);
       }
 
-      for (const filingStatus of ['MFJ', 'QSS'] as const) {
+      for (const filingStatus of cap600Statuses) {
         const at600 = makeInput({
           taxYear,
           header: {
@@ -1029,5 +1045,1433 @@ describe('@taxir/calc Tier 3: Form 1116 Multi-Basket Foreign Tax Credit', () => 
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/[^\n]*/g, '');
     expect(codeOnly).not.toMatch(/\b\d+\.\d+\b/);
+  });
+
+  it('computes Option A1 IRC § 59(a)(1)(B) AMT Foreign Tax Credit cleanly (Standard Deduction disallowed, SALT removed, § 904(j) pass-through, and 28% Part III rate differential)', () => {
+    const r25 = getRuleset(2025);
+
+    // 1. 100% foreign wages ($200k), Standard Deduction ($15,750), $60k foreign tax -> AMT Line 3a = $0 -> 100% ratio -> AMTFTC = Line 7 ($29,094) -> $0 phantom AMT!
+    const allForeignStdInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_f'),
+            employer_ref: employerRef('emp_f'),
+            box1WagesCents: cents(20_000_000),
+          },
+        ],
+      },
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(20_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(6_000_000),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const fullAllForeign = calculateReturn(allForeignStdInput);
+    expect(fullAllForeign.forms.f1040.line16Tax).toBe(37_067);
+    expect(fullAllForeign.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(37_067);
+    expect(fullAllForeign.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(29_094);
+    expect(fullAllForeign.forms.form6251?.tentativeMinimumTaxDollars).toBe(0);
+    expect(fullAllForeign.forms.form6251?.regularTaxForAmtComparisonDollars).toBe(0);
+    expect(fullAllForeign.forms.form6251?.amtTaxLine11Dollars).toBe(0);
+
+    // 2. Itemized SALT removed on AMT Line 3a: $100k US + $100k foreign wages, $40k SALT + $20k mortgage
+    // AMTI = $180,000; AMT Line 3a = $20,000 (mortgage only); apportioned 50% = $10,000 -> amtForeignTi = $90,000 -> exact 50% ratio!
+    const itemizedSaltFtcInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(20_000_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(4_000_000),
+          mortgageInterestLine8aCents: cents(2_000_000),
+        },
+      },
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(10_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(2_000_000),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const fullItemizedSalt = calculateReturn(itemizedSaltFtcInput);
+    // Line 7 = 26% * ($180,000 - $88,100) = $23,894; 50% AMTFTC = $11,947 -> Line 9 = $11,947 < Line 10 ($13,223) -> $0 AMT!
+    expect(fullItemizedSalt.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(11_947);
+    expect(fullItemizedSalt.forms.form6251?.tentativeMinimumTaxDollars).toBe(11_947);
+    expect(fullItemizedSalt.forms.form6251?.amtTaxLine11Dollars).toBe(0);
+
+    // 3. Direct § 904(j) pass-through capped by Line 7
+    const bypassInput = makeInput({
+      taxYear: 2025,
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(10_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(200_000),
+            box7ForeignTaxPaidCents: cents(25_000),
+            foreignCountryCd: 'CA',
+          },
+        ],
+      },
+    });
+    const bypassF1116 = computeForm1116Tier3({ input: bypassInput, ruleset: r25 });
+    expect(bypassF1116.usedSec904jDirectCreditBypass).toBe(true);
+    const bypassPass3 = calculateReturn(bypassInput).forms.pass3!;
+    expect(
+      computeAmtForeignTaxCreditDollars({
+        input: bypassInput,
+        ruleset: r25,
+        form1116: bypassF1116,
+        pass3: bypassPass3,
+        amtiDollars: wholeDollars(102_000),
+        line7AmtTaxBeforeFtcDollars: wholeDollars(3_614),
+        worldwideGrossIncomeDollars: wholeDollars(102_000),
+      })
+    ).toBe(250);
+    // When Line 7 < Sch 3 Line 1, Line 8 caps at Line 7
+    expect(
+      computeAmtForeignTaxCreditDollars({
+        input: bypassInput,
+        ruleset: r25,
+        form1116: bypassF1116,
+        pass3: bypassPass3,
+        amtiDollars: wholeDollars(88_500),
+        line7AmtTaxBeforeFtcDollars: wholeDollars(104),
+        worldwideGrossIncomeDollars: wholeDollars(102_000),
+      })
+    ).toBe(104);
+
+    // 4. AMT 28% Part III rate-differential adjustment (scales foreign QD/LTCG by rate / 28%, NOT rate / 37%!)
+    // High-income Single TY 2025: $600k LTCG (hits 20% bracket) + $40k foreign QD (> $20k exempt cap) + $100k PAB
+    const rateDiffInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_f'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('pab_1'),
+            box1InterestIncomeCents: cents(0),
+            box8TaxExemptInterestCents: cents(10_000_000),
+            box9SpecifiedPrivateActivityBondInterestCents: cents(10_000_000),
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_lt'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(70_000_000),
+              costBasisCents: cents(10_000_000), // $600k LTCG
+            },
+          ],
+        },
+      },
+    });
+    const fullRateDiff = calculateReturn(rateDiffInput);
+    const f1116RateDiff = fullRateDiff.forms.form1116!;
+    const f6251RateDiff = fullRateDiff.forms.form6251!;
+    expect(f6251RateDiff.usedPartIIIPreferentialRates).toBe(true);
+    expect(f6251RateDiff.amtForeignTaxCreditLine8Dollars).toBeGreaterThan(0);
+    // Verify 28%-rate scaling produces strictly higher AMTFTC ratio than unadjusted AMTI on 20% foreign QD
+    // (because foreign QD is scaled by 20/28 = 0.714 while worldwide 0/15/20% pref reduces denominator heavily!)
+    const unadjustedRatioLimit = Math.round(
+      ((f6251RateDiff.tentativeMinimumTaxDollars + (f6251RateDiff.amtForeignTaxCreditLine8Dollars ?? 0)) *
+        40_000) /
+        f6251RateDiff.amtiDollars
+    );
+    expect(f6251RateDiff.amtForeignTaxCreditLine8Dollars).not.toBe(unadjustedRatioLimit);
+    expect(f1116RateDiff.schedule3Line1ForeignTaxCreditDollars).toBeLessThanOrEqual(
+      fullRateDiff.forms.f1040.line16Tax
+    );
+  });
+
+  it('maintains standalone computeForm1116Tier3 parity with calculateReturn when Form 2555 FEITW and Form 8606/ESPP are present', () => {
+    const expatFtcInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(20_000_000), // $200k foreign wages
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(1_000_000), // $10k foreign passive div
+            box7ForeignTaxPaidCents: cents(250_000), // $2,500 tax
+            foreignCountryCd: 'GB',
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_1'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+    const standalone = computeForm1116Tier3({ input: expatFtcInput });
+    const full = calculateReturn(expatFtcInput);
+    expect(full.forms.f1040.taxComputationMethod).toBe('FEITW');
+    expect(standalone).toEqual(full.forms.form1116);
+  });
+
+  it('uses FEITW-stacked QDCGTW and Schedule D Tax Worksheet rate-differential buckets when Form 2555 is active (FIX-1)', () => {
+    // 1. Counterexample 1A: Single TY 2025, $130k foreign W-2 (100% FEIE), $40k foreign QD ($10k tax), $500k domestic LTCG
+    // FEITW Line 3 = $654,250, regCapGainExcess = $15,750 -> 0% = $0, 15% = $403,400, 20% = $120,850
+    // Line 1a = $21,622, Line 18 = $228,865, Line 3g = $508, Foreign TI = $21,114 -> Regular FTC = $7,812, Line 10/22 = $76,868
+    const ce1a = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1a'),
+            employer_ref: employerRef('emp_1a'),
+            box1WagesCents: cents(13_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1a'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_1a'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(60_000_000),
+              costBasisCents: cents(10_000_000), // $500k LTCG
+            },
+          ],
+        },
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_1a'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(13_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+    const full1a = calculateReturn(ce1a);
+    const standalone1a = computeForm1116Tier3({ input: ce1a });
+    expect(full1a.forms.f1040.line15TaxableIncome).toBe(524_250);
+    expect(full1a.forms.f1040.line16Tax).toBe(84_680);
+    expect(full1a.forms.form1116?.baskets[0]?.grossForeignIncomeDollars).toBe(21_622);
+    expect(full1a.forms.form1116?.baskets[0]?.worldwideDenominatorLine18Dollars).toBe(228_865);
+    expect(full1a.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(7_812);
+    expect(full1a.forms.form6251?.regularTaxForAmtComparisonDollars).toBe(76_868);
+    expect(full1a.forms.f1040.line22TaxAfterCredits).toBe(76_868);
+    expect(standalone1a).toEqual(full1a.forms.form1116);
+
+    // 2. Counterexample 1C (exemption bypass under FEITW stacking):
+    // $130k foreign wages (100% FEIE), $15k foreign QD (<= $20k cap, $5k tax), $450k domestic LTCG
+    // FEITW Line 3 = $579,250 > $533,400 -> $45,850 taxed at 20% -> NOT exempt!
+    // Line 1a = $8,108, Line 18 = $188,324, Line 3g = $215, Foreign TI = $7,893 -> Regular FTC = $2,920
+    const ce1c = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: ce1a.income.w2,
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1c'),
+            box1aOrdinaryDividendsCents: cents(1_500_000),
+            box1bQualifiedDividendsCents: cents(1_500_000),
+            box7ForeignTaxPaidCents: cents(500_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_1c'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(55_000_000),
+              costBasisCents: cents(10_000_000), // $450k LTCG
+            },
+          ],
+        },
+      },
+      form2555: ce1a.form2555,
+    });
+    const full1c = calculateReturn(ce1c);
+    const standalone1c = computeForm1116Tier3({ input: ce1c });
+    expect(full1c.forms.form1116?.baskets[0]?.grossForeignIncomeDollars).toBe(8_108);
+    expect(full1c.forms.form1116?.baskets[0]?.worldwideDenominatorLine18Dollars).toBe(188_324);
+    expect(full1c.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(2_920);
+    expect(standalone1c).toEqual(full1c.forms.form1116);
+
+    // 3. Schedule D Tax Worksheet (28% collectibles + 25% § 1250) under FEITW stacking + regCapGainExcess
+    const schDFeitw = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: ce1a.income.w2,
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_sd'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_coll'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(10_000_000),
+              costBasisCents: cents(5_000_000), // $50k collectibles
+              assetClass: 'collectible',
+              collectibles28PctGainCents: cents(5_000_000),
+            },
+            {
+              lot_ref: lotRef('lot_1250'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(50_000_000),
+              costBasisCents: cents(5_000_000), // $450k total LTCG incl. $50k § 1250
+              unrecapturedSec1250GainCents: cents(5_000_000),
+            },
+          ],
+        },
+      },
+      form2555: ce1a.form2555,
+    });
+    const fullSchDFeitw = calculateReturn(schDFeitw);
+    expect(computeForm1116Tier3({ input: schDFeitw })).toEqual(fullSchDFeitw.forms.form1116);
+    expect(computeForm6251Tier2({ input: schDFeitw })).toEqual(fullSchDFeitw.forms.form6251);
+  });
+
+  it('resolves Form 2555 via computeForm2555Tier3 for cross-year PPT, employerProvidedHousingCents, and MFJ disqualified spouses (FIX-2)', () => {
+    const r25 = getRuleset(2025);
+
+    // 1. Cross-year PPT + London housing ($55k, employerProvidedHousingCents = $0):
+    // Direct computeAmtForeignTaxCreditDollars & computeForm1116Tier3 omitting optional `form2555` must match calculateReturn to $0!
+    const crossYearPptInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_ppt'),
+            employer_ref: employerRef('emp_ppt'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(4_000_000),
+        },
+      },
+      amt: {
+        otherAmtAdjustmentsCents: cents(10_000_000),
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_ppt'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2025-03-26',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          pptPeriodStartDt: '2025-03-26',
+          pptPeriodEndDt: '2026-03-25',
+          qualifyingDaysInTaxYear: 280,
+          foreignEmployerWagesCents: cents(25_000_000),
+          employerProvidedHousingCents: cents(0),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(5_500_000),
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(10_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(3_000_000),
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const fullPpt = calculateReturn(crossYearPptInput);
+    expect(fullPpt.forms.form2555?.totalNetExcludedForMagiAndFeitwDollars).toBe(135_167);
+    expect(fullPpt.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(13_780);
+    expect(fullPpt.forms.form1116?.baskets[0]?.form2555DisallowedTaxesDollars).toBe(16_220);
+    expect(fullPpt.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(9_432);
+
+    // Direct computeForm1116Tier3 with Pass 1-4 params omitting optional `form2555`
+    const directF1116No2555 = computeForm1116Tier3({
+      input: crossYearPptInput,
+      ruleset: r25,
+      agiDollars: fullPpt.forms.f1040.line11AdjustedGrossIncome,
+      taxableIncomeLine15Dollars: fullPpt.forms.f1040.line15TaxableIncome,
+      regularTaxBeforeCreditsDollars: fullPpt.forms.f1040.line16Tax,
+      pass3: fullPpt.forms.pass3!,
+      scheduleD: fullPpt.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: fullPpt.forms.f1040.line3aQualifiedDividends,
+      worldwideGrossIncomeDollars: wholeDollars(250_000),
+    });
+    expect(directF1116No2555).toEqual(fullPpt.forms.form1116);
+
+    // Direct computeAmtForeignTaxCreditDollars with vs. without optional `form2555`
+    const line7Ppt = wholeDollars(
+      fullPpt.forms.form6251!.tentativeMinimumTaxDollars +
+        (fullPpt.forms.form6251!.amtForeignTaxCreditLine8Dollars ?? 0)
+    );
+    const amtFtcWith2555 = computeAmtForeignTaxCreditDollars({
+      input: crossYearPptInput,
+      ruleset: r25,
+      form1116: fullPpt.forms.form1116!,
+      pass3: fullPpt.forms.pass3!,
+      amtiDollars: fullPpt.forms.form6251!.amtiDollars,
+      line7AmtTaxBeforeFtcDollars: line7Ppt,
+      worldwideGrossIncomeDollars: wholeDollars(250_000),
+      otherAmtAdjustmentsDollars: fullPpt.forms.form6251!.otherAmtAdjustmentsDollars,
+      form2555: fullPpt.forms.form2555!,
+    });
+    const amtFtcWithout2555 = computeAmtForeignTaxCreditDollars({
+      input: crossYearPptInput,
+      ruleset: r25,
+      form1116: fullPpt.forms.form1116!,
+      pass3: fullPpt.forms.pass3!,
+      amtiDollars: fullPpt.forms.form6251!.amtiDollars,
+      line7AmtTaxBeforeFtcDollars: line7Ppt,
+      worldwideGrossIncomeDollars: wholeDollars(250_000),
+      otherAmtAdjustmentsDollars: fullPpt.forms.form6251!.otherAmtAdjustmentsDollars,
+    });
+    expect(amtFtcWith2555).toBe(9_432);
+    expect(amtFtcWithout2555).toBe(9_432);
+
+    // 2. Counterexample 2A: employerProvidedHousingCents ($40k) MUST be included in Form 1116 Line 12 denominator ($200k)
+    const ce2a = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_2a'),
+            employer_ref: employerRef('emp_2a'),
+            box1WagesCents: cents(20_000_000),
+          },
+        ],
+      },
+      amt: { otherAmtAdjustmentsCents: cents(10_000_000) },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_2a'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(16_000_000),
+          employerProvidedHousingCents: cents(4_000_000),
+          claimsHousingExclusionOrDeductionInd: true,
+          housingLocalityCd: 'GB_LONDON',
+          qualifiedHousingExpensesCents: cents(6_000_000),
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(3_080_000),
+                foreignTaxesPaidOrAccruedCents: cents(5_000_000),
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const full2a = calculateReturn(ce2a);
+    expect(full2a.forms.form1116?.baskets[0]?.form2555DisallowedTaxesDollars).toBe(42_300);
+    expect(full2a.forms.form1116?.baskets[0]?.creditableCurrentTaxesDollars).toBe(7_700);
+    expect(full2a.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(3_612);
+    expect(full2a.forms.form1116?.baskets[0]?.carryforwardOutDollars).toBe(4_088);
+    expect(full2a.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(2_614);
+    expect(full2a.forms.form6251?.amtTaxLine11Dollars).toBe(8_488);
+    expect(full2a.forms.f1040.line22TaxAfterCredits).toBe(8_488);
+
+    // 3. Counterexample 2B: MFJ with 1 qualifying spouse ($200k) + 1 disqualified spouse (PPT=200, $200k)
+    // Line 12 denominator MUST include ONLY qualifying spouse ($200k), so disallowed = $39,000, creditable = $21,000
+    const ce2b = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_tp'),
+            employer_ref: employerRef('emp_tp'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(20_000_000),
+          },
+          {
+            w2_ref: w2Ref('w2_sp'),
+            employer_ref: employerRef('emp_sp'),
+            owner: 'SPOUSE',
+            box1WagesCents: cents(20_000_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_tp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+        {
+          owner: 'SPOUSE',
+          employer_ref: employerRef('emp_sp'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 200, // Disqualified (< 330 days)
+          foreignEmployerWagesCents: cents(20_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(7_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(6_000_000),
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const full2b = calculateReturn(ce2b);
+    expect(full2b.forms.form1116?.baskets[0]?.form2555DisallowedTaxesDollars).toBe(39_000);
+    expect(full2b.forms.form1116?.baskets[0]?.creditableCurrentTaxesDollars).toBe(21_000);
+    expect(computeForm1116Tier3({ input: ce2b })).toEqual(full2b.forms.form1116);
+  });
+
+  it('preserves negative otherAmtAdjustmentsDollars (Form 6251 Line 2b state tax refund) in AMT Form 1116 Line 3e (FIX-3)', () => {
+    // Single TY 2025: $250k gross ($150k US incl. $50k taxable state tax refund + $100k foreign wages, $30k tax),
+    // $100k PAB, $40k mortgage interest, priorYearTaxRefundIncludedInIncomeCents = $50k
+    // AMT Line 3e = $300k (NOT $350k!), AMT Line 3g = $13,333, AMT Foreign TI = $86,667
+    // -> Form 6251 Line 8 (AMTFTC) = $14,898, Line 9 (TMT) = $29,796, Line 11 (AMT) = $3,238, Line 22 = $29,796
+    const refundAmtInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_us'),
+            employer_ref: employerRef('emp_us'),
+            box1WagesCents: cents(15_000_000),
+          },
+          {
+            w2_ref: w2Ref('w2_fr'),
+            employer_ref: employerRef('emp_fr'),
+            box1WagesCents: cents(10_000_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('pab_1'),
+            box1InterestIncomeCents: cents(0),
+            box8TaxExemptInterestCents: cents(10_000_000),
+            box9SpecifiedPrivateActivityBondInterestCents: cents(10_000_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(4_000_000),
+        },
+      },
+      amt: {
+        priorYearTaxRefundIncludedInIncomeCents: cents(5_000_000),
+      },
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(10_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(3_000_000),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const fullRefund = calculateReturn(refundAmtInput);
+    const standaloneRefund = computeForm6251Tier2({ input: refundAmtInput });
+    expect(fullRefund.forms.form6251?.amtiDollars).toBe(260_000);
+    expect(fullRefund.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(14_898);
+    expect(fullRefund.forms.form6251?.tentativeMinimumTaxDollars).toBe(29_796);
+    expect(fullRefund.forms.form6251?.regularTaxForAmtComparisonDollars).toBe(26_558);
+    expect(fullRefund.forms.form6251?.amtTaxLine11Dollars).toBe(3_238);
+    expect(fullRefund.forms.f1040.line22TaxAfterCredits).toBe(29_796);
+    expect(standaloneRefund).toEqual(fullRefund.forms.form6251);
+  });
+
+  it('never leaks legacy input.niit.form2555ExcludedForeignIncomeCents into direct Form 1116, AMTFTC, or partial Form 6251 when input.form2555 is absent/empty (R3-FIX-1)', () => {
+    // Counterexample 1A: GENERAL + AMT + legacy input.niit ($130k), both form2555: undefined and form2555: []
+    for (const form2555Val of [undefined, []] as const) {
+      const ce1a = makeInput({
+        taxYear: 2025,
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1a'),
+              employer_ref: employerRef('emp_1a'),
+              box1WagesCents: cents(25_000_000),
+            },
+          ],
+        },
+        deductions: {
+          method: 'ITEMIZED',
+          itemized: {
+            mortgageInterestLine8aCents: cents(4_000_000),
+          },
+        },
+        amt: {
+          otherAmtAdjustmentsCents: cents(15_000_000),
+        },
+        niit: {
+          form2555ExcludedForeignIncomeCents: cents(13_000_000),
+        },
+        ...(form2555Val !== undefined ? { form2555: [...form2555Val] } : {}),
+        form1116: {
+          baskets: [
+            {
+              incomeCategoryCd: 'GENERAL',
+              items: [
+                {
+                  foreignCountryCd: 'GB',
+                  grossForeignIncomeCents: cents(10_000_000),
+                  foreignTaxesPaidOrAccruedCents: cents(3_000_000),
+                  isForeignEarnedIncomeSubjectTo2555Ind: true,
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      const full1a = calculateReturn(ce1a);
+      expect(full1a.forms.form1116?.baskets[0]?.form2555DisallowedTaxesDollars).toBe(0);
+      expect(full1a.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(17_705);
+      expect(full1a.forms.form1116?.baskets[0]?.carryforwardOutDollars).toBe(12_295);
+      expect(full1a.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(17_838);
+      expect(full1a.forms.form6251?.amtTaxLine11Dollars).toBe(26_954);
+
+      // Direct Pass 1-4 computeForm1116Tier3 omitting optional form2555
+      const directF1116 = computeForm1116Tier3({
+        input: ce1a,
+        agiDollars: full1a.forms.f1040.line11AdjustedGrossIncome,
+        taxableIncomeLine15Dollars: full1a.forms.f1040.line15TaxableIncome,
+        regularTaxBeforeCreditsDollars: full1a.forms.f1040.line16Tax,
+        pass3: full1a.forms.pass3!,
+        scheduleD: full1a.forms.scheduleD!,
+        worldwideQualifiedDividendsDollars: full1a.forms.f1040.line3aQualifiedDividends,
+        worldwideGrossIncomeDollars: full1a.forms.f1040.line9TotalIncome,
+        apportionableDeductionsLine3aDollars: full1a.forms.pass3!.line12eDeductionDollars,
+      });
+      expect(directF1116).toEqual(full1a.forms.form1116);
+
+      // Direct computeAmtForeignTaxCreditDollars omitting optional form2555
+      const directAmtFtc = computeAmtForeignTaxCreditDollars({
+        input: ce1a,
+        form1116: full1a.forms.form1116!,
+        pass3: full1a.forms.pass3!,
+        amtiDollars: full1a.forms.form6251!.amtiDollars,
+        line7AmtTaxBeforeFtcDollars: wholeDollars(
+          full1a.forms.form6251!.tentativeMinimumTaxDollars +
+            (full1a.forms.form6251!.amtForeignTaxCreditLine8Dollars ?? 0)
+        ),
+        worldwideGrossIncomeDollars: full1a.forms.f1040.line9TotalIncome,
+        otherAmtAdjustmentsDollars: wholeDollars(150_000),
+      });
+      expect(directAmtFtc).toBe(17_838);
+
+      // Partial-param computeForm6251Tier2 omitting optional form2555 (both with & without form1116)
+      const partialF6251With1116 = computeForm6251Tier2({
+        input: ce1a,
+        agiDollars: full1a.forms.f1040.line11AdjustedGrossIncome,
+        pass3: full1a.forms.pass3!,
+        scheduleD: full1a.forms.scheduleD!,
+        line3aQualifiedDividendsDollars: full1a.forms.f1040.line3aQualifiedDividends,
+        line7aCapitalGainDistributionsDollars: full1a.forms.f1040.line7aCapitalGainDistributions,
+        regularTaxLine16Dollars: full1a.forms.f1040.line16Tax,
+        form1116: full1a.forms.form1116!,
+        worldwideGrossIncomeDollars: full1a.forms.f1040.line9TotalIncome,
+      });
+      expect(partialF6251With1116).toEqual(full1a.forms.form6251);
+
+      const partialF6251No1116 = computeForm6251Tier2({
+        input: ce1a,
+        agiDollars: full1a.forms.f1040.line11AdjustedGrossIncome,
+        pass3: full1a.forms.pass3!,
+        scheduleD: full1a.forms.scheduleD!,
+        line3aQualifiedDividendsDollars: full1a.forms.f1040.line3aQualifiedDividends,
+        line7aCapitalGainDistributionsDollars: full1a.forms.f1040.line7aCapitalGainDistributions,
+        regularTaxLine16Dollars: full1a.forms.f1040.line16Tax,
+        worldwideGrossIncomeDollars: full1a.forms.f1040.line9TotalIncome,
+      });
+      expect(partialF6251No1116).toEqual(full1a.forms.form6251);
+    }
+
+    // Counterexample 1B: PASSIVE-only + legacy input.niit ($130k) -> must stay unstacked QDCGTW ($5,825 FTC)
+    const ce1b = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1b'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_1b'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(60_000_000),
+              costBasisCents: cents(10_000_000),
+            },
+          ],
+        },
+      },
+      niit: {
+        form2555ExcludedForeignIncomeCents: cents(13_000_000),
+      },
+    });
+    const full1b = calculateReturn(ce1b);
+    expect(full1b.forms.f1040.taxComputationMethod).toBe('QDCGTW');
+    expect(full1b.forms.form1116?.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(full1b.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(5_825);
+    const direct1b = computeForm1116Tier3({
+      input: ce1b,
+      agiDollars: full1b.forms.f1040.line11AdjustedGrossIncome,
+      taxableIncomeLine15Dollars: full1b.forms.f1040.line15TaxableIncome,
+      regularTaxBeforeCreditsDollars: full1b.forms.f1040.line16Tax,
+      pass3: full1b.forms.pass3!,
+      scheduleD: full1b.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: full1b.forms.f1040.line3aQualifiedDividends,
+      worldwideGrossIncomeDollars: full1b.forms.f1040.line9TotalIncome,
+      apportionableDeductionsLine3aDollars: full1b.forms.pass3!.line12eDeductionDollars,
+    });
+    expect(direct1b).toEqual(full1b.forms.form1116);
+
+    // Challenger 2 Counterexample 2A: W-2 $250k + $40k foreign QD ($10k tax) + $350k LTCG + $150k ISO + legacy niit $130k
+    const ce2a = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_2a'),
+            employer_ref: employerRef('emp_2a'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_2a'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_2a'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(40_000_000),
+              costBasisCents: cents(5_000_000),
+            },
+          ],
+        },
+      },
+      amt: { otherAmtAdjustmentsCents: cents(15_000_000) },
+      niit: { form2555ExcludedForeignIncomeCents: cents(13_000_000) },
+    });
+    const full2a = calculateReturn(ce2a);
+    expect(full2a.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBe(5_997);
+    expect(full2a.forms.form1116?.baskets[0]?.carryforwardOutDollars).toBe(4_003);
+    expect(computeForm1116Tier3({ input: ce2a })).toEqual(full2a.forms.form1116);
+    const direct2a = computeForm1116Tier3({
+      input: ce2a,
+      agiDollars: full2a.forms.f1040.line11AdjustedGrossIncome,
+      taxableIncomeLine15Dollars: full2a.forms.f1040.line15TaxableIncome,
+      regularTaxBeforeCreditsDollars: full2a.forms.f1040.line16Tax,
+      pass3: full2a.forms.pass3!,
+      scheduleD: full2a.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: full2a.forms.f1040.line3aQualifiedDividends,
+      worldwideGrossIncomeDollars: full2a.forms.f1040.line9TotalIncome,
+      apportionableDeductionsLine3aDollars: full2a.forms.pass3!.line12eDeductionDollars,
+    });
+    expect(direct2a).toEqual(full2a.forms.form1116);
+
+    // Challenger 2 Counterexample 2B: computeAmtForeignTaxCreditDollars omitting optional form2555 -> $15,592
+    const ce2b = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_2b'),
+            employer_ref: employerRef('emp_2b'),
+            box1WagesCents: cents(20_000_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: { mortgageInterestLine8aCents: cents(4_000_000) },
+      },
+      amt: { otherAmtAdjustmentsCents: cents(12_000_000) },
+      niit: { form2555ExcludedForeignIncomeCents: cents(13_000_000) },
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(10_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(3_000_000),
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const full2b = calculateReturn(ce2b);
+    expect(full2b.forms.form6251?.amtForeignTaxCreditLine8Dollars).toBe(15_592);
+    const line7Ce2b = wholeDollars(
+      full2b.forms.form6251!.tentativeMinimumTaxDollars +
+        (full2b.forms.form6251!.amtForeignTaxCreditLine8Dollars ?? 0)
+    );
+    expect(
+      computeAmtForeignTaxCreditDollars({
+        input: ce2b,
+        form1116: full2b.forms.form1116!,
+        pass3: full2b.forms.pass3!,
+        amtiDollars: full2b.forms.form6251!.amtiDollars,
+        line7AmtTaxBeforeFtcDollars: line7Ce2b,
+        worldwideGrossIncomeDollars: full2b.forms.f1040.line9TotalIncome,
+        otherAmtAdjustmentsDollars: wholeDollars(120_000),
+      })
+    ).toBe(15_592);
+  });
+
+  it('preserves exact Form 1116 Line 12 disallowance and FTC when caller passes unsorted [SPOUSE, TAXPAYER] form2555.filings (R3-FIX-2)', () => {
+    const mfjUnsortedInput = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_tp_u'),
+            employer_ref: employerRef('emp_tp_u'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(20_000_000),
+          },
+          {
+            w2_ref: w2Ref('w2_sp_u'),
+            employer_ref: employerRef('emp_sp_u'),
+            owner: 'SPOUSE',
+            box1WagesCents: cents(5_000_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_tp_u'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+        {
+          owner: 'SPOUSE',
+          employer_ref: employerRef('emp_sp_u'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 200,
+          foreignEmployerWagesCents: cents(5_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(7_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(6_000_000),
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const computed2555 = computeForm2555Tier3(mfjUnsortedInput);
+    const unsortedF2555: ComputedForm2555Tier3 = Object.freeze({
+      ...computed2555,
+      filings: Object.freeze([computed2555.filings[1]!, computed2555.filings[0]!]),
+    });
+
+    expect(
+      computeQualifyingForm2555ForeignEarnedIncomeDollars(mfjUnsortedInput, unsortedF2555)
+    ).toBe(200_000);
+
+    const ftcWithUnsorted = computeForm1116Tier3({
+      input: mfjUnsortedInput,
+      form2555: unsortedF2555,
+    });
+    expect(ftcWithUnsorted.baskets[0]?.form2555DisallowedTaxesDollars).toBe(39_000);
+    expect(ftcWithUnsorted.baskets[0]?.creditableCurrentTaxesDollars).toBe(21_000);
+    expect(ftcWithUnsorted.schedule3Line1ForeignTaxCreditDollars).toBe(9_975);
+    expect(ftcWithUnsorted).toEqual(calculateReturn(mfjUnsortedInput).forms.form1116);
+  });
+
+  it('honors synthetic agiDollars and form2555ExcludedForeignEarnedIncomeDollars without double-counting snapshot Line 9 in computeForm1116Tier3 (R3-FIX-3)', () => {
+    // Counterexample 1A: W-2 $300k + $20k foreign div ($5k tax), $50k itemized, no input.form2555,
+    // synthetic agiDollars = $190k + form2555ExcludedForeignEarnedIncomeDollars = $130k -> WWG = $320k
+    const no2555Input = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_r3_1a'),
+            employer_ref: employerRef('emp_r3_1a'),
+            box1WagesCents: cents(30_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_r3_1a'),
+            box1aOrdinaryDividendsCents: cents(2_000_000),
+            box7ForeignTaxPaidCents: cents(500_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(2_000_000),
+          mortgageInterestLine8aCents: cents(3_000_000),
+        },
+      },
+    });
+    const baseFull = calculateReturn(no2555Input);
+    const synthetic1a = computeForm1116Tier3({
+      input: no2555Input,
+      agiDollars: wholeDollars(190_000),
+      pass3: baseFull.forms.pass3!,
+      scheduleD: baseFull.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: wholeDollars(0),
+      form2555ExcludedForeignEarnedIncomeDollars: wholeDollars(130_000),
+    });
+    expect(synthetic1a.baskets[0]?.allocableDeductionsDollars).toBe(3_125);
+    expect(synthetic1a.schedule3Line1ForeignTaxCreditDollars).toBe(4_821);
+    expect(synthetic1a.baskets[0]?.carryforwardOutDollars).toBe(179);
+
+    // Without agiDollars (snapshot branch 3), synthetic form2555Excluded must NOT double-count onto snapshot Line 9
+    const noAgiSynthetic = computeForm1116Tier3({
+      input: no2555Input,
+      taxableIncomeLine15Dollars: wholeDollars(140_000),
+      pass3: baseFull.forms.pass3!,
+      scheduleD: baseFull.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: wholeDollars(0),
+      form2555ExcludedForeignEarnedIncomeDollars: wholeDollars(130_000),
+    });
+    expect(noAgiSynthetic.baskets[0]?.allocableDeductionsDollars).toBe(3_125);
+    expect(noAgiSynthetic.schedule3Line1ForeignTaxCreditDollars).toBe(4_821);
+
+    // Counterexample 1B: minimal div-only input ($20k div) + synthetic agiDollars = $220k -> WWG = $220k, FTC = $3,059
+    const minDivOnly = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_r3_1b'),
+            box1aOrdinaryDividendsCents: cents(2_000_000),
+            box7ForeignTaxPaidCents: cents(500_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(2_000_000),
+          mortgageInterestLine8aCents: cents(3_000_000),
+        },
+      },
+    });
+    const minDivBase = calculateReturn(minDivOnly);
+    const synthetic1b = computeForm1116Tier3({
+      input: minDivOnly,
+      agiDollars: wholeDollars(220_000),
+      pass3: minDivBase.forms.pass3!,
+      scheduleD: minDivBase.forms.scheduleD!,
+      worldwideQualifiedDividendsDollars: wholeDollars(0),
+    });
+    expect(synthetic1b.baskets[0]?.allocableDeductionsDollars).toBe(4_545);
+    expect(synthetic1b.schedule3Line1ForeignTaxCreditDollars).toBe(3_059);
+  });
+
+  it('uses FEITW Line 2c (excluded2555 minus form2555RelatedDisallowedDeductionsDollars) for FEITW stacking and standalone regular tax while preserving Line 12 scale-down and Lines 3d–3e (R4-FIX-1)', () => {
+    // Shared Counterexample 1A/1B base: TY 2025 Single, $250k W-2 + $40k foreign QD ($10k tax)
+    // + $350k LTCG + real Form 2555 ($250k foreign wages -> $130k FEIE), Standard Deduction $15,750.
+    // TI = $494,250 (< $533,400 20% ceiling).
+    const ce1Base = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_r4_1a'),
+            employer_ref: employerRef('emp_r4_1a'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_r4_1a'),
+            box1aOrdinaryDividendsCents: cents(4_000_000),
+            box1bQualifiedDividendsCents: cents(4_000_000),
+            box7ForeignTaxPaidCents: cents(1_000_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_r4_1a'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(40_000_000),
+              costBasisCents: cents(5_000_000),
+            },
+          ],
+        },
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_r4_1a'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(25_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+
+    // 1. Counterexample 1A: wsLine2b = $130,000 -> wsLine2c = $0 (FEITW skipped -> unstacked QDCGTW)
+    // Omits regularTaxBeforeCreditsDollars to also exercise standaloneRegularTaxDollars fallback.
+    const ce1aF1116 = computeForm1116Tier3({
+      input: ce1Base,
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(130_000),
+    });
+    expect(ce1aF1116.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(ce1aF1116.baskets[0]?.allocableDeductionsDollars).toBe(399);
+    expect(ce1aF1116.baskets[0]?.worldwideDenominatorLine18Dollars).toBe(262_358);
+    expect(ce1aF1116.schedule3Line1ForeignTaxCreditDollars).toBe(4_604);
+
+    // wsLine2b > excluded2555Dollars ($180k > $130k) floors wsLine2c cleanly at $0 (identical to $130k)
+    const ce1aOverflow = computeForm1116Tier3({
+      input: ce1Base,
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(180_000),
+    });
+    expect(ce1aOverflow).toEqual(ce1aF1116);
+
+    // 2. Counterexample 1B: partial wsLine2b = $100,000 -> wsLine2c = $30,000
+    // Stacked TI = $524,250 < $533,400 -> still $0 at 20%; standalone FEITW Line 16 = $80,202 -> FTC = $4,835
+    const ce1bF1116 = computeForm1116Tier3({
+      input: ce1Base,
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(100_000),
+    });
+    expect(ce1bF1116.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(ce1bF1116.baskets[0]?.allocableDeductionsDollars).toBe(399);
+    expect(ce1bF1116.baskets[0]?.worldwideDenominatorLine18Dollars).toBe(262_358);
+    expect(ce1bF1116.schedule3Line1ForeignTaxCreditDollars).toBe(4_835);
+
+    // 3. Counterexample 1C: Schedule D 25%/28% ($310k LTCG incl. $30k §1250 + $40k 28% collectibles), wsLine2b = $130k
+    const ce1cInput = makeInput({
+      ...ce1Base,
+      income: {
+        ...ce1Base.income,
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_r4_1250'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(36_000_000),
+              costBasisCents: cents(5_000_000), // $310k LTCG incl. $30k unrecaptured § 1250
+              unrecapturedSec1250GainCents: cents(3_000_000),
+            },
+            {
+              lot_ref: lotRef('lot_r4_coll'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2025-07-01',
+              proceedsCents: cents(5_000_000),
+              costBasisCents: cents(1_000_000), // $40k 28% collectibles
+              assetClass: 'collectible',
+              collectibles28PctGainCents: cents(4_000_000),
+            },
+          ],
+        },
+      },
+    });
+    const ce1cF1116 = computeForm1116Tier3({
+      input: ce1cInput,
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(130_000),
+    });
+    expect(ce1cF1116.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(ce1cF1116.baskets[0]?.worldwideDenominatorLine18Dollars).toBe(303_980);
+    expect(ce1cF1116.schedule3Line1ForeignTaxCreditDollars).toBe(4_301);
+
+    // 4. noWorldwidePrefProvided path (no 1099-DIV / capitalAssets / worldwidePref params):
+    // TI = $494,250, foreign QD = $40k, excluded2555 = $130k:
+    // - wsLine2b = $0 -> stacked TI = $624,250 (> $533,400, $90,850 at 20%) -> foreign QD in 20% bucket ($21,622)
+    // - wsLine2b = $100k -> wsLine2c = $30k, stacked TI = $524,250 (<= $533,400) -> foreign QD in 15% bucket ($16,216)
+    // - wsLine2b = $130k -> wsLine2c = $0 -> unstacked QDCGTW ($16,216) & unstacked regular tax (no FEITW)
+    const noWorldwidePrefInput = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'PASSIVE',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(4_000_000),
+                grossForeignQualifiedDividendsAndLtcgCents: cents(4_000_000),
+                foreignTaxesPaidOrAccruedCents: cents(1_000_000),
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const noWwStacked = computeForm1116Tier3({
+      input: noWorldwidePrefInput,
+      taxableIncomeLine15Dollars: wholeDollars(494_250),
+      form2555ExcludedForeignEarnedIncomeDollars: wholeDollars(130_000),
+      apportionableDeductionsLine3aDollars: wholeDollars(0),
+      worldwideGrossIncomeDollars: wholeDollars(640_000),
+    });
+    const noWwPartial = computeForm1116Tier3({
+      input: noWorldwidePrefInput,
+      taxableIncomeLine15Dollars: wholeDollars(494_250),
+      form2555ExcludedForeignEarnedIncomeDollars: wholeDollars(130_000),
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(100_000),
+      apportionableDeductionsLine3aDollars: wholeDollars(0),
+      worldwideGrossIncomeDollars: wholeDollars(640_000),
+    });
+    const noWwZeroLine2c = computeForm1116Tier3({
+      input: noWorldwidePrefInput,
+      taxableIncomeLine15Dollars: wholeDollars(494_250),
+      form2555ExcludedForeignEarnedIncomeDollars: wholeDollars(130_000),
+      form2555RelatedDisallowedDeductionsDollars: wholeDollars(130_000),
+      apportionableDeductionsLine3aDollars: wholeDollars(0),
+      worldwideGrossIncomeDollars: wholeDollars(640_000),
+    });
+    const noWwNo2555 = computeForm1116Tier3({
+      input: noWorldwidePrefInput,
+      taxableIncomeLine15Dollars: wholeDollars(494_250),
+      apportionableDeductionsLine3aDollars: wholeDollars(0),
+      worldwideGrossIncomeDollars: wholeDollars(640_000),
+    });
+    expect(noWwStacked.baskets[0]?.grossForeignIncomeDollars).toBe(21_622);
+    expect(noWwPartial.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(noWwZeroLine2c.baskets[0]?.grossForeignIncomeDollars).toBe(16_216);
+    expect(noWwZeroLine2c).toEqual(noWwNo2555);
+
+    // 5. Invariance of Line 12 foreign-tax scale-down (IRC § 911(d)(6)), Lines 3d–3e gross income,
+    //    and baseWorldwideGrossDollars (when agiDollars is passed) across all wsLine2b values.
+    const line12Input = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_r4_l12'),
+            employer_ref: employerRef('emp_r4_l12'),
+            box1WagesCents: cents(25_000_000),
+          },
+        ],
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employer_ref: employerRef('emp_r4_l12'),
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'BONA_FIDE_RESIDENCE',
+          bonaFideResidenceStartDt: '2022-01-01',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(25_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+      form1116: {
+        baskets: [
+          {
+            incomeCategoryCd: 'GENERAL',
+            items: [
+              {
+                foreignCountryCd: 'GB',
+                grossForeignIncomeCents: cents(12_000_000), // $120k non-excluded foreign wages
+                foreignTaxesPaidOrAccruedCents: cents(3_000_000), // $30k foreign tax -> 130/250 = $15,600 disallowed
+                isForeignEarnedIncomeSubjectTo2555Ind: true,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const l12Baseline = computeForm1116Tier3({
+      input: line12Input,
+      agiDollars: wholeDollars(120_000),
+      regularTaxBeforeCreditsDollars: wholeDollars(25_000),
+    });
+    for (const disallowed of [100_000, 130_000, 180_000] as const) {
+      const l12With2b = computeForm1116Tier3({
+        input: line12Input,
+        agiDollars: wholeDollars(120_000),
+        regularTaxBeforeCreditsDollars: wholeDollars(25_000),
+        form2555RelatedDisallowedDeductionsDollars: wholeDollars(disallowed),
+      });
+      // Line 12 scale-down = round(30,000 * 130,000 / 250,000) = $15,600; Lines 3d/3e = (120k+130k)/250k = 100% of $15,750 std ded
+      expect(l12With2b.baskets[0]?.form2555DisallowedTaxesDollars).toBe(15_600);
+      expect(l12With2b.baskets[0]?.creditableCurrentTaxesDollars).toBe(14_400);
+      expect(l12With2b.baskets[0]?.allocableDeductionsDollars).toBe(15_750);
+      expect(l12With2b).toEqual(l12Baseline);
+    }
+  });
+
+  it('allocates IRC § 170 charitable deductions solely to U.S.-source income on regular and AMT Form 1116 Line 3a (Treas. Reg. § 1.861-8(e)(12)(i))', () => {
+    const baseItemized = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_char_1'),
+            employer_ref: employerRef('emp_char_1'),
+            box1WagesCents: cents(15_000_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_char_1'),
+            box1aOrdinaryDividendsCents: cents(2_500_000),
+            box1bQualifiedDividendsCents: cents(0),
+            box7ForeignTaxPaidCents: cents(300_000),
+            foreignCountryCd: 'CA',
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalRealEstateTaxCents: cents(3_500_000),
+        },
+      },
+    });
+
+    const withCharity = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '24_to_54' },
+      income: baseItemized.income,
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalRealEstateTaxCents: cents(3_500_000),
+          charitableCashCurrentYearCents: cents(3_000_000),
+        },
+      },
+    });
+
+    const baseRes = calculateReturn(baseItemized);
+    const charRes = calculateReturn(withCharity);
+
+    expect(baseRes.forms.f1040.line12eDeductionMethod).toBe('ITEMIZED');
+    expect(charRes.forms.f1040.line12eDeductionMethod).toBe('ITEMIZED');
+    expect(charRes.forms.scheduleA?.deductibleCharitableDollars).toBe(30_000);
+    // Charitable contributions MUST NOT increase Form 1116 Line 3g ratably apportioned deductions.
+    expect(charRes.forms.form1116?.baskets[0]?.allocableDeductionsDollars).toBe(
+      baseRes.forms.form1116?.baskets[0]?.allocableDeductionsDollars
+    );
+    expect(charRes.forms.form1116?.baskets[0]?.foreignTaxableIncomeDollars).toBe(
+      baseRes.forms.form1116?.baskets[0]?.foreignTaxableIncomeDollars
+    );
+    expect(charRes.forms.form1116?.baskets[0]?.allocableDeductionsDollars).toBe(5_000);
   });
 });

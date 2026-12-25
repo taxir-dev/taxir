@@ -83,6 +83,13 @@ export const PASSIVE_RENTAL_2026: PassiveRentalRules = {
     'Schedule E Part I Columns A–C',
     'IRS_DRAFT'
   ),
+  excludeHalfSeTaxFromPalMagi: val2026(
+    false,
+    'IRC § 469(i)(3)(F); Form 8582 (2026) Instructions What\'s New (deductible half of SE tax deducted in PAL MAGI starting TY 2026)',
+    'irs-f1040-2026-draft',
+    'Form 8582 Line 6',
+    'IRS_DRAFT'
+  ),
 };
 
 export const ADDITIONAL_MEDICARE_TAX_2026: AdditionalMedicareTaxRules = {
@@ -189,7 +196,7 @@ export const AMT_2026: AmtRules = {
       MFS: 122_250,
       HOH: 244_500,
     },
-    'Rev. Proc. 2025-32 § 4.10(1); IRC § 55(b)(1)(A)(ii)',
+    'Rev. Proc. 2025-32 § 4.10; IRC § 55(b)(1)(A)(ii)',
     'rev-proc-2025-32',
     'Form 6251 Line 7'
   ),

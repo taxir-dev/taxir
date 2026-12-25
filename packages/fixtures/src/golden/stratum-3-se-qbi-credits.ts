@@ -285,7 +285,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'Form 8995 exact $201,750 Single threshold for SSTB (no Form 8995-A)',
     description:
       'Verifies Single SSTB at exact taxable income $201,750 uses simplified Form 8995 with zero SSTB phase-out.',
-    authorityCitation: 'Rev. Proc. 2025-32 § 4.24; IRC § 199A(e)(2); Form 8995',
+    authorityCitation: 'Rev. Proc. 2025-32 § 4.26; IRC § 199A(e)(2); Form 8995',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -347,7 +347,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'Form 8995-A MFS $201,775 threshold + OBBBA $75k SSTB & W-2 mid-phase-in',
     description:
       'Verifies MFS SSTB at $239,275 taxable income (exact 50% into the $75,000 OBBBA phase-in above $201,775) applying 50% SSTB scaling and 50% W-2 wage-limit phase-in.',
-    authorityCitation: 'P.L. 119-21 § 70105; Rev. Proc. 2025-32 § 4.24; IRC § 199A(b)(3)(B), § 199A(d)(3)',
+    authorityCitation: 'P.L. 119-21 § 70105; Rev. Proc. 2025-32 § 4.26; IRC § 199A(b)(3)(B), § 199A(d)(3)',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'MFS', taxpayerAgeBand: '24_to_54' },
@@ -712,7 +712,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'Form 8889 Family ($8,750) + $1k age 55+ catch-up + Box 12 W + OBBBA ACA Bronze & DPC',
     description:
       'Verifies TY 2026 Form 8889 $8,750 family limit + $1,000 catch-up ($9,750 total), $3,000 W-2 Box 12 W employer contribution, $6,750 deductible direct contribution, and OBBBA Bronze ACA + $250/mo DPC eligibility.',
-    authorityCitation: 'Rev. Proc. 2025-19 § 3; P.L. 119-21 §§ 71307–71308; IRC § 223',
+    authorityCitation: 'Rev. Proc. 2025-19 § 2.01(1); P.L. 119-21 §§ 71307–71308; IRC § 223',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'MFJ', taxpayerAgeBand: '55_to_64', spouseAgeBand: '24_to_54' },
@@ -768,7 +768,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'Form 8889 6/12 proration + Box 12 W double-count guard + excess + taxable distribution',
     description:
       'Verifies 6/12 self-only proration ($2,200 limit), excess contribution ($800), non-qualified distribution ($800), and lint detection of ERR_HSA_BOX12W_DOUBLE_COUNT and ERR_HSA_EXCESS_CONTRIBUTION.',
-    authorityCitation: 'Rev. Proc. 2025-19 § 3; IRC § 223(b), § 223(f)(2), § 4973; Form 8889',
+    authorityCitation: 'Rev. Proc. 2025-19 § 2.01(1); IRC § 223(b), § 223(f)(2), § 4973; Form 8889',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -960,7 +960,7 @@ export const STRATUM_3_TY2025_PAIRED_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'TY 2025 Form 8995-A Single $197,300 threshold + $50k SSTB mid-phase-in',
     description:
       'Verifies TY 2025 $197,300 threshold and $50,000 phase-in range at $222,300 taxable income (exact 50% SSTB scaling).',
-    authorityCitation: 'Rev. Proc. 2024-40 § 2.24; IRC § 199A(e)(2)',
+    authorityCitation: 'Rev. Proc. 2024-40 § 2.27; IRC § 199A(e)(2)',
     input: parseInput({
       taxYear: 2025,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -1060,7 +1060,7 @@ export const STRATUM_3_TY2025_PAIRED_RETURNS: readonly Stratum3GoldenCase[] = [
     title: 'TY 2025 Form 8889 $4,300 self limit & pre-OBBBA Bronze ACA HDHP ineligibility',
     description:
       'Verifies TY 2025 $4,300 self limit and that ACA Bronze/Catastrophic plans are ineligible prior to TY 2026 OBBBA expansion.',
-    authorityCitation: 'Rev. Proc. 2024-25 § 3; P.L. 119-21 § 71307 (effective Jan 1, 2026)',
+    authorityCitation: 'Rev. Proc. 2024-25 § 2.01(1); P.L. 119-21 § 71307 (effective Jan 1, 2026)',
     input: parseInput({
       taxYear: 2025,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -1089,6 +1089,77 @@ export const STRATUM_3_TY2025_PAIRED_RETURNS: readonly Stratum3GoldenCase[] = [
       expectedLint: {
         expectedPassed: false,
         expectedErrorCodes: ['ERR_HSA_EXCESS_CONTRIBUTION'],
+        expectedWarningCodes: [],
+      },
+    },
+  },
+
+  // S3-2025-05: TY 2025 Schedule SE Exact $400 Filing Threshold ($433 profit -> $400 net SE -> $62 SE tax)
+  {
+    id: 'S3-2025-05',
+    stratum: 3,
+    isPrimary: false,
+    taxYear: 2025,
+    title: 'TY 2025 Schedule SE exact $400 filing threshold ($433 Schedule C profit -> $400 net SE -> $62 SE tax)',
+    description:
+      'Schedule C net profit of $433 multiplied by 92.35% yields $399.8755 -> $400 HALF_UP, hitting the exact IRC § 1402(b)(2) $400 Schedule SE filing threshold ($50 OASDI + $12 Medicare = $62 SE tax, $31 half-SE deduction).',
+    authorityCitation: 'IRC § 1401, § 1402(a)(12), § 1402(b)(2); Schedule SE (2025) Line 4a & Line 4c',
+    input: parseInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          makeConsistentW2({
+            w2_ref: 'w2_1',
+            employer_ref: 'emp_1',
+            wagesCents: 5_000_000,
+            fedWithheldCents: 500_000,
+          }),
+        ],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_1'),
+            owner: 'TAXPAYER',
+            principalBusinessActivityCd: '541511',
+            grossReceiptsCents: cents(43_300),
+          },
+        ],
+      },
+    }),
+    expected: {
+      scheduleC: {
+        isAttached: true,
+        businesses: [
+          {
+            biz_ref: bizRef('biz_1'),
+            owner: 'TAXPAYER',
+            grossIncomeDollars: wholeDollars(433),
+            totalExpensesExcludingHomeOfficeDollars: wholeDollars(0),
+            simplifiedHomeOfficeDeductionDollars: wholeDollars(0),
+            netProfitOrLossDollars: wholeDollars(433),
+            isSstbInd: false,
+            materialParticipationInd: true,
+            w2WagesPaidForQbiDollars: wholeDollars(0),
+            ubiaQualifiedPropertyDollars: wholeDollars(0),
+          },
+        ],
+        totalNetProfitOrLossDollars: wholeDollars(433),
+      },
+      scheduleSE: {
+        isAttached: true,
+        netSelfEmploymentEarningsDollars: wholeDollars(400),
+        taxableSocialSecuritySelfEmploymentDollars: wholeDollars(400),
+        socialSecurityTaxDollars: wholeDollars(50),
+        medicareTaxDollars: wholeDollars(12),
+        totalSelfEmploymentTaxDollars: wholeDollars(62),
+        halfSeDeductionDollars: wholeDollars(31),
+        seHealthInsuranceDeductionDollars: wholeDollars(0),
+        sepContributionDeductionDollars: wholeDollars(0),
+        convergence: { iterations: 1, converged: true, maxIterations: 10 },
+      },
+      expectedLint: {
+        expectedPassed: true,
+        expectedErrorCodes: [],
         expectedWarningCodes: [],
       },
     },

@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   assetRef,
   cents,
+  f1099rRef,
   getRuleset,
+  payerRef,
   TaxIRReturnInputSchema,
   type AuthorityManifest,
   type TaxIRReturnInput,
@@ -14,6 +16,7 @@ import {
 } from '@taxir/core';
 import { computeForm8938Tier3 } from '../../calc/src/forms/f8938.js';
 import { computeForm8606Tier3 } from '../../calc/src/forms/f8606.js';
+import { lintReturn } from '../src/index.js';
 import {
   evaluateTier3Form8938And8606Lint,
   TIER3_FORM_8938_8606_LINT_CODES,
@@ -149,8 +152,21 @@ describe('@taxir/lint Tier 3: Form 8938 & Form 8606 Rules', () => {
     const manifest26 = loadManifest(2026);
     const manifest25 = loadManifest(2025);
 
-    // Clean Backdoor Roth -> zero findings
+    // Clean Backdoor Roth with matching 1099-R (box2a=$0) -> zero findings
     const clean = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_clean'),
+            payer_ref: payerRef('p_clean'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(0),
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
       form8606: [
         {
           owner: 'TAXPAYER',
@@ -165,6 +181,28 @@ describe('@taxir/lint Tier 3: Form 8938 & Form 8606 Rules', () => {
     const mfj2026 = makeInput({
       taxYear: 2026,
       header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '55_to_64' },
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_sp'),
+            payer_ref: payerRef('p_sp'),
+            owner: 'SPOUSE',
+            box1GrossDistributionCents: cents(900_000),
+            box2aTaxableAmountCents: cents(0),
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_tp'),
+            payer_ref: payerRef('p_tp'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(0),
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
       form8606: [
         {
           owner: 'SPOUSE',
@@ -201,6 +239,7 @@ describe('@taxir/lint Tier 3: Form 8938 & Form 8606 Rules', () => {
     // TY 2025 $7,000 limit: $7,500 triggers ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION in 2025 but NOT 2026
     const limitBoundary2025 = makeInput({
       taxYear: 2025,
+      income: clean.income,
       form8606: [
         {
           owner: 'TAXPAYER',
@@ -219,6 +258,293 @@ describe('@taxir/lint Tier 3: Form 8938 & Form 8606 Rules', () => {
       'WARN_FBAR_REQUIRED',
       'WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION',
       'ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION',
+      'INFO_FORM_8606_1099R_RECONCILED',
+      'WARN_FORM_8606_1099R_MISMATCH',
     ]);
+  });
+
+  it('emits INFO_FORM_8606_1099R_RECONCILED and WARN_FORM_8606_1099R_MISMATCH accurately across Backdoor Roth, pro-rata, missing 1099-R, uncovered 1099-R, and MFJ mixed-spouse cases', () => {
+    const r26 = getRuleset(2026);
+    const manifest26 = loadManifest(2026);
+
+    // 1. Clean Backdoor Roth with custodian Box 2a = $7,500 & Box 2b not determined -> lint passes, INFO_FORM_8606_1099R_RECONCILED only
+    const realWorldBackdoor = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_conv'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+          // Rollover & Qualified Roth Q must be excluded from mismatch
+          {
+            f1099r_ref: f1099rRef('r_roll'),
+            payer_ref: payerRef('cust_2'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(5_000_000),
+            box2aTaxableAmountCents: cents(5_000_000),
+            box7DistributionCodeTxt: 'G',
+            iraSepSimpleInd: true,
+            isRolloverInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_roth_q'),
+            payer_ref: payerRef('cust_3'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(1_000_000),
+            box2aTaxableAmountCents: cents(0),
+            box7DistributionCodeTxt: 'Q',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const fullLint = lintReturn(realWorldBackdoor);
+    expect(fullLint.passed).toBe(true);
+    expect(fullLint.findings.map((f) => f.code)).toEqual(['INFO_FORM_8606_1099R_RECONCILED']);
+    expect(fullLint.findings[0]?.severity).toBe('INFO');
+    expect(manifest26.sources[fullLint.findings[0]!.authorityRef.sourceId]).toBeDefined();
+
+    // 2. Pro-rata Backdoor Roth with custodian Box 2a = $7,500 -> pro-rata WARNING + reconciled INFO, still passes
+    const proRata = makeInput({
+      income: realWorldBackdoor.income,
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          yearEndTradSepSimpleIraValueCents: cents(9_250_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const proRataLint = lintReturn(proRata);
+    expect(proRataLint.passed).toBe(true);
+    expect(proRataLint.findings.map((f) => f.code)).toEqual([
+      'WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION',
+      'INFO_FORM_8606_1099R_RECONCILED',
+    ]);
+
+    // 3. Missing 1099-R (Form 8606 conversion without matching 1099-R) -> WARN_FORM_8606_1099R_MISMATCH
+    const missing1099R = makeInput({
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const missingFindings = evaluateTier3Form8938And8606Lint(missing1099R, r26);
+    expect(missingFindings.map((f) => f.code)).toEqual(['WARN_FORM_8606_1099R_MISMATCH']);
+    expect(missingFindings[0]?.severity).toBe('WARNING');
+
+    // 4. Uncovered Trad IRA 1099-R (contribution-only Form 8606 basis + $5,000 Trad IRA 1099-R) -> WARN_FORM_8606_1099R_MISMATCH
+    const uncovered1099R = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_uncov'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(500_000),
+            box2aTaxableAmountCents: cents(500_000),
+            box7DistributionCodeTxt: '7',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(evaluateTier3Form8938And8606Lint(uncovered1099R, r26).map((f) => f.code)).toEqual([
+      'WARN_FORM_8606_1099R_MISMATCH',
+    ]);
+
+    // 5. MFJ mixed-spouse: TAXPAYER reconciled Backdoor Roth, SPOUSE normal IRA (no Form 8606) -> INFO for TAXPAYER only, no mismatch
+    const mfjMixed = makeInput({
+      header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '65_or_older' },
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_tp_conv'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_sp_ira'),
+            payer_ref: payerRef('cust_2'),
+            owner: 'SPOUSE',
+            box1GrossDistributionCents: cents(1_200_000),
+            box2aTaxableAmountCents: cents(1_200_000),
+            box7DistributionCodeTxt: '7',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const mfjFindings = evaluateTier3Form8938And8606Lint(mfjMixed, r26);
+    expect(mfjFindings.map((f) => f.code)).toEqual(['INFO_FORM_8606_1099R_RECONCILED']);
+
+    // 6. BUG-F2-1 Repro A: Roth Code T (box2a > 0) alongside Backdoor Roth -> INFO_FORM_8606_1099R_RECONCILED, NO WARN mismatch
+    const codeTWithBackdoor = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_roth_t'),
+            payer_ref: payerRef('cust_roth'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(1_000_000),
+            box2aTaxableAmountCents: cents(200_000),
+            box7DistributionCodeTxt: 'T',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_conv'),
+            payer_ref: payerRef('cust_trad'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const codeTLint = lintReturn(codeTWithBackdoor);
+    expect(codeTLint.passed).toBe(true);
+    expect(codeTLint.findings.map((f) => f.code)).toEqual(['INFO_FORM_8606_1099R_RECONCILED']);
+
+    // 7. BUG-F2-2 Repro A & B: end-to-end lintReturn parity between Form 8606 Line 7+8 rounding and ERR_1099R_TAXABLE_NOT_DETERMINED
+    const halfCentPass = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_202'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(20_200),
+            box2aTaxableAmountCents: cents(20_200),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(20_200),
+          totalNonConversionDistributionsCents: cents(10_050),
+          totalRothConversionsCents: cents(10_050),
+        },
+      ],
+    });
+    const halfCentPassLint = lintReturn(halfCentPass);
+    expect(halfCentPassLint.passed).toBe(true);
+    expect(halfCentPassLint.findings.map((f) => f.code)).toEqual(['INFO_FORM_8606_1099R_RECONCILED']);
+
+    const halfCentFail = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_201'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(20_100),
+            box2aTaxableAmountCents: cents(0),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(20_000),
+          totalNonConversionDistributionsCents: cents(10_040),
+          totalRothConversionsCents: cents(10_040),
+        },
+      ],
+    });
+    const halfCentFailLint = lintReturn(halfCentFail);
+    expect(halfCentFailLint.passed).toBe(false);
+    expect(halfCentFailLint.findings.map((f) => f.code)).toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+    expect(halfCentFailLint.findings.map((f) => f.code)).toContain('WARN_FORM_8606_1099R_MISMATCH');
+
+    // 8. BUG-F2-3: Mixed determined + uncovered not-determined Trad IRA slips must fail lintReturn
+    const mixedUncovered = makeInput({
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_det'),
+            payer_ref: payerRef('cust_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: false,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_uncov'),
+            payer_ref: payerRef('cust_2'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(500_000),
+            box2aTaxableAmountCents: cents(0),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '7',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    const mixedUncoveredLint = lintReturn(mixedUncovered);
+    expect(mixedUncoveredLint.passed).toBe(false);
+    expect(mixedUncoveredLint.findings.map((f) => f.code)).toContain(
+      'ERR_1099R_TAXABLE_NOT_DETERMINED'
+    );
   });
 });

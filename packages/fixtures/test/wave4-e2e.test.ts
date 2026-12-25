@@ -42,7 +42,7 @@ import {
 } from '../src/index.js';
 
 describe('Wave 4 end-to-end cross-package convergence verification (80/80 primary golden milestone)', () => {
-  it('locks the 80/80 primary golden milestone across all 7 strata (139 total cases)', () => {
+  it('locks the 80/80 primary golden milestone across all 7 strata (147 total cases)', () => {
     expect(STRATUM_1_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_2_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_3_GOLDEN_RETURNS).toHaveLength(12);
@@ -52,13 +52,13 @@ describe('Wave 4 end-to-end cross-package convergence verification (80/80 primar
     expect(STRATUM_6_GUARDRAIL_RETURNS).toHaveLength(8);
     expect(STRATUM_7_ATS_RETURNS).toHaveLength(8);
     expect(WAVE4_PRIMARY_GOLDEN_RETURNS).toHaveLength(80);
-    expect(ALL_WAVE4_GOLDEN_CASES).toHaveLength(139);
+    expect(ALL_WAVE4_GOLDEN_CASES).toHaveLength(147);
 
     const primaryIds = new Set(WAVE4_PRIMARY_GOLDEN_RETURNS.map((c) => c.id));
     expect(primaryIds.size).toBe(80);
 
     const allIds = new Set(ALL_WAVE4_GOLDEN_CASES.map((c) => c.id));
-    expect(allIds.size).toBe(139);
+    expect(allIds.size).toBe(147);
 
     for (const year of [2025, 2026] as const) {
       const manifest = getRuleset(year).capabilityManifest;
@@ -72,7 +72,7 @@ describe('Wave 4 end-to-end cross-package convergence verification (80/80 primar
     expect(parity.totalSchemaLeaves).toBe(364);
   });
 
-  it('converges all 20 Stratum 5 and 10 Stratum 7 cases end-to-end across @taxir/calc, @taxir/lint, and @taxir/intake', () => {
+  it('converges all 20 Stratum 5 and 14 Stratum 7 cases end-to-end across @taxir/calc, @taxir/lint, and @taxir/intake', () => {
     for (const item of [...ALL_STRATUM_5_CASES, ...ALL_STRATUM_7_CASES]) {
       const computed = calculateReturn(item.input);
       assertAccountingConservation(item.input, computed);

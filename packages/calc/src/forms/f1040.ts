@@ -47,7 +47,6 @@ import {
   TaxIRReturnInputSchema,
   ZERO_CENTS,
   ZERO_DOLLARS,
-  addCents,
   addDollars,
   canonicalizeRefArrays,
   cents,
@@ -67,28 +66,27 @@ import {
 import { type DagPassNode, runDagPasses } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import { computeRegularTax } from '../engine/tax-table.js';
-import { compute1099RTier1, merge1099RIntoStateHandoff } from './f1099-r.js';
-import { computeEsppTier1 } from './espp.js';
+import { merge1099RIntoStateHandoff } from './f1099-r.js';
 import { computeForm1116Tier3 } from './f1116.js';
-import { computeFeitwTaxTier3, computeForm2555Tier3 } from './f2555.js';
+import {
+  computeFeitwTaxTier3,
+  computeForm2555Line45ExclusionDollars,
+  computeForm2555NiitMagiAddBackDollars,
+} from './f2555.js';
 import { computeForm4868Tier2 } from './f4868.js';
 import { computeForm6251Tier2 } from './f6251.js';
 import { computeForm8582Tier2 } from './f8582.js';
-import { computeForm8606Tier3 } from './f8606.js';
-import { computeForm8889Tier1 } from './f8889.js';
 import { computeForm8938Tier3 } from './f8938.js';
-import { computeForm8949Tier1 } from './f8949.js';
 import { computeForm8959Tier2 } from './f8959.js';
 import { computeForm8960Tier2 } from './f8960.js';
 import { computeForm8995Tier1 } from './f8995.js';
+import { computePass1Baseline } from './pass1-baseline.js';
 import { computePass3DeductionsTier1 } from './pass3-deductions.js';
 import { computeQdcgtw } from './qdcgtw.js';
 import { computeSchedule8812Tier1 } from './sch-8812.js';
-import { computeScheduleCTier1 } from './sch-c.js';
 import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleETier2 } from './sch-e.js';
-import { computeScheduleSETier1 } from './sch-se.js';
 import { computeSchedule3Tier0 } from './schedule3.js';
 
 /** Version stamp emitted in `ComputedFederalReturn.calcVersion` and `draft_hash`. */
@@ -297,149 +295,82 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const schBThreshAuth = ruleset.scopeGates.scheduleBInterestOrDividendsThresholdDollars.authority;
       const sch1Auth = ruleset.capabilityManifest.forms.SCH_1.authority;
 
-      const line1a = aggregateCentsForLine(
-        input.income.w2.map((slip) => slip.box1WagesCents),
-        roundingMode
-      );
-      state.line1aWages = line1a.outputDollars;
-      state.line1zTotalWages = line1a.outputDollars;
+      const pass1 = computePass1Baseline({ input, ruleset, roundingMode, record });
 
-      const line2a = aggregateCentsForLine(
-        [
-          ...input.income.interest1099.map((slip) => slip.box8TaxExemptInterestCents),
-          ...input.income.dividends1099.map((slip) => slip.box12ExemptInterestDividendsCents),
-        ],
-        roundingMode
-      );
-      state.line2aTaxExemptInterest = line2a.outputDollars;
+      const line1a = pass1.line1aWagesAgg;
+      state.line1aWages = pass1.line1aWagesDollars;
+      state.line1zTotalWages = pass1.line1zTotalWagesDollars;
 
-      const line2b = aggregateCentsForLine(
-        input.income.interest1099.map((slip) =>
-          addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-        ),
-        roundingMode
-      );
-      state.line2bTaxableInterest = line2b.outputDollars;
+      const line2a = pass1.line2aTaxExemptInterestAgg;
+      state.line2aTaxExemptInterest = pass1.line2aTaxExemptInterestDollars;
 
-      const earlyWithdrawalPenalty = aggregateCentsForLine(
-        input.income.interest1099.map((slip) => slip.box2EarlyWithdrawalPenaltyCents),
-        roundingMode
-      );
+      const line2b = pass1.line2bTaxableInterestAgg;
+      state.line2bTaxableInterest = pass1.line2bTaxableInterestDollars;
 
-      const line3a = aggregateCentsForLine(
-        input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
-        roundingMode
-      );
-      state.line3aQualifiedDividends = line3a.outputDollars;
+      const earlyWithdrawalPenalty = pass1.earlyWithdrawalPenaltyAgg;
 
-      const line3b = aggregateCentsForLine(
-        input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
-        roundingMode
-      );
-      state.line3bOrdinaryDividends = line3b.outputDollars;
+      const line3a = pass1.line3aQualifiedDividendsAgg;
+      state.line3aQualifiedDividends = pass1.line3aQualifiedDividendsDollars;
 
-      const r1099Summary = compute1099RTier1(input, roundingMode, record);
-      state.form1099R = r1099Summary;
-      const form8606 = computeForm8606Tier3({ input, ruleset, record });
-      state.form8606 = form8606;
-      state.line4aIraDistributions =
-        form8606.isAttached && r1099Summary.line4aIraDistributionsDollars === 0
-          ? addDollars(
-              ...form8606.filings.map((f) => f.totalDistributionsAndConversionsDollars)
-            )
-          : r1099Summary.line4aIraDistributionsDollars;
-      state.line4bTaxableIraDistributions = addDollars(
-        r1099Summary.line4bTaxableIraDistributionsDollars,
-        form8606.totalTaxableIraAdditionDollars
-      );
-      state.line5aPensionsAnnuities = r1099Summary.line5aPensionsAnnuitiesDollars;
-      state.line5bTaxablePensionsAnnuities = r1099Summary.line5bTaxablePensionsAnnuitiesDollars;
+      const line3b = pass1.line3bOrdinaryDividendsAgg;
+      state.line3bOrdinaryDividends = pass1.line3bOrdinaryDividendsDollars;
 
-      const line7aDivOnly = aggregateCentsForLine(
-        input.income.dividends1099.map((slip) => slip.box2aTotalCapitalGainDistributionsCents),
-        roundingMode
-      );
+      state.form1099R = pass1.form1099R;
+      state.form8606 = pass1.form8606;
+      state.line4aIraDistributions = pass1.line4aIraDistributionsDollars;
+      state.line4bTaxableIraDistributions = pass1.line4bTaxableIraDistributionsDollars;
+      state.line5aPensionsAnnuities = pass1.line5aPensionsAnnuitiesDollars;
+      state.line5bTaxablePensionsAnnuities = pass1.line5bTaxablePensionsAnnuitiesDollars;
 
-      const esppResult = computeEsppTier1(input, ruleset, roundingMode, record);
-      state.espp = esppResult.summary;
+      const line7aDivOnly = pass1.line7aDivOnlyAgg;
+      state.espp = pass1.espp;
+      state.form8949 = pass1.form8949;
+      state.scheduleD = pass1.initialScheduleD;
+      state.line7aCapitalGainDistributions = pass1.line7aCapitalGainOrLossDollars;
 
-      const f8949Result = computeForm8949Tier1(
+      state.scheduleC = pass1.scheduleC;
+      state.scheduleSE = pass1.scheduleSE;
+      state.form8889 = pass1.form8889;
+      state.form2555 = pass1.form2555;
+
+      const form8938 = computeForm8938Tier3({
         input,
         ruleset,
-        esppResult.syntheticForm8949Lots
-      );
-      state.form8949 = f8949Result.summary;
-      if (f8949Result.isAttached || f8949Result.boxes.length > 0) {
-        for (const entry of f8949Result.auditTrace) {
-          record(entry);
-        }
-      }
-
-      const schDResult = computeScheduleDTier1(input, ruleset, f8949Result.summary);
-      state.scheduleD = schDResult.summary;
-      state.line7aCapitalGainDistributions = schDResult.isAttached
-        ? schDResult.form1040Line7aCapitalGainOrLossDollars
-        : line7aDivOnly.outputDollars;
-
-      const schCResult = computeScheduleCTier1(input, ruleset, record);
-      state.scheduleC = schCResult;
-
-      const schSEResult = computeScheduleSETier1(input, ruleset, schCResult, record);
-      state.scheduleSE = schSEResult;
-
-      const f8889Result = computeForm8889Tier1(input, ruleset, record);
-      state.form8889 = f8889Result;
-
-      const form2555 = computeForm2555Tier3(input, ruleset, roundingMode, record);
-      state.form2555 = form2555;
-
-      const form8938 = computeForm8938Tier3({ input, ruleset, roundingMode, form2555, record });
+        roundingMode,
+        form2555: pass1.form2555,
+        record,
+      });
       state.form8938 = form8938;
 
       const schEResult = computeScheduleETier2(input, ruleset, record);
       state.scheduleE = schEResult.summary;
 
-      const f8582Result = computeForm8582Tier2(input, ruleset, schEResult, { roundingMode }, record);
+      const f8582Result = computeForm8582Tier2(
+        input,
+        ruleset,
+        schEResult,
+        { roundingMode, pass1Baseline: pass1 },
+        record
+      );
       state.form8582 = f8582Result.summary;
+      state.netPassiveRentalAndRoyaltiesForNiitDollars =
+        f8582Result.netPassiveRentalAndRoyaltiesForNiitDollars;
 
-      let reProNonPassiveNetDollars: WholeDollars = ZERO_DOLLARS;
-      for (const detail of schEResult.propertyDetails) {
-        if (detail.propertyType !== 'ROYALTIES' && detail.realEstateProfessionalInd) {
-          let effectiveNet = detail.netIncomeOrLossBeforePalDollars;
-          if (effectiveNet > 0 && detail.priorYearUnallowedLossDollars > 0) {
-            const absorbed = minDollars(effectiveNet, detail.priorYearUnallowedLossDollars);
-            effectiveNet = subDollars(effectiveNet, absorbed);
-          }
-          reProNonPassiveNetDollars = addDollars(reProNonPassiveNetDollars, effectiveNet);
-        }
-      }
-      state.netPassiveRentalAndRoyaltiesForNiitDollars = subDollars(
-        f8582Result.netScheduleEToSchedule1Line5Dollars,
-        reProNonPassiveNetDollars
-      );
-
-      const sch1Line3 = schCResult.totalNetProfitOrLossDollars;
+      const sch1Line3 = pass1.schedule1Line3BusinessIncomeDollars;
       const sch1Line5 = f8582Result.netScheduleEToSchedule1Line5Dollars;
-      const sch1Line8d = form2555.schedule1Line8dExclusionDollars;
-      const sch1Line8f = f8889Result.taxableDistributionsDollars;
-      const sch1Line8k = esppResult.schedule1Line8kStockOptionsDollars;
+      const sch1Line8d = pass1.schedule1Line8dForeignExclusionDollars;
+      const sch1Line8f = pass1.schedule1Line8fTaxableHsaDollars;
+      const sch1Line8k = pass1.schedule1Line8kStockOptionsDollars;
       const sch1Line10 = addDollars(sch1Line3, sch1Line5, sch1Line8d, sch1Line8f, sch1Line8k);
-      const sch1Line13 = f8889Result.deductibleHsaContributionDollars;
-      const sch1Line15 = schSEResult.halfSeDeductionDollars;
-      const sch1Line16 = schSEResult.sepContributionDeductionDollars;
-      const sch1Line17 = schSEResult.seHealthInsuranceDeductionDollars;
-      const sch1Line18 = earlyWithdrawalPenalty.outputDollars;
-      const sch1Line24j = form2555.schedule1Line24jHousingDeductionDollars;
-      const sch1Line26 = addDollars(
-        sch1Line13,
-        sch1Line15,
-        sch1Line16,
-        sch1Line17,
-        sch1Line18,
-        sch1Line24j
-      );
+      const sch1Line13 = pass1.schedule1Line13HsaDeductionDollars;
+      const sch1Line15 = pass1.schedule1Line15HalfSeDeductionDollars;
+      const sch1Line16 = pass1.schedule1Line16SepDeductionDollars;
+      const sch1Line17 = pass1.schedule1Line17SehiDeductionDollars;
+      const sch1Line18 = pass1.schedule1Line18EarlyWithdrawalPenaltyDollars;
+      const sch1Line24j = pass1.schedule1Line24jForeignHousingDeductionDollars;
+      const sch1Line26 = pass1.schedule1Line26TotalAdjustmentsDollars;
       const sch1Attached =
-        schCResult.isAttached ||
+        pass1.scheduleC.isAttached ||
         sch1Line5 !== 0 ||
         sch1Line8d !== 0 ||
         sch1Line8f > 0 ||
@@ -678,7 +609,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
   {
     id: 'pass3_deductions',
     dependsOn: ['pass1_income'],
-    run: ({ input, ruleset }, state, record) => {
+    run: ({ input, ruleset, roundingMode }, state, record) => {
       const f1040Auth = ruleset.capabilityManifest.forms.F1040.authority;
       const schC = state.scheduleC!;
       const schSE = state.scheduleSE!;
@@ -713,6 +644,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         magiDollars: magiWithForm2555AddBack,
         form2555ExcludedDollars,
         earnedIncomeDollars: dependentEarnedIncome,
+        roundingMode,
         computeQbiDeduction: (tiBeforeQbi) =>
           computeForm8995Tier1(
             input,
@@ -980,6 +912,41 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const schC = state.scheduleC!;
       const schSE = state.scheduleSE!;
 
+      const form2555 = state.form2555!;
+      const magiWithForm2555AddBack = addDollars(
+        state.line11AdjustedGrossIncome,
+        form2555.totalNetExcludedForMagiAndFeitwDollars
+      );
+      // Form 1040 Line 9 subtracted ONLY Form 2555 Line 45 (Schedule 1 Line 8d), never Line 50
+      // (Schedule 1 Line 24j); add back Line 45 before flooring at $0.
+      const worldwideGrossIncomeDollars = maxDollars(
+        ZERO_DOLLARS,
+        addDollars(state.line9TotalIncome, computeForm2555Line45ExclusionDollars(form2555))
+      );
+
+      // Pass 5 ordering:
+      // 1. Form 1116 regular FTC runs FIRST against Form 1040 Line 16 regular tax (excluding AMT)
+      // 2. Form 6251 AMT runs SECOND using Form 1040 Line 16, Form 1116 (Line 8 AMTFTC & Line 10), and Form 2555 (AMT FEITW)
+      // 3. Schedule 8812 Credit Limit Worksheet A runs THIRD on max(0, Line 18 - Schedule 3 Line 1)
+      const form1116 = computeForm1116Tier3({
+        input,
+        ruleset,
+        roundingMode,
+        agiDollars: state.line11AdjustedGrossIncome,
+        taxableIncomeLine15Dollars: state.line15TaxableIncome,
+        regularTaxBeforeCreditsDollars: state.line16Tax,
+        seniorDeductionLine13aDollars:
+          state.pass3!.schedule1APartV.allowableSeniorDeductionDollars,
+        pass3: state.pass3!,
+        scheduleD: state.scheduleD!,
+        worldwideQualifiedDividendsDollars: state.line3aQualifiedDividends,
+        form2555,
+        worldwideGrossIncomeDollars,
+        record,
+      });
+      state.form1116 = form1116;
+      state.line20Schedule3NonrefundableCredits = form1116.schedule3Line1ForeignTaxCreditDollars;
+
       const form6251 = computeForm6251Tier2({
         input,
         ruleset,
@@ -990,6 +957,9 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         line3aQualifiedDividendsDollars: state.line3aQualifiedDividends,
         line7aCapitalGainDistributionsDollars: state.line7aCapitalGainDistributions,
         regularTaxLine16Dollars: state.line16Tax,
+        form1116,
+        form2555,
+        worldwideGrossIncomeDollars,
         record,
       });
       state.form6251 = form6251;
@@ -1004,35 +974,6 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           subDollars(schC.totalNetProfitOrLossDollars, schSE.halfSeDeductionDollars)
         )
       );
-
-      const form2555 = state.form2555!;
-      const magiWithForm2555AddBack = addDollars(
-        state.line11AdjustedGrossIncome,
-        form2555.totalNetExcludedForMagiAndFeitwDollars
-      );
-
-      // Pass 5 ordering: Form 1116 FTC reduces regular tax BEFORE Schedule 8812 Credit Limit Worksheet A
-      const form1116 = computeForm1116Tier3({
-        input,
-        ruleset,
-        roundingMode,
-        agiDollars: state.line11AdjustedGrossIncome,
-        taxableIncomeLine15Dollars: state.line15TaxableIncome,
-        regularTaxBeforeCreditsDollars: state.line18TaxPlusSchedule2,
-        seniorDeductionLine13aDollars:
-          state.pass3!.schedule1APartV.allowableSeniorDeductionDollars,
-        pass3: state.pass3!,
-        scheduleD: state.scheduleD!,
-        worldwideQualifiedDividendsDollars: state.line3aQualifiedDividends,
-        form2555,
-        worldwideGrossIncomeDollars: addDollars(
-          maxDollars(ZERO_DOLLARS, state.line9TotalIncome),
-          form2555.totalNetExcludedForMagiAndFeitwDollars
-        ),
-        record,
-      });
-      state.form1116 = form1116;
-      state.line20Schedule3NonrefundableCredits = form1116.schedule3Line1ForeignTaxCreditDollars;
 
       const regularTaxAfterFtcDollars = maxDollars(
         ZERO_DOLLARS,
@@ -1082,7 +1023,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         form8582: state.form8582!,
         scheduleA: state.scheduleA!,
         netPassiveRentalAndRoyaltiesDollars: state.netPassiveRentalAndRoyaltiesForNiitDollars,
-        form2555ExcludedDollars: form2555.totalNetExcludedForMagiAndFeitwDollars,
+        form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(form2555),
         record,
       });
       state.form8960 = form8960;

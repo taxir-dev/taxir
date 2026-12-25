@@ -79,7 +79,7 @@ function buildHousingLimits2026(): Readonly<
 export const FOREIGN_EARNED_INCOME_2026: ForeignEarnedIncomeRules = {
   maxExclusionDollars: val2026(
     wholeDollars(132_900),
-    'Rev. Proc. 2025-32 § 3.38; IRC § 911(b)(2)(D) (TY 2026 FEIE max $132,900)',
+    'Rev. Proc. 2025-32 § 4.39; IRC § 911(b)(2)(D) (TY 2026 FEIE max $132,900)',
     'rev-proc-2025-32',
     'Form 2555 Line 37'
   ),
@@ -160,7 +160,7 @@ export const FOREIGN_TAX_CREDIT_2026: ForeignTaxCreditRules = {
   ),
   topOrdinaryRateBps: val2026(
     rateBps(3_700),
-    'Rev. Proc. 2025-32 § 3.01; IRC § 1(j) (37% top ordinary rate for Form 1116 cap-gain adjustment)',
+    'Rev. Proc. 2025-32 § 4.01; IRC § 1(j) (37% top ordinary rate for Form 1116 cap-gain adjustment)',
     'rev-proc-2025-32',
     'Form 1116 Capital Gain Adjustment Worksheet'
   ),

@@ -5,9 +5,9 @@ import {
 } from "../src/suites/mutation-audit.js";
 
 describe("Tier 0-1 critical-boundary mutation audit", () => {
-  it("achieves >= 90% mutation kill score within fast runtime budget", async () => {
+  it("achieves 100% (55/55) mutation kill score within fast runtime budget", async () => {
     const report = await runTier01MutationAudit({
-      minKillScore: 0.9,
+      minKillScore: 1.0,
       throwOnBelowThreshold: true,
     });
 
@@ -15,9 +15,11 @@ describe("Tier 0-1 critical-boundary mutation audit", () => {
       `[mutation-audit] killed=${report.killedMutants}/${report.totalMutants} (${report.killScorePct.toFixed(1)}%), survived=[${report.survivedIds.join(", ")}], durationMs=${report.durationMs}`,
     );
 
-    expect(report.totalMutants).toBeGreaterThanOrEqual(50);
+    expect(report.totalMutants).toBe(55);
     expect(report.killedMutants + report.survivedMutants).toBe(report.totalMutants);
-    expect(report.killScore).toBeGreaterThanOrEqual(0.9);
+    expect(report.killScore).toBe(1);
+    expect(report.survivedMutants).toBe(0);
+    expect(report.survivedIds).toEqual([]);
     expect(report.durationMs).toBeLessThan(5000);
 
     const expectedCategories: readonly MutationCategory[] = [

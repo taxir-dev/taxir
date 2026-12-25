@@ -1,34 +1,39 @@
 import {
-  OWNER_ROLES,
   ZERO_CENTS,
   ZERO_DOLLARS,
-  addCents,
   addDollars,
-  addRational,
+  dollarsToCents,
   getRuleset,
   maxDollars,
   minDollars,
-  multiplyDollarsByRateBpsToDollars,
-  multiplyDollarsByRationalToDollars,
-  rational,
   roundCentsToDollars,
-  roundRationalHalfUp,
   subDollars,
-  wholeDollarsFromBigInt,
-  type Cents,
+  type ComputedForm1116Tier3,
+  type ComputedForm2555Tier3,
   type ComputedForm6251Tier2,
   type ComputedForm8959Tier2,
   type ComputedForm8960Tier2,
   type ComputedPass3DeductionsTier1,
-  type FilingStatus,
+  type ComputedScheduleDTier1,
   type LintFinding,
-  type OwnerRole,
-  type Rational,
-  type TaxBracketStep,
   type TaxIRReturnInput,
   type TaxYearRuleset,
   type WholeDollars,
 } from '@taxir/core';
+import {
+  computeFeitwTaxTier3,
+  computeForm1116Tier3,
+  computeForm2555Line45ExclusionDollars,
+  computeForm2555NiitMagiAddBackDollars,
+  computeForm6251Tier2,
+  computeForm8959Tier2,
+  computeForm8960Tier2,
+  computeQdcgtw,
+  computeRegularTax,
+  computeScheduleDTaxWorksheet,
+  computeTier2BaselineIncomeSnapshot,
+  type Tier2BaselineIncomeSnapshot,
+} from '@taxir/calc';
 
 /** Wave 3 Tier 2 surtax & AMT lint codes emitted by `evaluateTier2SurtaxesAmtLint`. */
 export const TIER2_SURTAXES_AMT_LINT_CODES = [
@@ -44,534 +49,79 @@ export interface Tier2SurtaxesAmtLintContext {
   readonly form8959?: ComputedForm8959Tier2;
   readonly form8960?: ComputedForm8960Tier2;
   readonly form6251?: ComputedForm6251Tier2;
+  readonly form1116?: ComputedForm1116Tier3;
+  readonly form2555?: ComputedForm2555Tier3;
   readonly pass3?: ComputedPass3DeductionsTier1;
   readonly regularTaxLine16Dollars?: WholeDollars;
   readonly agiDollars?: WholeDollars;
 }
 
-interface FallbackIncomeAndTaxEstimate {
-  readonly agiDollars: WholeDollars;
-  readonly taxableInterestDollars: WholeDollars;
-  readonly ordinaryDividendsDollars: WholeDollars;
-  readonly qualifiedDividendsDollars: WholeDollars;
-  readonly netCapGainForPreferentialDollars: WholeDollars;
-  readonly line7aCapGainOrLossDollars: WholeDollars;
-  readonly rentalNetDollars: WholeDollars;
-  readonly netSeEarningsDollars: WholeDollars;
-  readonly halfSeDeductionDollars: WholeDollars;
-  readonly selectedMethod: 'STANDARD' | 'ITEMIZED';
-  readonly deductibleSaltDollars: WholeDollars;
-  readonly totalDeductionsDollars: WholeDollars;
-  readonly unflooredRegularTiDollars: WholeDollars;
-  readonly regularTaxDollars: WholeDollars;
-}
-
-function computeScheduleCProfitByOwner(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset
-): {
-  readonly totalDollars: WholeDollars;
-  readonly seEligibleByOwner: Record<OwnerRole, WholeDollars>;
-} {
-  const homeOfficeRateCents = BigInt(
-    ruleset.selfEmployment.simplifiedHomeOfficeRatePerSqFtDollars.value * 100
-  );
-  const maxSqFt = ruleset.selfEmployment.simplifiedHomeOfficeMaxSqFt.value;
-
-  let totalCentsBig = 0n;
-  const seByOwnerBig: Record<OwnerRole, bigint> = {
-    TAXPAYER: 0n,
-    SPOUSE: 0n,
-  };
-
-  for (const biz of input.income.scheduleC) {
-    const grossCents =
-      BigInt(biz.grossReceiptsCents) -
-      BigInt(biz.returnsAndAllowancesCents) -
-      BigInt(biz.costOfGoodsSoldCents) +
-      BigInt(biz.otherIncomeCents);
-    const expensesCents =
-      BigInt(biz.advertisingExpensesCents) +
-      BigInt(biz.carAndTruckExpensesCents) +
-      BigInt(biz.contractLaborExpensesCents) +
-      BigInt(biz.insuranceExpensesCents) +
-      BigInt(biz.interestExpensesCents) +
-      BigInt(biz.legalAndProfessionalExpensesCents) +
-      BigInt(biz.officeExpensesCents) +
-      BigInt(biz.rentOrLeaseExpensesCents) +
-      BigInt(biz.repairsAndMaintenanceCents) +
-      BigInt(biz.suppliesExpensesCents) +
-      BigInt(biz.taxesAndLicensesExpensesCents) +
-      BigInt(biz.travelAndMealsDeductibleCents) +
-      BigInt(biz.utilitiesExpensesCents) +
-      BigInt(biz.wagesPaidExpenseCents) +
-      BigInt(biz.otherExpensesCents);
-    const tentativeCents = grossCents - expensesCents;
-    const clampedSqFt = Math.min(Math.max(0, biz.simplifiedHomeOfficeSqFt), maxSqFt);
-    const rawHoCents = BigInt(clampedSqFt) * homeOfficeRateCents;
-    const hoCents = tentativeCents > 0n ? (rawHoCents < tentativeCents ? rawHoCents : tentativeCents) : 0n;
-    const netCents = tentativeCents - hoCents;
-
-    totalCentsBig += netCents;
-    if (!biz.statutoryEmployeeInd) {
-      seByOwnerBig[biz.owner] += netCents;
-    }
-  }
-
-  return {
-    totalDollars: wholeDollarsFromBigInt(roundRationalHalfUp(totalCentsBig, 100n)),
-    seEligibleByOwner: {
-      TAXPAYER: wholeDollarsFromBigInt(roundRationalHalfUp(seByOwnerBig.TAXPAYER, 100n)),
-      SPOUSE: wholeDollarsFromBigInt(roundRationalHalfUp(seByOwnerBig.SPOUSE, 100n)),
-    },
-  };
-}
-
-function estimateNetSeAndHalfSe(
+function computeRegularTaxLine16Fallback(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  seEligibleByOwner: Record<OwnerRole, WholeDollars>
-): {
-  readonly netSeEarningsDollars: WholeDollars;
-  readonly halfSeDeductionDollars: WholeDollars;
-} {
-  const isSeExempt = Boolean(
-    input.selfEmployment?.exemptTotalizationInd ||
-      input.selfEmployment?.exemptForm4361Ind ||
-      input.selfEmployment?.exemptForm4029Ind
-  );
-  if (isSeExempt) {
-    return { netSeEarningsDollars: ZERO_DOLLARS, halfSeDeductionDollars: ZERO_DOLLARS };
-  }
-
-  const seRules = ruleset.selfEmployment;
-  const oasdiCap = ruleset.payroll.oasdiWageBaseDollars.value;
-  let netSeEarningsDollars = ZERO_DOLLARS;
-  let halfSeDeductionDollars = ZERO_DOLLARS;
-
-  for (const owner of OWNER_ROLES) {
-    const profit = seEligibleByOwner[owner];
-    if (profit <= 0) continue;
-
-    const ownerNetSe = multiplyDollarsByRationalToDollars(
-      profit,
-      BigInt(seRules.netEarningsFactorBps.value),
-      10_000n
-    );
-    if (ownerNetSe < seRules.seFilingThresholdDollars.value) continue;
-
-    let ssWagesCents = ZERO_CENTS;
-    for (const w2 of input.income.w2) {
-      if (w2.owner === owner) {
-        ssWagesCents = addCents(ssWagesCents, w2.box3SsWagesCents, w2.box7SsTipsCents);
-      }
-    }
-    const remainingOasdi = maxDollars(ZERO_DOLLARS, subDollars(oasdiCap, roundCentsToDollars(ssWagesCents)));
-    const ssTax = multiplyDollarsByRateBpsToDollars(
-      minDollars(ownerNetSe, remainingOasdi),
-      seRules.oasdiSeRateBps.value
-    );
-    const medTax = multiplyDollarsByRateBpsToDollars(ownerNetSe, seRules.medicareSeRateBps.value);
-    const totalOwnerSe = addDollars(ssTax, medTax);
-    const ownerHalfSe = multiplyDollarsByRateBpsToDollars(totalOwnerSe, seRules.halfSeDeductionBps.value);
-
-    netSeEarningsDollars = addDollars(netSeEarningsDollars, ownerNetSe);
-    halfSeDeductionDollars = addDollars(halfSeDeductionDollars, ownerHalfSe);
-  }
-
-  return { netSeEarningsDollars, halfSeDeductionDollars };
-}
-
-function computeBracketTaxRational(
-  amountDollars: WholeDollars,
-  brackets: readonly TaxBracketStep[]
-): Rational {
-  if (amountDollars <= 0) {
-    return rational(0n, 1n);
-  }
-  const amountBig = BigInt(amountDollars);
-  let taxNum = 0n;
-  for (const step of brackets) {
-    const minBig = BigInt(step.minDollars);
-    if (amountBig <= minBig) break;
-    const maxBig = step.maxDollars !== null && BigInt(step.maxDollars) < amountBig
-      ? BigInt(step.maxDollars)
-      : amountBig;
-    if (maxBig > minBig) {
-      taxNum += (maxBig - minBig) * BigInt(step.rateBps);
-    }
-  }
-  return rational(taxNum, 10_000n);
-}
-
-function computeSimpleRegularTaxDollars(
-  taxableIncomeDollars: WholeDollars,
+  agiDollars: WholeDollars,
+  pass3: ComputedPass3DeductionsTier1,
+  schD: ComputedScheduleDTier1,
   qualifiedDividendsDollars: WholeDollars,
-  netCapGainDollars: WholeDollars,
-  filingStatus: FilingStatus,
-  ruleset: TaxYearRuleset
+  line7aDivOnlyDollars: WholeDollars,
+  form2555: ComputedForm2555Tier3
 ): WholeDollars {
-  if (taxableIncomeDollars <= 0) {
-    return ZERO_DOLLARS;
-  }
-
-  const brackets = ruleset.ordinaryBrackets[filingStatus];
-  const regAllExact = computeBracketTaxRational(taxableIncomeDollars, brackets);
-  const regAllDollars = wholeDollarsFromBigInt(roundRationalHalfUp(regAllExact.num, regAllExact.den));
-
-  const totalPref = addDollars(qualifiedDividendsDollars, netCapGainDollars);
-  if (totalPref <= 0) {
-    return regAllDollars;
-  }
-
-  const qdcgtw = ruleset.qdcgtw[filingStatus];
-  const ordPortion = maxDollars(ZERO_DOLLARS, subDollars(taxableIncomeDollars, totalPref));
-  const cap0 = minDollars(taxableIncomeDollars, qdcgtw.zeroRateCeilingDollars);
-  const taxed0 = maxDollars(ZERO_DOLLARS, subDollars(cap0, minDollars(ordPortion, cap0)));
-  const effPref = minDollars(taxableIncomeDollars, totalPref);
-  const remAfter0 = subDollars(effPref, taxed0);
-  const cap15 = minDollars(taxableIncomeDollars, qdcgtw.fifteenRateCeilingDollars);
-  const room15 = maxDollars(ZERO_DOLLARS, subDollars(cap15, addDollars(ordPortion, taxed0)));
-  const taxed15 = minDollars(remAfter0, room15);
-  const taxed20 = subDollars(effPref, addDollars(taxed0, taxed15));
-
-  const ordExact = computeBracketTaxRational(ordPortion, brackets);
-  const wsExact = addRational(
-    ordExact,
-    addRational(
-      rational(BigInt(taxed15) * 15n, 100n),
-      rational(BigInt(taxed20) * 20n, 100n)
-    )
-  );
-  const wsDollars = wholeDollarsFromBigInt(roundRationalHalfUp(wsExact.num, wsExact.den));
-
-  return minDollars(regAllDollars, wsDollars);
-}
-
-function estimateIncomeAndTax(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset
-): FallbackIncomeAndTaxEstimate {
-  const { filingStatus } = input.header;
-
-  const wagesDollars = roundCentsToDollars(
-    addCents(...input.income.w2.map((slip) => slip.box1WagesCents))
-  );
-  const taxableInterestDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.interest1099.map((slip) =>
-        addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-      )
-    )
-  );
-  const earlyWithdrawalPenaltyDollars = roundCentsToDollars(
-    addCents(...input.income.interest1099.map((slip) => slip.box2EarlyWithdrawalPenaltyCents))
-  );
-  const qualifiedDividendsDollars = roundCentsToDollars(
-    addCents(...input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents))
-  );
-  const ordinaryDividendsDollars = roundCentsToDollars(
-    addCents(...input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents))
-  );
-  const capGainDistDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.dividends1099.map((slip) => slip.box2aTotalCapitalGainDistributionsCents)
-    )
-  );
-
-  // Capital assets (Schedule D net short/long + prior-year carryovers)
-  const capAssets = input.income.capitalAssets;
-  const lots = capAssets?.lots ?? [];
-  let stSumCents = 0n;
-  let ltSumCents = 0n;
-  for (const lot of lots) {
-    const gainCents =
-      BigInt(lot.proceedsCents) - BigInt(lot.costBasisCents) + BigInt(lot.adjustmentAmtCents);
-    if (lot.term === 'SHORT_TERM') {
-      stSumCents += gainCents;
-    } else {
-      ltSumCents += gainCents;
-    }
-  }
-  const stCarryDollars = roundCentsToDollars(capAssets?.priorShortTermLossCarryoverCents ?? ZERO_CENTS);
-  const ltCarryDollars = roundCentsToDollars(capAssets?.priorLongTermLossCarryoverCents ?? ZERO_CENTS);
-  const netStDollars = subDollars(
-    wholeDollarsFromBigInt(roundRationalHalfUp(stSumCents, 100n)),
-    stCarryDollars
-  );
-  const netLtDollars = subDollars(
-    addDollars(
-      wholeDollarsFromBigInt(roundRationalHalfUp(ltSumCents, 100n)),
-      capGainDistDollars
-    ),
-    ltCarryDollars
-  );
-  const combinedCapGainDollars = addDollars(netStDollars, netLtDollars);
-  const hasSchD = lots.length > 0 || stCarryDollars > 0 || ltCarryDollars > 0;
-  const capLossCap = ruleset.capitalGains.netLossDeductionCapByStatus[filingStatus].value;
-  const line7aCapGainOrLossDollars = hasSchD
-    ? combinedCapGainDollars < 0
-      ? wholeDollarsFromBigInt(
-          -BigInt(minDollars(capLossCap, wholeDollarsFromBigInt(-BigInt(combinedCapGainDollars))))
-        )
-      : combinedCapGainDollars
-    : capGainDistDollars;
-  const netCapGainForPreferentialDollars = hasSchD
-    ? minDollars(maxDollars(ZERO_DOLLARS, netLtDollars), maxDollars(ZERO_DOLLARS, combinedCapGainDollars))
-    : maxDollars(ZERO_DOLLARS, capGainDistDollars);
-
-  // 1099-R & Schedule C & Schedule SE
-  const retirementDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.retirement1099R.map((slip) =>
-        slip.isRolloverInd ? ZERO_CENTS : slip.box2aTaxableAmountCents
-      )
-    )
-  );
-  const schC = computeScheduleCProfitByOwner(input, ruleset);
-  const se = estimateNetSeAndHalfSe(input, ruleset, schC.seEligibleByOwner);
-
-  // Schedule E net (positive passive/royalty net)
-  let rentalNetCentsBig = 0n;
-  for (const prop of input.income.scheduleERentals) {
-    const exp = addCents(
-      prop.advertisingCents,
-      prop.autoAndTravelCents,
-      prop.cleaningAndMaintenanceCents,
-      prop.commissionsCents,
-      prop.insuranceCents,
-      prop.legalAndProfessionalCents,
-      prop.managementFeesCents,
-      prop.mortgageInterestPaidBanksCents,
-      prop.otherInterestCents,
-      prop.repairsCents,
-      prop.suppliesCents,
-      prop.taxesCents,
-      prop.utilitiesCents,
-      prop.priorYearContinuingDepreciationCents,
-      prop.otherExpensesCents
-    );
-    rentalNetCentsBig += BigInt(prop.rentsReceivedCents) - BigInt(exp) - BigInt(prop.priorYearUnallowedLossCents);
-  }
-  const rentalNetDollars = maxDollars(
+  const taxableIncomeFloored = maxDollars(
     ZERO_DOLLARS,
-    wholeDollarsFromBigInt(roundRationalHalfUp(rentalNetCentsBig, 100n))
+    subDollars(agiDollars, pass3.line14TotalDeductionsDollars)
   );
-
-  const agiDollars = subDollars(
-    addDollars(
-      wagesDollars,
-      taxableInterestDollars,
-      ordinaryDividendsDollars,
-      retirementDollars,
-      line7aCapGainOrLossDollars,
-      schC.totalDollars,
-      rentalNetDollars
-    ),
-    addDollars(se.halfSeDeductionDollars, earlyWithdrawalPenaltyDollars)
-  );
-
-  // Standard vs Itemized (SALT cap/phaseout + interest + other itemized)
-  const itemized = input.deductions.itemized;
-  const schARules = ruleset.scheduleA;
-  const totalSaltPaid = roundCentsToDollars(
-    addCents(
-      itemized?.stateAndLocalIncomeOrSalesTaxCents ?? ZERO_CENTS,
-      itemized?.stateAndLocalRealEstateTaxCents ?? ZERO_CENTS,
-      itemized?.stateAndLocalPersonalPropertyTaxCents ?? ZERO_CENTS
-    )
-  );
-  const baseSaltCap = schARules.saltBaseCapByStatus[filingStatus].value;
-  const saltFloor = schARules.saltFloorByStatus[filingStatus].value;
-  const saltThresh = schARules.saltMagiThresholdByStatus[filingStatus].value;
-  const saltMagiExcess = maxDollars(ZERO_DOLLARS, subDollars(maxDollars(ZERO_DOLLARS, agiDollars), saltThresh));
-  const rawSaltCapNum =
-    BigInt(baseSaltCap) * 10_000n - BigInt(saltMagiExcess) * BigInt(schARules.saltPhaseoutRateBps.value);
-  const saltFloorScaled = BigInt(saltFloor) * 10_000n;
-  const effectiveSaltCap = wholeDollarsFromBigInt(
-    roundRationalHalfUp(rawSaltCapNum > saltFloorScaled ? rawSaltCapNum : saltFloorScaled, 10_000n)
-  );
-  const deductibleSaltDollars = minDollars(totalSaltPaid, effectiveSaltCap);
-
-  const medicalPaid = roundCentsToDollars(itemized?.medicalAndDentalExpensesCents ?? ZERO_CENTS);
-  const medicalFloor = multiplyDollarsByRateBpsToDollars(
-    maxDollars(ZERO_DOLLARS, agiDollars),
-    schARules.medicalFloorBps.value
-  );
-  const deductibleMedical = maxDollars(ZERO_DOLLARS, subDollars(medicalPaid, medicalFloor));
-  const deductibleInterest = roundCentsToDollars(
-    addCents(
-      itemized?.mortgageInterestLine8aCents ?? ZERO_CENTS,
-      itemized?.mortgageInterestLine8bCents ?? ZERO_CENTS,
-      itemized?.mortgagePointsCents ?? ZERO_CENTS,
-      itemized?.investmentInterestCents ?? ZERO_CENTS
-    )
-  );
-  const deductibleCharity = addDollars(
-    roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS),
-    roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS),
-    roundCentsToDollars(itemized?.charitableCashPre2026CarryoverCents ?? ZERO_CENTS),
-    roundCentsToDollars(itemized?.charitableNonCashPre2026CarryoverCents ?? ZERO_CENTS)
-  );
-  const otherItemized = roundCentsToDollars(itemized?.otherItemizedDeductionsCents ?? ZERO_CENTS);
-  const otherwiseItemized = addDollars(
-    deductibleMedical,
-    deductibleSaltDollars,
-    deductibleInterest,
-    deductibleCharity,
-    otherItemized
-  );
-
-  let sec68Reduction = ZERO_DOLLARS;
-  if (schARules.sec68Enabled.value && otherwiseItemized > 0) {
-    const excess37 = maxDollars(
-      ZERO_DOLLARS,
-      subDollars(agiDollars, schARules.sec68Bracket37ThresholdByStatus[filingStatus].value)
-    );
-    const cappedBase = minDollars(otherwiseItemized, excess37);
-    if (cappedBase > 0) {
-      sec68Reduction = multiplyDollarsByRationalToDollars(
-        cappedBase,
-        BigInt(schARules.sec68ReductionNumerator.value),
-        BigInt(schARules.sec68ReductionDenominator.value)
-      );
-    }
-  }
-  const finalItemized = maxDollars(ZERO_DOLLARS, subDollars(otherwiseItemized, sec68Reduction));
-
-  const stdBase =
-    filingStatus === 'MFS' && input.header.spouseItemizes && ruleset.standardDeduction.mfsSpouseItemizesZeroRule.value
-      ? ZERO_DOLLARS
-      : ruleset.standardDeduction.baseByStatus[filingStatus].value;
-  const forcedItemized =
-    input.deductions.method === 'ITEMIZED' ||
-    (filingStatus === 'MFS' && input.header.spouseItemizes);
-  const selectedMethod: 'STANDARD' | 'ITEMIZED' =
-    forcedItemized || finalItemized > stdBase ? 'ITEMIZED' : 'STANDARD';
-
-  const totalDeductionsDollars = selectedMethod === 'ITEMIZED' ? finalItemized : stdBase;
-  const unflooredRegularTiDollars = subDollars(agiDollars, totalDeductionsDollars);
-  const regularTaxDollars = computeSimpleRegularTaxDollars(
-    maxDollars(ZERO_DOLLARS, unflooredRegularTiDollars),
-    qualifiedDividendsDollars,
-    netCapGainForPreferentialDollars,
-    filingStatus,
-    ruleset
-  );
-
-  return {
-    agiDollars,
-    taxableInterestDollars,
-    ordinaryDividendsDollars,
-    qualifiedDividendsDollars,
-    netCapGainForPreferentialDollars,
-    line7aCapGainOrLossDollars,
-    rentalNetDollars,
-    netSeEarningsDollars: se.netSeEarningsDollars,
-    halfSeDeductionDollars: se.halfSeDeductionDollars,
-    selectedMethod,
-    deductibleSaltDollars,
-    totalDeductionsDollars,
-    unflooredRegularTiDollars,
-    regularTaxDollars,
-  };
-}
-
-function computeSimpleAmtTaxDollars(params: {
-  readonly amtiBeforeMfsAddBackDollars: WholeDollars;
-  readonly filingStatus: FilingStatus;
-  readonly ruleset: TaxYearRuleset;
-  readonly regularTaxableIncomeFlooredDollars: WholeDollars;
-  readonly qualifiedDividendsDollars: WholeDollars;
-  readonly netCapGainDollars: WholeDollars;
-  readonly regularTaxDollars: WholeDollars;
-}): WholeDollars {
-  const { amtiBeforeMfsAddBackDollars, filingStatus, ruleset } = params;
-  const amtRules = ruleset.amt;
-  const exemptionBefore = amtRules.exemptionByStatus[filingStatus].value;
-  const phaseoutThresh = amtRules.phaseoutThresholdByStatus[filingStatus].value;
-  const phaseoutRateBps = amtRules.phaseoutRateBps.value;
-
-  let mfsAddBack = ZERO_DOLLARS;
-  if (filingStatus === 'MFS') {
-    const span = wholeDollarsFromBigInt(
-      roundRationalHalfUp(BigInt(exemptionBefore) * 10_000n, BigInt(phaseoutRateBps))
-    );
-    const mfsZeroThresh = addDollars(phaseoutThresh, span);
-    if (amtiBeforeMfsAddBackDollars > mfsZeroThresh) {
-      mfsAddBack = minDollars(
-        exemptionBefore,
-        multiplyDollarsByRateBpsToDollars(
-          subDollars(amtiBeforeMfsAddBackDollars, mfsZeroThresh),
-          phaseoutRateBps
-        )
-      );
-    }
-  }
-
-  const amti = addDollars(amtiBeforeMfsAddBackDollars, mfsAddBack);
-  const excess = maxDollars(ZERO_DOLLARS, subDollars(amti, phaseoutThresh));
-  const reduction = minDollars(
-    exemptionBefore,
-    multiplyDollarsByRateBpsToDollars(excess, phaseoutRateBps)
-  );
-  const allowableExemption = subDollars(exemptionBefore, reduction);
-  const taxableExcess = maxDollars(ZERO_DOLLARS, subDollars(amti, allowableExemption));
-
-  if (taxableExcess <= 0) {
+  if (taxableIncomeFloored <= 0) {
     return ZERO_DOLLARS;
   }
 
-  const split = amtRules.rate28ThresholdByStatus[filingStatus].value;
-  const computeFlatAmt = (amtBase: WholeDollars): Rational => {
-    if (amtBase <= 0) return rational(0n, 1n);
-    const at26 = minDollars(amtBase, split);
-    const at28 = maxDollars(ZERO_DOLLARS, subDollars(amtBase, split));
-    return rational(
-      BigInt(at26) * BigInt(amtRules.rate26Bps.value) +
-        BigInt(at28) * BigInt(amtRules.rate28Bps.value),
-      10_000n
-    );
-  };
-
-  const flatExact = computeFlatAmt(taxableExcess);
-  const flatDollars = wholeDollarsFromBigInt(roundRationalHalfUp(flatExact.num, flatExact.den));
-
-  const prefPool = addDollars(params.qualifiedDividendsDollars, params.netCapGainDollars);
-  let tmtDollars = flatDollars;
-
-  if (prefPool > 0) {
-    const qdcgtw = ruleset.qdcgtw[filingStatus];
-    const line16 = minDollars(taxableExcess, prefPool);
-    const line17 = maxDollars(ZERO_DOLLARS, subDollars(taxableExcess, line16));
-    const line18Exact = computeFlatAmt(line17);
-    const regOrd =
-      params.regularTaxableIncomeFlooredDollars > 0
-        ? maxDollars(ZERO_DOLLARS, subDollars(params.regularTaxableIncomeFlooredDollars, prefPool))
-        : ZERO_DOLLARS;
-    const room0 = maxDollars(ZERO_DOLLARS, subDollars(qdcgtw.zeroRateCeilingDollars, regOrd));
-    const line22 = minDollars(taxableExcess, prefPool);
-    const taxed0 = minDollars(room0, line22);
-    const remAfter0 = subDollars(line22, taxed0);
-    const room15 = maxDollars(
-      ZERO_DOLLARS,
-      subDollars(qdcgtw.fifteenRateCeilingDollars, addDollars(room0, regOrd))
-    );
-    const taxed15 = minDollars(remAfter0, room15);
-    const taxed20 = maxDollars(ZERO_DOLLARS, subDollars(line22, addDollars(taxed0, taxed15)));
-
-    const wsExact = addRational(
-      line18Exact,
-      addRational(
-        rational(BigInt(taxed15) * 15n, 100n),
-        rational(BigInt(taxed20) * 20n, 100n)
+  const { filingStatus } = input.header;
+  const qdcgtwCapGainDollars = schD.isAttached
+    ? minDollars(
+        maxDollars(ZERO_DOLLARS, schD.netLongTermGainOrLossDollars),
+        maxDollars(ZERO_DOLLARS, schD.combinedNetGainOrLossDollars)
       )
-    );
-    const wsDollars = wholeDollarsFromBigInt(roundRationalHalfUp(wsExact.num, wsExact.den));
-    tmtDollars = minDollars(wsDollars, flatDollars);
+    : maxDollars(ZERO_DOLLARS, line7aDivOnlyDollars);
+
+  if (form2555.isAttached && form2555.totalNetExcludedForMagiAndFeitwDollars > 0) {
+    return computeFeitwTaxTier3({
+      taxableIncomeDollars: taxableIncomeFloored,
+      netExcludedForeignIncomeDollars: form2555.totalNetExcludedForMagiAndFeitwDollars,
+      filingStatus,
+      ruleset,
+      qualifiedDividendsDollars,
+      capitalGainDistributionsDollars: qdcgtwCapGainDollars,
+      scheduleDLine15Dollars: schD.isAttached ? schD.netLongTermGainOrLossDollars : undefined,
+      scheduleDLine16Dollars: schD.isAttached ? schD.combinedNetGainOrLossDollars : undefined,
+      scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : undefined,
+      scheduleDLine19Dollars: schD.isAttached ? schD.unrecapturedSec1250GainDollars : undefined,
+      requiresScheduleDTaxWorksheet: schD.requiresScheduleDTaxWorksheet,
+    }).line6FinalTaxDollars;
   }
 
-  return maxDollars(ZERO_DOLLARS, subDollars(tmtDollars, params.regularTaxDollars));
+  if (schD.isAttached && schD.requiresScheduleDTaxWorksheet) {
+    return computeScheduleDTaxWorksheet({
+      taxableIncomeDollars: taxableIncomeFloored,
+      qualifiedDividendsDollars,
+      scheduleDLine15Dollars: schD.netLongTermGainOrLossDollars,
+      scheduleDLine16Dollars: schD.combinedNetGainOrLossDollars,
+      scheduleDLine18Dollars: schD.collectibles28PctGainDollars,
+      scheduleDLine19Dollars: schD.unrecapturedSec1250GainDollars,
+      filingStatus,
+      ruleset,
+    }).line47FinalTaxDollars;
+  }
+
+  if (qualifiedDividendsDollars > 0 || qdcgtwCapGainDollars > 0) {
+    return computeQdcgtw({
+      taxableIncomeDollars: taxableIncomeFloored,
+      qualifiedDividendsDollars,
+      capitalGainDistributionsDollars: qdcgtwCapGainDollars,
+      filingStatus,
+      ruleset,
+    }).line25FinalTaxDollars;
+  }
+
+  return computeRegularTax(taxableIncomeFloored, filingStatus, ruleset).taxDollars;
 }
 
 /**
@@ -588,25 +138,15 @@ export function checkForm8959Qss200kThresholdApplied(
   }
 
   const qssThreshold = ruleset.additionalMedicareTax.thresholdByStatus.QSS.value;
-  let triggered = false;
-
-  if (context?.form8959 !== undefined) {
-    const combinedBase = addDollars(
-      context.form8959.w2MedicareWagesDollars,
-      context.form8959.netSeEarningsDollars
-    );
-    triggered =
-      context.form8959.isAttached &&
-      (context.form8959.totalAdditionalMedicareTaxLine18Dollars > 0 ||
-        combinedBase > context.form8959.filingThresholdDollars);
-  } else {
-    const w2MedicareWages = roundCentsToDollars(
-      addCents(...input.income.w2.map((slip) => slip.box5MedicareWagesCents))
-    );
-    const schC = computeScheduleCProfitByOwner(input, ruleset);
-    const se = estimateNetSeAndHalfSe(input, ruleset, schC.seEligibleByOwner);
-    triggered = addDollars(w2MedicareWages, se.netSeEarningsDollars) > qssThreshold;
-  }
+  const form8959 = context?.form8959 ?? computeForm8959Tier2({ input, ruleset });
+  const combinedBase = addDollars(
+    form8959.w2MedicareWagesDollars,
+    form8959.netSeEarningsDollars
+  );
+  const triggered =
+    form8959.isAttached &&
+    (form8959.totalAdditionalMedicareTaxLine18Dollars > 0 ||
+      combinedBase > form8959.filingThresholdDollars);
 
   if (!triggered) {
     return null;
@@ -643,35 +183,21 @@ export function checkForm8960Qss250kThresholdApplied(
   }
 
   const qssThreshold = ruleset.niit.thresholdByStatus.QSS.value;
-  let triggered = false;
+  const form8960 =
+    context?.form8960 ??
+    computeForm8960Tier2({
+      input,
+      ruleset,
+      ...(context?.agiDollars !== undefined ? { agiDollars: context.agiDollars } : {}),
+      ...(context?.pass3 !== undefined ? { scheduleA: context.pass3.scheduleA } : {}),
+      ...(context?.form2555 !== undefined
+        ? { form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(context.form2555) }
+        : {}),
+    });
 
-  if (context?.form8960 !== undefined) {
-    triggered =
-      context.form8960.isAttached &&
-      (context.form8960.netInvestmentIncomeTaxLine17Dollars > 0 ||
-        context.form8960.taxableNiiBaseDollars > 0);
-  } else {
-    const est = estimateIncomeAndTax(input, ruleset);
-    const grossNii = addDollars(
-      est.taxableInterestDollars,
-      est.ordinaryDividendsDollars,
-      est.rentalNetDollars,
-      est.line7aCapGainOrLossDollars
-    );
-    const invInterest =
-      est.selectedMethod === 'ITEMIZED'
-        ? roundCentsToDollars(input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS)
-        : ZERO_DOLLARS;
-    const niiExpenses = roundCentsToDollars(
-      input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS
-    );
-    const nii = maxDollars(ZERO_DOLLARS, subDollars(grossNii, addDollars(invInterest, niiExpenses)));
-    const magiWith2555 = addDollars(
-      context?.agiDollars ?? est.agiDollars,
-      roundCentsToDollars(input.niit?.form2555ExcludedForeignIncomeCents ?? ZERO_CENTS)
-    );
-    triggered = nii > 0 && magiWith2555 > qssThreshold;
-  }
+  const triggered =
+    form8960.isAttached &&
+    (form8960.netInvestmentIncomeTaxLine17Dollars > 0 || form8960.taxableNiiBaseDollars > 0);
 
   if (!triggered) {
     return null;
@@ -709,17 +235,13 @@ export function checkForm6251SaltDrivenAmtApplied(
   ruleset: TaxYearRuleset,
   context?: Tier2SurtaxesAmtLintContext
 ): LintFinding | null {
-  const { filingStatus } = input.header;
-  const est =
-    context?.form6251 === undefined || context?.pass3 === undefined
-      ? estimateIncomeAndTax(input, ruleset)
-      : undefined;
+  let cachedSnapshot: Tier2BaselineIncomeSnapshot | undefined;
+  const getSnapshot = (): Tier2BaselineIncomeSnapshot =>
+    (cachedSnapshot ??= computeTier2BaselineIncomeSnapshot(input, ruleset));
 
-  const isItemized =
-    context?.pass3 !== undefined
-      ? context.pass3.selectedMethod === 'ITEMIZED'
-      : est!.selectedMethod === 'ITEMIZED';
-  if (!isItemized) {
+  const resolvedPass3 = context?.pass3 ?? getSnapshot().pass3;
+
+  if (resolvedPass3.selectedMethod !== 'ITEMIZED') {
     return null;
   }
 
@@ -728,77 +250,188 @@ export function checkForm6251SaltDrivenAmtApplied(
       ? context.pass3 !== undefined
         ? context.pass3.scheduleA.deductibleSaltDollars
         : context.form6251.saltAddBackDollars
-      : est!.deductibleSaltDollars;
+      : resolvedPass3.scheduleA.deductibleSaltDollars;
   if (saltAddBackDollars <= 0) {
     return null;
   }
 
-  let amtWithSalt = ZERO_DOLLARS;
-  let amtiBeforeMfsWithSalt = ZERO_DOLLARS;
-  let regularTiFloored = ZERO_DOLLARS;
-  let regularTax = ZERO_DOLLARS;
-  let qualifiedDividends = ZERO_DOLLARS;
-  let netCapGain = ZERO_DOLLARS;
+  const hasForeignTaxInputs =
+    input.form1116?.electDeductionInsteadOfCreditInd !== true &&
+    ((input.form1116?.baskets.length ?? 0) > 0 ||
+      input.income.interest1099.some((slip) => slip.box6ForeignTaxPaidCents > 0) ||
+      input.income.dividends1099.some((slip) => slip.box7ForeignTaxPaidCents > 0));
+
+  let form6251WithSalt: ComputedForm6251Tier2;
+  let computedStandaloneRegularTaxLine16: WholeDollars | undefined;
+  let computedStandaloneForm1116: ComputedForm1116Tier3 | undefined;
 
   if (context?.form6251 !== undefined) {
-    amtWithSalt = context.form6251.amtTaxLine11Dollars;
-    amtiBeforeMfsWithSalt = context.form6251.amtiBeforeMfsAddBackDollars;
-    regularTiFloored = maxDollars(
-      ZERO_DOLLARS,
-      context.form6251.regularTaxableIncomeUnflooredDollars
-    );
-    regularTax = context.form6251.regularTaxForAmtComparisonDollars;
-    const capEst = est ?? estimateIncomeAndTax(input, ruleset);
-    qualifiedDividends = capEst.qualifiedDividendsDollars;
-    netCapGain = capEst.netCapGainForPreferentialDollars;
+    form6251WithSalt = context.form6251;
   } else {
-    const pabDollars = roundCentsToDollars(
-      addCents(
-        ...input.income.interest1099.map(
-          (slip) => slip.box9SpecifiedPrivateActivityBondInterestCents
-        )
-      )
+    const snapshot = getSnapshot();
+    const resolvedAgiDollars = context?.agiDollars ?? snapshot.agiDollars;
+    const resolvedForm2555 = context?.form2555 ?? snapshot.form2555;
+    const line9FromSnapshot = addDollars(
+      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
+      snapshot.netScheduleELine5Dollars
     );
-    const otherAdjDollars = subDollars(
-      roundCentsToDollars(input.amt?.otherAmtAdjustmentsCents ?? ZERO_CENTS),
-      roundCentsToDollars(input.amt?.priorYearTaxRefundIncludedInIncomeCents ?? ZERO_CENTS)
+    const worldwideGrossIncomeDollars = maxDollars(
+      ZERO_DOLLARS,
+      addDollars(line9FromSnapshot, computeForm2555Line45ExclusionDollars(resolvedForm2555))
     );
-    amtiBeforeMfsWithSalt = addDollars(
-      est!.unflooredRegularTiDollars,
-      saltAddBackDollars,
-      pabDollars,
-      otherAdjDollars
-    );
-    regularTiFloored = maxDollars(ZERO_DOLLARS, est!.unflooredRegularTiDollars);
-    regularTax = context?.regularTaxLine16Dollars ?? est!.regularTaxDollars;
-    qualifiedDividends = est!.qualifiedDividendsDollars;
-    netCapGain = est!.netCapGainForPreferentialDollars;
 
-    amtWithSalt = computeSimpleAmtTaxDollars({
-      amtiBeforeMfsAddBackDollars: amtiBeforeMfsWithSalt,
-      filingStatus,
+    computedStandaloneRegularTaxLine16 =
+      context?.regularTaxLine16Dollars ??
+      computeRegularTaxLine16Fallback(
+        input,
+        ruleset,
+        resolvedAgiDollars,
+        resolvedPass3,
+        snapshot.scheduleD,
+        snapshot.line3aQualifiedDividendsDollars,
+        snapshot.line7aDivOnlyDistributionsDollars,
+        resolvedForm2555
+      );
+
+    computedStandaloneForm1116 =
+      context?.form1116 ??
+      (hasForeignTaxInputs
+        ? computeForm1116Tier3({
+            input,
+            ruleset,
+            agiDollars: resolvedAgiDollars,
+            taxableIncomeLine15Dollars: maxDollars(
+              ZERO_DOLLARS,
+              subDollars(resolvedAgiDollars, resolvedPass3.line14TotalDeductionsDollars)
+            ),
+            regularTaxBeforeCreditsDollars: computedStandaloneRegularTaxLine16,
+            seniorDeductionLine13aDollars: resolvedPass3.line13aSchedule1APartVDollars,
+            pass3: resolvedPass3,
+            scheduleD: snapshot.scheduleD,
+            worldwideQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+            form2555: resolvedForm2555,
+            worldwideGrossIncomeDollars,
+          })
+        : undefined);
+
+    form6251WithSalt = computeForm6251Tier2({
+      input,
       ruleset,
-      regularTaxableIncomeFlooredDollars: regularTiFloored,
-      qualifiedDividendsDollars: qualifiedDividends,
-      netCapGainDollars: netCapGain,
-      regularTaxDollars: regularTax,
+      agiDollars: resolvedAgiDollars,
+      pass3: resolvedPass3,
+      scheduleD: snapshot.scheduleD,
+      line3aQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+      line7aCapitalGainDistributionsDollars: snapshot.line7aDivOnlyDistributionsDollars,
+      regularTaxLine16Dollars: computedStandaloneRegularTaxLine16,
+      ...(computedStandaloneForm1116 !== undefined ? { form1116: computedStandaloneForm1116 } : {}),
+      form2555: resolvedForm2555,
+      worldwideGrossIncomeDollars,
     });
   }
 
+  const amtWithSalt = form6251WithSalt.amtTaxLine11Dollars;
   if (amtWithSalt <= 0) {
     return null;
   }
 
-  const amtiWithoutSalt = subDollars(amtiBeforeMfsWithSalt, saltAddBackDollars);
-  const amtWithoutSalt = computeSimpleAmtTaxDollars({
-    amtiBeforeMfsAddBackDollars: amtiWithoutSalt,
-    filingStatus,
+  // Exact counterfactual Form 6251 evaluation with SALT add-back removed, holding regular
+  // taxable income, regular tax Line 16, regular Form 1116, and any custom ISO/other AMT
+  // adjustments fixed. Note: Form 6251 Line 1b = AGI - (Line 14 - Sch 1-A Senior Deduction),
+  // so reconstructing AGI adds (Line 14 - Senior Deduction) to avoid double-counting Senior Deduction.
+  const snapshot = getSnapshot();
+  const resolvedForm2555 = context?.form2555 ?? snapshot.form2555;
+  const line9FromSnapshot = addDollars(
+    snapshot.pass1.totalIncomeBeforeScheduleEDollars,
+    snapshot.netScheduleELine5Dollars
+  );
+  const worldwideGrossIncomeDollars = maxDollars(
+    ZERO_DOLLARS,
+    addDollars(line9FromSnapshot, computeForm2555Line45ExclusionDollars(resolvedForm2555))
+  );
+
+  const pass3WithoutSalt: ComputedPass3DeductionsTier1 = {
+    ...resolvedPass3,
+    scheduleA: {
+      ...resolvedPass3.scheduleA,
+      deductibleSaltDollars: ZERO_DOLLARS,
+    },
+  };
+  const line1aDeductionsExcludingSeniorDollars = subDollars(
+    resolvedPass3.line14TotalDeductionsDollars,
+    resolvedPass3.line13aSchedule1APartVDollars
+  );
+  const counterfactualAgiDollars = addDollars(
+    form6251WithSalt.regularTaxableIncomeUnflooredDollars,
+    line1aDeductionsExcludingSeniorDollars
+  );
+
+  // Never pass Form 6251 Line 10 (Line 16 - Regular FTC) as Line 16 when foreign taxes apply!
+  const hasActiveFtc =
+    hasForeignTaxInputs ||
+    (context?.form1116 !== undefined && context.form1116.schedule3Line1ForeignTaxCreditDollars > 0);
+  const counterfactualRegularTaxLine16Dollars: WholeDollars =
+    context?.regularTaxLine16Dollars ??
+    computedStandaloneRegularTaxLine16 ??
+    (hasActiveFtc
+      ? computeRegularTaxLine16Fallback(
+          input,
+          ruleset,
+          counterfactualAgiDollars,
+          resolvedPass3,
+          snapshot.scheduleD,
+          snapshot.line3aQualifiedDividendsDollars,
+          snapshot.line7aDivOnlyDistributionsDollars,
+          resolvedForm2555
+        )
+      : form6251WithSalt.regularTaxForAmtComparisonDollars);
+
+  const counterfactualForm1116: ComputedForm1116Tier3 | undefined =
+    context?.form1116 ??
+    computedStandaloneForm1116 ??
+    (hasForeignTaxInputs
+      ? computeForm1116Tier3({
+          input,
+          ruleset,
+          agiDollars: counterfactualAgiDollars,
+          taxableIncomeLine15Dollars: maxDollars(
+            ZERO_DOLLARS,
+            subDollars(counterfactualAgiDollars, resolvedPass3.line14TotalDeductionsDollars)
+          ),
+          regularTaxBeforeCreditsDollars: counterfactualRegularTaxLine16Dollars,
+          seniorDeductionLine13aDollars: resolvedPass3.line13aSchedule1APartVDollars,
+          pass3: resolvedPass3,
+          scheduleD: snapshot.scheduleD,
+          worldwideQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+          form2555: resolvedForm2555,
+          worldwideGrossIncomeDollars,
+        })
+      : undefined);
+
+  const inputBaseOtherAdjDollars = subDollars(
+    roundCentsToDollars(input.amt?.otherAmtAdjustmentsCents ?? ZERO_CENTS),
+    roundCentsToDollars(input.amt?.priorYearTaxRefundIncludedInIncomeCents ?? ZERO_CENTS)
+  );
+  const customIsoDeltaDollars = subDollars(
+    form6251WithSalt.otherAmtAdjustmentsDollars,
+    inputBaseOtherAdjDollars
+  );
+
+  const amtWithoutSalt = computeForm6251Tier2({
+    input,
     ruleset,
-    regularTaxableIncomeFlooredDollars: regularTiFloored,
-    qualifiedDividendsDollars: qualifiedDividends,
-    netCapGainDollars: netCapGain,
-    regularTaxDollars: regularTax,
-  });
+    agiDollars: counterfactualAgiDollars,
+    pass3: pass3WithoutSalt,
+    scheduleD: snapshot.scheduleD,
+    line3aQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+    line7aCapitalGainDistributionsDollars: snapshot.line7aDivOnlyDistributionsDollars,
+    regularTaxLine16Dollars: counterfactualRegularTaxLine16Dollars,
+    ...(counterfactualForm1116 !== undefined ? { form1116: counterfactualForm1116 } : {}),
+    form2555: resolvedForm2555,
+    worldwideGrossIncomeDollars,
+    ...(customIsoDeltaDollars !== ZERO_DOLLARS
+      ? { isoSpreadCents: dollarsToCents(customIsoDeltaDollars) }
+      : {}),
+  }).amtTaxLine11Dollars;
 
   if (amtWithSalt <= amtWithoutSalt) {
     return null;

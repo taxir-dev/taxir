@@ -5,6 +5,7 @@ import {
   employerRef,
   getRuleset,
   line8bLenderRef,
+  payerRef,
   w2Ref,
   wholeDollars,
   type AuditTraceEntry,
@@ -12,13 +13,19 @@ import {
   type TaxIRReturnInputRaw,
   type WholeDollars,
 } from '@taxir/core';
-import { computeScheduleATier1, getScheduleASec68Authority } from '../src/forms/sch-a.js';
+import {
+  computeBasicNetInvestmentIncomeDollars,
+  computeScheduleATier1,
+  getScheduleASec68Authority,
+} from '../src/forms/sch-a.js';
 import { computeSchedule1APartVTier1 } from '../src/forms/sch-1a-part5.js';
 import {
   PASS3_DEFAULT_MAX_ITERATIONS,
   computePass3DeductionsTier1,
   computeStandardDeductionTier1,
 } from '../src/forms/pass3-deductions.js';
+import { calculateReturn } from '../src/forms/f1040.js';
+import { computeTier2BaselineIncomeSnapshot } from '../src/forms/f8960.js';
 
 function makeInput(raw: Partial<TaxIRReturnInputRaw> = {}): TaxIRReturnInput {
   return TaxIRReturnInputSchema.parse({
@@ -50,6 +57,14 @@ describe('@taxir/calc Wave 2B: Schedule A, Schedule 1-A Part V & Pass 3 Fixed-Po
     const input2026 = makeInput({
       taxYear: 2026,
       header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '24_to_54' },
+      income: {
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(500_000), // $5,000 basic NII > $3,000 investment interest
+          },
+        ],
+      },
       deductions: {
         method: 'ITEMIZED',
         itemized: {
@@ -80,6 +95,7 @@ describe('@taxir/calc Wave 2B: Schedule A, Schedule 1-A Part V & Pass 3 Fixed-Po
     expect(res2026.effectiveSaltCapDollars).toBe(28_400);
     expect(res2026.deductibleSaltDollars).toBe(28_400);
     expect(res2026.deductibleInterestDollars).toBe(16_000);
+    expect(res2026.deductibleInvestmentInterestDollars).toBe(3_000);
     expect(res2026.otherItemizedDollars).toBe(500);
     expect(res2026.otherwiseAllowableItemizedDollars).toBe(54_025);
     expect(res2026.sec68ReductionDollars).toBe(0);
@@ -412,5 +428,147 @@ describe('@taxir/calc Wave 2B: Schedule A, Schedule 1-A Part V & Pass 3 Fixed-Po
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '19_to_23', canBeClaimedAsDependent: true },
     });
     expect(computeStandardDeductionTier1(depInput, ruleset2026, wholeDollars(4_000))).toBe(4_450);
+  });
+
+  it('caps Schedule A Line 9 investment interest at IRC § 163(d) basic NII and omits deductibleInvestmentInterestDollars when zero', () => {
+    const ruleset2025 = getRuleset(2025);
+
+    // (a) $5,000 investment interest with $0 NII -> capped to $0 and excluded from Line 10
+    const zeroNiiInput = makeInput({
+      taxYear: 2025,
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(1_000_000), // $10,000
+          investmentInterestCents: cents(500_000), // $5,000 -> capped to $0
+        },
+      },
+    });
+    const zeroNiiRes = computeScheduleATier1(
+      zeroNiiInput,
+      ruleset2025,
+      wholeDollars(100_000),
+      wholeDollars(100_000),
+      wholeDollars(100_000)
+    );
+    expect(computeBasicNetInvestmentIncomeDollars(zeroNiiInput)).toBe(0);
+    expect(zeroNiiRes.deductibleInvestmentInterestDollars).toBe(0);
+    expect(zeroNiiRes.deductibleInterestDollars).toBe(10_000);
+
+    // (b) $12,000 investment interest with $2,000 taxable interest + $5,000 ordinary / $4,000 qualified dividends
+    // ($3,000 basic NII) + $10,000 tax-exempt / PAB interest (excluded) -> capped at $3,000
+    const partialNiiInput = makeInput({
+      taxYear: 2025,
+      income: {
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(150_000), // $1,500
+            box3UsSavingsBondsTreasuryCents: cents(50_000), // $500 -> $2,000 taxable interest
+            box8TaxExemptInterestCents: cents(1_000_000), // excluded
+            box9SpecifiedPrivateActivityBondInterestCents: cents(400_000), // excluded
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            box1aOrdinaryDividendsCents: cents(500_000), // $5,000 ordinary
+            box1bQualifiedDividendsCents: cents(400_000), // $4,000 qualified -> $1,000 non-qualified
+            box12ExemptInterestDividendsCents: cents(200_000), // excluded
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(1_000_000), // $10,000
+          investmentInterestCents: cents(1_200_000), // $12,000 -> capped at $3,000
+        },
+      },
+    });
+    const traces: AuditTraceEntry[] = [];
+    const partialNiiRes = computeScheduleATier1(
+      partialNiiInput,
+      ruleset2025,
+      wholeDollars(150_000),
+      wholeDollars(150_000),
+      wholeDollars(150_000),
+      wholeDollars(0),
+      (entry) => traces.push(entry)
+    );
+    expect(computeBasicNetInvestmentIncomeDollars(partialNiiInput)).toBe(3_000);
+    expect(partialNiiRes.deductibleInvestmentInterestDollars).toBe(3_000);
+    expect(partialNiiRes.deductibleInterestDollars).toBe(13_000);
+    expect(traces.find((t) => t.lineId === 'schA.line9InvestmentInterest')?.outputDollars).toBe(3_000);
+
+    // (c) $0 investment interest -> deductibleInvestmentInterestDollars omitted for snapshot parity
+    const noInvIntInput = makeInput({
+      taxYear: 2025,
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(1_000_000),
+        },
+      },
+    });
+    const noInvTraces: AuditTraceEntry[] = [];
+    const noInvRes = computeScheduleATier1(
+      noInvIntInput,
+      ruleset2025,
+      wholeDollars(100_000),
+      wholeDollars(100_000),
+      wholeDollars(100_000),
+      wholeDollars(0),
+      (entry) => noInvTraces.push(entry)
+    );
+    expect('deductibleInvestmentInterestDollars' in noInvRes).toBe(false);
+    expect(noInvRes.deductibleInvestmentInterestDollars).toBeUndefined();
+    expect(noInvTraces.some((t) => t.lineId === 'schA.line9InvestmentInterest')).toBe(false);
+
+    // (d) BUG-F3-1: per_document_rounding caps Schedule A Line 9 at $200 matching Form 1040 Line 2b ($100.40 + $100.40)
+    const perDocInput = makeInput({
+      taxYear: 2026,
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(10_000_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            box1InterestIncomeCents: cents(10_040),
+          },
+          {
+            payer_ref: payerRef('int_2'),
+            box1InterestIncomeCents: cents(10_040),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          mortgageInterestLine8aCents: cents(2_000_000),
+          investmentInterestCents: cents(20_100), // $201
+        },
+      },
+    });
+    const perDocCalc = calculateReturn(perDocInput, { roundingMode: 'per_document_rounding' });
+    expect(perDocCalc.forms.f1040.line2bTaxableInterest).toBe(200);
+    expect(perDocCalc.forms.scheduleA?.deductibleInvestmentInterestDollars).toBe(200);
+    expect(perDocCalc.forms.scheduleA?.deductibleInterestDollars).toBe(20_200);
+
+    const perDocSnapshot = computeTier2BaselineIncomeSnapshot(
+      perDocInput,
+      getRuleset(2026),
+      'per_document_rounding'
+    );
+    expect(perDocSnapshot.pass3.scheduleA.deductibleInvestmentInterestDollars).toBe(200);
+
+    const wholeDollarCalc = calculateReturn(perDocInput, { roundingMode: 'irs_whole_dollar' });
+    expect(wholeDollarCalc.forms.f1040.line2bTaxableInterest).toBe(201);
+    expect(wholeDollarCalc.forms.scheduleA?.deductibleInvestmentInterestDollars).toBe(201);
   });
 });

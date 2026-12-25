@@ -10,7 +10,6 @@ import type {
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
-  addCents,
   addDollars,
   centsFromBigInt,
   dollarsToCents,
@@ -30,29 +29,25 @@ import {
   withAuthorityLine,
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
-import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
-import { computeEsppTier1 } from './espp.js';
-import { compute1099RTier1 } from './f1099-r.js';
-import { computeForm8889Tier1 } from './f8889.js';
-import { computeForm8949Tier1 } from './f8949.js';
-import { computeScheduleCTier1 } from './sch-c.js';
-import { computeScheduleDTier1 } from './sch-d.js';
+import { DEFAULT_ROUNDING_MODE } from '../engine/rounding.js';
+import { computePass1Baseline, type ComputedPass1Baseline } from './pass1-baseline.js';
 import {
   computeScheduleETier2,
   type ScheduleEPropertyDetailTier2,
   type ScheduleETier2Result,
 } from './sch-e.js';
-import { computeScheduleSETier1 } from './sch-se.js';
 
 /** Configuration overrides for standalone or Pass-1 Form 8582 computation. */
 export interface Form8582Tier2Options {
   /**
-   * Form 8582 Line 7 Modified Adjusted Gross Income (MAGI) in whole dollars, figured
+   * Form 8582 Part II Modified Adjusted Gross Income (MAGI) in whole dollars, figured
    * WITHOUT subtracting passive activity losses or IRC § 469(c)(7) real estate pro losses.
    */
   readonly modifiedAgiForPalDollars?: WholeDollars;
   /** Exact integer-cent MAGI override when sub-dollar Form 8582 phaseout precision is supplied. */
   readonly modifiedAgiForPalCents?: Cents;
+  /** Optional precomputed Pass 1 baseline to avoid redundant recomputation inside `f1040.ts` / `f8960.ts`. */
+  readonly pass1Baseline?: ComputedPass1Baseline;
   readonly roundingMode?: RoundingMode;
 }
 
@@ -70,80 +65,14 @@ export interface Form8582Tier2Result extends ComputedForm8582Tier2 {
   readonly totalPriorYearUnallowedPassiveLossDollars: WholeDollars;
   readonly nonPassiveScheduleENetDollars: WholeDollars;
   readonly passiveScheduleENetBeforePalDollars: WholeDollars;
+  readonly reProNonPassiveNetDollars: WholeDollars;
+  readonly netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
 }
 
 function isScheduleETier2Result(
   value: ScheduleETier2Result | ComputedScheduleETier2 | undefined
 ): value is ScheduleETier2Result {
   return value !== undefined && 'propertyDetails' in value;
-}
-
-/**
- * Computes baseline pre-Schedule-E Adjusted Gross Income in whole dollars from `input` + `ruleset`
- * following the exact Pass 1 line-rounding conventions of `f1040.ts`, without subtracting passive
- * rental or IRC § 469(c)(7) losses (IRC § 469(i)(3)(F)(iv)).
- */
-function computePreScheduleEAgiDollars(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset,
-  roundingMode: RoundingMode
-): WholeDollars {
-  const wages = aggregateCentsForLine(
-    input.income.w2.map((slip) => slip.box1WagesCents),
-    roundingMode
-  );
-  const taxableInterest = aggregateCentsForLine(
-    input.income.interest1099.map((slip) =>
-      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-    ),
-    roundingMode
-  );
-  const ordinaryDividends = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
-    roundingMode
-  );
-  const earlyWithdrawalPenalty = aggregateCentsForLine(
-    input.income.interest1099.map((slip) => slip.box2EarlyWithdrawalPenaltyCents),
-    roundingMode
-  );
-  const divCapGainDist = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box2aTotalCapitalGainDistributionsCents),
-    roundingMode
-  );
-
-  const r1099 = compute1099RTier1(input, roundingMode);
-  const espp = computeEsppTier1(input, ruleset, roundingMode);
-  const f8949 = computeForm8949Tier1(input, ruleset, espp.syntheticForm8949Lots);
-  const schD = computeScheduleDTier1(input, ruleset, f8949.summary);
-  const line7a = schD.isAttached
-    ? schD.form1040Line7aCapitalGainOrLossDollars
-    : divCapGainDist.outputDollars;
-
-  const schC = computeScheduleCTier1(input, ruleset);
-  const schSE = computeScheduleSETier1(input, ruleset, schC);
-  const f8889 = computeForm8889Tier1(input, ruleset);
-
-  const totalIncomeBeforeSchE = addDollars(
-    wages.outputDollars,
-    taxableInterest.outputDollars,
-    ordinaryDividends.outputDollars,
-    r1099.line4bTaxableIraDistributionsDollars,
-    r1099.line5bTaxablePensionsAnnuitiesDollars,
-    line7a,
-    schC.totalNetProfitOrLossDollars,
-    f8889.taxableDistributionsDollars,
-    espp.schedule1Line8kStockOptionsDollars
-  );
-
-  const totalAdjustments = addDollars(
-    f8889.deductibleHsaContributionDollars,
-    schSE.halfSeDeductionDollars,
-    schSE.sepContributionDeductionDollars,
-    schSE.seHealthInsuranceDeductionDollars,
-    earlyWithdrawalPenalty.outputDollars
-  );
-
-  return subDollars(totalIncomeBeforeSchE, totalAdjustments);
 }
 
 /**
@@ -322,14 +251,16 @@ export function computeForm8582Tier2(
     modifiedAgiForPalDollars = options.modifiedAgiForPalDollars;
     modifiedAgiForPalCents = dollarsToCents(modifiedAgiForPalDollars);
   } else {
-    const preSchEAgi = computePreScheduleEAgiDollars(input, ruleset, roundingMode);
+    const baseline =
+      options?.pass1Baseline ??
+      computePass1Baseline({ input, ruleset, roundingMode });
     const nonPassiveIncomeAddBack = addDollars(
       nonPassivePortfolioOrSelfRentalNet,
       maxDollars(ZERO_DOLLARS, reProNonPassiveNet)
     );
     const netPassiveIncomeAddBack = maxDollars(ZERO_DOLLARS, line4Dollars);
     modifiedAgiForPalDollars = addDollars(
-      preSchEAgi,
+      baseline.preScheduleEMagiForPalDollars,
       nonPassiveIncomeAddBack,
       netPassiveIncomeAddBack
     );
@@ -394,6 +325,10 @@ export function computeForm8582Tier2(
   const netScheduleEToSchedule1Line5Dollars = addDollars(
     netPassiveScheduleEDollars,
     nonPassiveScheduleENetDollars
+  );
+  const netPassiveRentalAndRoyaltiesForNiitDollars = subDollars(
+    netScheduleEToSchedule1Line5Dollars,
+    reProNonPassiveNet
   );
 
   const isAttached =
@@ -493,6 +428,8 @@ export function computeForm8582Tier2(
     totalPriorYearUnallowedPassiveLossDollars,
     nonPassiveScheduleENetDollars,
     passiveScheduleENetBeforePalDollars,
+    reProNonPassiveNetDollars: reProNonPassiveNet,
+    netPassiveRentalAndRoyaltiesForNiitDollars,
   });
 }
 

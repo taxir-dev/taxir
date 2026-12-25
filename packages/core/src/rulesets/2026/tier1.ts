@@ -179,7 +179,7 @@ export const SELF_EMPLOYMENT_2026: SelfEmploymentRules = {
 };
 
 const qbiThreshold2026Authority = auth2026({
-  citation: 'Rev. Proc. 2025-32 § 4.24; IRC § 199A(e)(2)',
+  citation: 'Rev. Proc. 2025-32 § 4.26; IRC § 199A(e)(2)',
   sourceId: 'rev-proc-2025-32',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 8995 / Form 8995-A',
@@ -236,7 +236,7 @@ export const CHILD_TAX_CREDIT_2026: ChildTaxCreditRules = {
 };
 
 const hsa2026Authority = auth2026({
-  citation: 'Rev. Proc. 2025-19 § 3; IRC § 223(b)',
+  citation: 'Rev. Proc. 2025-19 § 2.01(1); IRC § 223(b)',
   sourceId: 'rev-proc-2025-19',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 8889 Line 3 & Line 7',

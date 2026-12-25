@@ -11,16 +11,26 @@ import {
   addDollars,
   getRuleset,
   maxDollars,
+  minDollars,
   roundCentsToDollars,
   subDollars,
 } from '@taxir/core';
 import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
+import { computeRegularTax } from '../engine/tax-table.js';
+import { computeForm1116Tier3 } from './f1116.js';
+import {
+  computeFeitwTaxTier3,
+  computeForm2555Line45ExclusionDollars,
+  computeForm2555NiitMagiAddBackDollars,
+} from './f2555.js';
 import { computeForm6251Tier2 } from './f6251.js';
 import { computeForm8959Tier2 } from './f8959.js';
 import { computeForm8960Tier2, computeTier2BaselineIncomeSnapshot } from './f8960.js';
+import { computeQdcgtw } from './qdcgtw.js';
 import { computeSchedule8812Tier1 } from './sch-8812.js';
+import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
 import { computeSchedule3Tier0 } from './schedule3.js';
 
 /** Input parameters for `computeForm4868Tier2`. */
@@ -87,11 +97,94 @@ export function computeForm4868Tier2(params: Form4868Tier2Params): ComputedForm4
 
   if (needTaxFallback || needPaymentsFallback) {
     const snapshot = computeTier2BaselineIncomeSnapshot(input, ruleset, roundingMode);
+    const { filingStatus } = input.header;
+    const form2555 = snapshot.form2555;
+    const schD = snapshot.scheduleD;
+    const taxableIncomeLine15Dollars = maxDollars(
+      ZERO_DOLLARS,
+      subDollars(snapshot.agiDollars, snapshot.pass3.line14TotalDeductionsDollars)
+    );
+    const qdcgtwCapGain = schD.isAttached
+      ? minDollars(
+          maxDollars(ZERO_DOLLARS, schD.netLongTermGainOrLossDollars),
+          maxDollars(ZERO_DOLLARS, schD.combinedNetGainOrLossDollars)
+        )
+      : maxDollars(ZERO_DOLLARS, snapshot.line7aDivOnlyDistributionsDollars);
+
+    let regularTaxLine16Dollars: WholeDollars;
+    if (taxableIncomeLine15Dollars <= 0) {
+      regularTaxLine16Dollars = ZERO_DOLLARS;
+    } else if (form2555.isAttached && form2555.totalNetExcludedForMagiAndFeitwDollars > 0) {
+      regularTaxLine16Dollars = computeFeitwTaxTier3({
+        taxableIncomeDollars: taxableIncomeLine15Dollars,
+        netExcludedForeignIncomeDollars: form2555.totalNetExcludedForMagiAndFeitwDollars,
+        filingStatus,
+        ruleset,
+        qualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+        capitalGainDistributionsDollars: qdcgtwCapGain,
+        scheduleDLine15Dollars: schD.isAttached ? schD.netLongTermGainOrLossDollars : undefined,
+        scheduleDLine16Dollars: schD.isAttached ? schD.combinedNetGainOrLossDollars : undefined,
+        scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : undefined,
+        scheduleDLine19Dollars: schD.isAttached ? schD.unrecapturedSec1250GainDollars : undefined,
+        requiresScheduleDTaxWorksheet: schD.requiresScheduleDTaxWorksheet,
+      }).line6FinalTaxDollars;
+    } else if (schD.isAttached && schD.requiresScheduleDTaxWorksheet) {
+      regularTaxLine16Dollars = computeScheduleDTaxWorksheet({
+        taxableIncomeDollars: taxableIncomeLine15Dollars,
+        qualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+        scheduleDLine15Dollars: schD.netLongTermGainOrLossDollars,
+        scheduleDLine16Dollars: schD.combinedNetGainOrLossDollars,
+        scheduleDLine18Dollars: schD.collectibles28PctGainDollars,
+        scheduleDLine19Dollars: schD.unrecapturedSec1250GainDollars,
+        filingStatus,
+        ruleset,
+      }).line47FinalTaxDollars;
+    } else if (snapshot.line3aQualifiedDividendsDollars > 0 || qdcgtwCapGain > 0) {
+      regularTaxLine16Dollars = computeQdcgtw({
+        taxableIncomeDollars: taxableIncomeLine15Dollars,
+        qualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+        capitalGainDistributionsDollars: qdcgtwCapGain,
+        filingStatus,
+        ruleset,
+      }).line25FinalTaxDollars;
+    } else {
+      regularTaxLine16Dollars = computeRegularTax(
+        taxableIncomeLine15Dollars,
+        filingStatus,
+        ruleset
+      ).taxDollars;
+    }
+
+    const line9TotalIncome = addDollars(
+      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
+      snapshot.netScheduleELine5Dollars
+    );
+    const worldwideGrossIncomeDollars = maxDollars(
+      ZERO_DOLLARS,
+      addDollars(line9TotalIncome, computeForm2555Line45ExclusionDollars(form2555))
+    );
+
     const form8959 = computeForm8959Tier2({
       input,
       ruleset,
       roundingMode,
       scheduleSE: snapshot.scheduleSE,
+    });
+
+    // Pass 5 ordering: Form 1116 (on Line 16 regular tax) -> Form 6251 -> Schedule 8812
+    const form1116 = computeForm1116Tier3({
+      input,
+      ruleset,
+      roundingMode,
+      agiDollars: snapshot.agiDollars,
+      taxableIncomeLine15Dollars,
+      regularTaxBeforeCreditsDollars: regularTaxLine16Dollars,
+      seniorDeductionLine13aDollars: snapshot.pass3.schedule1APartV.allowableSeniorDeductionDollars,
+      pass3: snapshot.pass3,
+      scheduleD: snapshot.scheduleD,
+      worldwideQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
+      form2555,
+      worldwideGrossIncomeDollars,
     });
     const form6251 = computeForm6251Tier2({
       input,
@@ -102,28 +195,38 @@ export function computeForm4868Tier2(params: Form4868Tier2Params): ComputedForm4
       scheduleD: snapshot.scheduleD,
       line3aQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
       line7aCapitalGainDistributionsDollars: snapshot.line7aDivOnlyDistributionsDollars,
+      regularTaxLine16Dollars,
+      form1116,
+      form2555,
+      worldwideGrossIncomeDollars,
     });
 
     const earnedIncomeForActc = maxDollars(
       ZERO_DOLLARS,
       addDollars(
         snapshot.line1zTotalWagesDollars,
+        snapshot.espp.schedule1Line8kStockOptionsDollars,
         subDollars(
           snapshot.scheduleC.totalNetProfitOrLossDollars,
           snapshot.scheduleSE.halfSeDeductionDollars
         )
       )
     );
-    const taxBeforeCredits = addDollars(
-      form6251.regularTaxForAmtComparisonDollars,
+    const line18TaxPlusSchedule2 = addDollars(
+      regularTaxLine16Dollars,
       form6251.amtTaxLine11Dollars
+    );
+    const regularTaxAfterFtcDollars = maxDollars(
+      ZERO_DOLLARS,
+      subDollars(line18TaxPlusSchedule2, form1116.schedule3Line1ForeignTaxCreditDollars)
     );
     const sch8812 = computeSchedule8812Tier1(
       input,
       ruleset,
-      snapshot.agiDollars,
+      snapshot.magiWithForm2555AddBackDollars,
       earnedIncomeForActc,
-      taxBeforeCredits
+      regularTaxAfterFtcDollars,
+      form2555.barsRefundableActc
     );
 
     if (needTaxFallback) {
@@ -136,12 +239,20 @@ export function computeForm4868Tier2(params: Form4868Tier2Params): ComputedForm4
         ordinaryDividendsDollars: snapshot.line3bOrdinaryDividendsDollars,
         capitalGainDistributionsDollars: snapshot.line7aDivOnlyDistributionsDollars,
         scheduleD: snapshot.scheduleD,
+        scheduleE: snapshot.scheduleE,
+        form8582: snapshot.form8582,
         scheduleA: snapshot.pass3.scheduleA,
+        netPassiveRentalAndRoyaltiesDollars: snapshot.netPassiveRentalAndRoyaltiesForNiitDollars,
+        form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(form2555),
       });
 
+      const totalCredits = addDollars(
+        sch8812.nonrefundableCreditLine19Dollars,
+        form1116.schedule3Line1ForeignTaxCreditDollars
+      );
       const taxAfterCredits = maxDollars(
         ZERO_DOLLARS,
-        subDollars(taxBeforeCredits, sch8812.nonrefundableCreditLine19Dollars)
+        subDollars(line18TaxPlusSchedule2, totalCredits)
       );
       const otherTaxes = addDollars(
         snapshot.scheduleSE.totalSelfEmploymentTaxDollars,

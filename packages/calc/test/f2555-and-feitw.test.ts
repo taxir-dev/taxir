@@ -19,8 +19,10 @@ import {
 import { computeRegularTax } from '../src/engine/tax-table.js';
 import {
   computeFeitwTaxTier3,
+  computeForm2555NiitMagiAddBackDollars,
   computeForm2555Tier3,
   computeForm2555TravelLogForeignDays,
+  computeQualifyingForm2555ForeignEarnedIncomeDollars,
   inclusiveDaysBetweenIsoDates,
   isTotalizationSeExempt,
   parseIsoDateToEpochDayBigInt,
@@ -684,9 +686,12 @@ describe('@taxir/calc Tier 3: Form 2555 (FEIE & Housing), FEITW, and Totalizatio
         }).line47FinalTaxDollars
       );
 
-      // 8. Schedule D Tax Worksheet with IRC § 911(f)(2) capital-gain excess
-      // TI = $20,000, QDIV = $10,000, SchD 15/16 = $30,000 -> Line 10 = $40,000 -> excess = $20,000
-      // adjusted Line 9 (and Line 7) = $10,000; QDIV remains $10,000
+      // 8. Schedule D Tax Worksheet with IRC § 911(f)(2) capital-gain excess (4-step 28%/25% reduction)
+      // TI = $20,000, QDIV = $10,000, SchD 15/16 = $30,000, SchD 18 = $5,000, SchD 19 = $10,000
+      // -> Line 10 = $40,000 -> excess = $20,000
+      // -> Step 1: adj Line 9 = $10,000; Step 2: QDIV = $10,000;
+      //    Step 3: adj SchD 18 = max(0, $5k - $20k) = $0 (used $5k);
+      //    Step 4: remaining excess $15k reduces SchD 19 max(0, $10k - $15k) = $0.
       const schDExcess = computeFeitwTaxTier3({
         taxableIncomeDollars: wholeDollars(20_000),
         netExcludedForeignIncomeDollars: wholeDollars(120_000),
@@ -708,14 +713,288 @@ describe('@taxir/calc Tier 3: Form 2555 (FEIE & Housing), FEITW, and Totalizatio
           qualifiedDividendsDollars: wholeDollars(10_000),
           scheduleDLine15Dollars: wholeDollars(10_000),
           scheduleDLine16Dollars: wholeDollars(10_000),
-          scheduleDLine18Dollars: wholeDollars(5_000),
-          scheduleDLine19Dollars: wholeDollars(10_000),
+          scheduleDLine18Dollars: wholeDollars(0),
+          scheduleDLine19Dollars: wholeDollars(0),
+          filingStatus: 'SINGLE',
+          ruleset,
+        }).line47FinalTaxDollars
+      );
+      // 9. Partial 28% + 25% conservation under IRC § 911(f)(2) capital-gain excess:
+      // TI = $25k, QDIV = $10k, LTCG = $30k ($12k 28% collectibles + $10k 25% § 1250 + $8k regular LTCG)
+      // -> Line 10 = $40k -> excess = $15k
+      // -> Step 1: adj LTCG = $15k; Step 2: adj QDIV = $10k;
+      //    Step 3: adj 28% = max(0, $12k - $15k) = $0 (used $12k);
+      //    Step 4: remaining $3k reduces § 1250 -> adj 25% = min($15k, $10k - $3k) = $7k
+      // -> 0/15/20% pool stays conserved at $10k QDIV + $8k regular LTCG = $18k!
+      const schDPartialExcess = computeFeitwTaxTier3({
+        taxableIncomeDollars: wholeDollars(25_000),
+        netExcludedForeignIncomeDollars: wholeDollars(120_000),
+        qualifiedDividendsDollars: wholeDollars(10_000),
+        scheduleDLine15Dollars: wholeDollars(30_000),
+        scheduleDLine16Dollars: wholeDollars(30_000),
+        scheduleDLine18Dollars: wholeDollars(12_000),
+        scheduleDLine19Dollars: wholeDollars(10_000),
+        requiresScheduleDTaxWorksheet: true,
+        filingStatus: 'SINGLE',
+        ruleset,
+      });
+      expect(schDPartialExcess.capitalGainExcessApplied).toBe(true);
+      expect(schDPartialExcess.capitalGainExcessDollars).toBe(15_000);
+      expect(schDPartialExcess.line4CombinedTaxDollars).toBe(
+        computeScheduleDTaxWorksheet({
+          taxableIncomeDollars: wholeDollars(145_000),
+          qualifiedDividendsDollars: wholeDollars(10_000),
+          scheduleDLine15Dollars: wholeDollars(15_000),
+          scheduleDLine16Dollars: wholeDollars(15_000),
+          scheduleDLine18Dollars: wholeDollars(0),
+          scheduleDLine19Dollars: wholeDollars(7_000),
           filingStatus: 'SINGLE',
           ruleset,
         }).line47FinalTaxDollars
       );
     }
   );
+
+  it('computes IRC § 1411(d)(1)–(2) Form 8960 Line 13 Form 2555 add-back strictly from Line 42 minus allocable Line 44 per filing', () => {
+    const r25 = getRuleset(2025);
+
+    // 1. Pure FEIE (no housing, no Line 44) -> exact Line 42
+    const pureFeie = computeForm2555Tier3(
+      makeInput({
+        taxYear: 2025,
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employerTypeCd: 'FOREIGN_ENTITY',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(15_000_000),
+            claimsHousingExclusionOrDeductionInd: false,
+          },
+        ],
+      }),
+      r25
+    );
+    expect(computeForm2555NiitMagiAddBackDollars(pureFeie)).toBe(130_000);
+
+    // 2. Employer housing exclusion (London) + FEIE, Line 44 = $0 -> strictly Line 42 (excludes Line 36!)
+    const withHousingExcl = computeForm2555Tier3(
+      makeInput({
+        taxYear: 2025,
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employerTypeCd: 'FOREIGN_ENTITY',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(20_000_000),
+            employerProvidedHousingCents: cents(4_000_000),
+            claimsHousingExclusionOrDeductionInd: true,
+            housingLocalityCd: 'GB_LONDON',
+            qualifiedHousingExpensesCents: cents(6_000_000), // $60k - $20.8k base = $39.2k Line 36
+          },
+        ],
+      }),
+      r25
+    );
+    expect(withHousingExcl.filings[0]?.housingExclusionDollars).toBe(39_200);
+    expect(withHousingExcl.totalNetExcludedForMagiAndFeitwDollars).toBe(169_200);
+    expect(computeForm2555NiitMagiAddBackDollars(withHousingExcl)).toBe(130_000);
+
+    // 3. Self-employed FEIE + Line 50 housing deduction + Line 44 disallowed deductions (Line 36 = $0) -> Line 42 - Line 44
+    const seWithLine50And44 = computeForm2555Tier3(
+      makeInput({
+        taxYear: 2025,
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employerTypeCd: 'SELF_EMPLOYED',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignSelfEmploymentIncomeCents: cents(16_000_000),
+            allocableDeductionsCents: cents(800_000), // $8,000
+            claimsHousingExclusionOrDeductionInd: true,
+            housingLocalityCd: 'GB_LONDON',
+            qualifiedHousingExpensesCents: cents(4_080_000), // $40.8k - $20.8k = $20k Line 50
+          },
+        ],
+      }),
+      r25
+    );
+    // Line 42 = $130,000, Line 36 = $0, Line 44 = roundHalfUp($8k * $130k / $160k) = $6,500, Line 50 = $20,000
+    expect(seWithLine50And44.filings[0]?.housingExclusionDollars).toBe(0);
+    expect(seWithLine50And44.filings[0]?.housingDeductionDollars).toBe(20_000);
+    expect(seWithLine50And44.filings[0]?.disallowedAllocableDeductionsDollars).toBe(6_500);
+    expect(computeForm2555NiitMagiAddBackDollars(seWithLine50And44)).toBe(123_500); // $130,000 - $6,500 (excludes Line 50!)
+
+    // 4. MFJ dual Form 2555 (Taxpayer: Lines 42+36+44+50; Spouse: Line 42 only) -> independent per-filing proration!
+    // Taxpayer: $100k wages + $30k emp housing + $40k SE = $170k FEI; $65k housing ($44.2k housing amt); $10k allocable ded
+    // -> Line 36 = $33,800, Line 42 = $130,000, Line 43 = $163,800, Line 44 = $9,635, Line 50 = $6,200
+    // -> allocable Line 44 = roundHalfUp($9,635 * $130,000 / $163,800) = $7,647 -> Taxpayer add-back = $122,353
+    // Spouse: $100k wages -> Line 42 = $100,000, Line 36 = $0, Line 44 = $0 -> Spouse add-back = $100,000
+    // Total = $222,353 (NOT pooled $221,600 and NOT totalNetExcluded $260,365!)
+    const mfjDual = computeForm2555Tier3(
+      makeInput({
+        taxYear: 2025,
+        header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54', spouseAgeBand: '24_to_54' },
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employerTypeCd: 'FOREIGN_ENTITY',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(10_000_000),
+            employerProvidedHousingCents: cents(3_000_000),
+            foreignSelfEmploymentIncomeCents: cents(4_000_000),
+            allocableDeductionsCents: cents(1_000_000),
+            claimsHousingExclusionOrDeductionInd: true,
+            housingLocalityCd: 'GB_LONDON',
+            qualifiedHousingExpensesCents: cents(6_500_000),
+          },
+          {
+            owner: 'SPOUSE',
+            employerTypeCd: 'FOREIGN_ENTITY',
+            taxHomeCountryCd: 'JP',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(10_000_000),
+            claimsHousingExclusionOrDeductionInd: false,
+          },
+        ],
+      }),
+      r25
+    );
+    expect(mfjDual.totalNetExcludedForMagiAndFeitwDollars).toBe(260_365);
+    expect(computeForm2555NiitMagiAddBackDollars(mfjDual)).toBe(222_353);
+
+    // 5. Disqualified filing & housing-only (Line 42 === 0) -> $0 (no division by zero)
+    const disqualified = computeForm2555Tier3(
+      makeInput({
+        taxYear: 2025,
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employerTypeCd: 'US_GOVT',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2022-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2022-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(15_000_000),
+            claimsHousingExclusionOrDeductionInd: false,
+          },
+        ],
+      }),
+      r25
+    );
+    expect(computeForm2555NiitMagiAddBackDollars(disqualified)).toBe(0);
+
+    const housingOnlySynthetic = Object.freeze({
+      isAttached: true,
+      filings: Object.freeze([
+        Object.freeze({
+          owner: 'TAXPAYER' as const,
+          qualifies: true,
+          disqualificationReason: 'NONE' as const,
+          housingLocalityCd: 'GB_LONDON' as const,
+          qualifyingDaysInTaxYear: 365,
+          proratedMaxExclusionDollars: wholeDollars(130_000),
+          foreignEarnedIncomeExclusionDollars: wholeDollars(0),
+          proratedHousingBaseDollars: wholeDollars(20_800),
+          proratedHousingLimitDollars: wholeDollars(67_000),
+          housingExclusionDollars: wholeDollars(25_000),
+          housingDeductionDollars: wholeDollars(0),
+          disallowedAllocableDeductionsDollars: wholeDollars(2_000),
+          netExcludedForeignIncomeDollars: wholeDollars(23_000),
+        }),
+      ]),
+      schedule1Line8dExclusionDollars: wholeDollars(-23_000),
+      schedule1Line24jHousingDeductionDollars: wholeDollars(0),
+      totalNetExcludedForMagiAndFeitwDollars: wholeDollars(23_000),
+      barsRefundableActc: true,
+    });
+    expect(computeForm2555NiitMagiAddBackDollars(housingOnlySynthetic)).toBe(0);
+  });
+
+  it('matches qualifying Form 2555 filings by owner even when caller-supplied resolvedForm2555.filings is unsorted (R3-FIX-2)', () => {
+    const r25 = getRuleset(2025);
+    const mfjInput = makeInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        residesAbroadInd: true,
+      },
+      form2555: [
+        {
+          owner: 'TAXPAYER',
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 365,
+          foreignEmployerWagesCents: cents(20_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+        {
+          owner: 'SPOUSE',
+          employerTypeCd: 'FOREIGN_ENTITY',
+          taxHomeCountryCd: 'GB',
+          taxHomeEstablishedDt: '2022-01-01',
+          qualificationTest: 'PHYSICAL_PRESENCE',
+          qualifyingDaysInTaxYear: 200,
+          foreignEmployerWagesCents: cents(5_000_000),
+          claimsHousingExclusionOrDeductionInd: false,
+        },
+      ],
+    });
+
+    const computed = computeForm2555Tier3(mfjInput, r25);
+    expect(computed.filings).toHaveLength(2);
+    expect(computed.filings[0]?.owner).toBe('TAXPAYER');
+    expect(computed.filings[0]?.qualifies).toBe(true);
+    expect(computed.filings[1]?.owner).toBe('SPOUSE');
+    expect(computed.filings[1]?.qualifies).toBe(false);
+
+    // Canonical [TAXPAYER, SPOUSE] order
+    expect(computeQualifyingForm2555ForeignEarnedIncomeDollars(mfjInput, computed, r25)).toBe(
+      200_000
+    );
+
+    // Unsorted caller-supplied [SPOUSE, TAXPAYER] filings must still resolve strictly by owner
+    const unsortedResolved = Object.freeze({
+      ...computed,
+      filings: Object.freeze([computed.filings[1]!, computed.filings[0]!]),
+    });
+    expect(
+      computeQualifyingForm2555ForeignEarnedIncomeDollars(mfjInput, unsortedResolved, r25)
+    ).toBe(200_000);
+
+    // Reverse raw input order [SPOUSE, TAXPAYER] with unsorted resolved filings
+    const reversedRawInput = makeInput({
+      taxYear: 2025,
+      header: mfjInput.header,
+      form2555: [mfjInput.form2555![1]!, mfjInput.form2555![0]!],
+    });
+    expect(
+      computeQualifyingForm2555ForeignEarnedIncomeDollars(reversedRawInput, unsortedResolved, r25)
+    ).toBe(200_000);
+  });
 
   it('evaluates isTotalizationSeExempt cleanly', () => {
     expect(isTotalizationSeExempt(makeInput())).toBe(false);

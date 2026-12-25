@@ -5,11 +5,13 @@ import {
   employerRef,
   getRuleset,
   line8bLenderRef,
+  lotRef,
   w2Ref,
   wholeDollars,
   type TaxIRReturnInput,
   type TaxIRReturnInputRaw,
 } from '@taxir/core';
+import { calculateReturn } from '../../calc/src/forms/f1040.js';
 import { computePass3DeductionsTier1 } from '../../calc/src/forms/pass3-deductions.js';
 import { evaluateObbbaItemizedLint } from '../src/rules/obbba-itemized.js';
 
@@ -189,6 +191,72 @@ describe('@taxir/lint Wave 2B: OBBBA Itemized Lint Rules', () => {
     const findingsWithRef = evaluateObbbaItemizedLint(withRef, ruleset2026);
     expect(findingsWithRef.map((f) => f.code)).toEqual([
       'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED',
+    ]);
+  });
+
+  it('detects INFO_SALT_CAP_PHASEOUT_APPLIED standalone when Form 8606 conversion or Schedule D gain pushes MAGI over $505k (F4)', () => {
+    const ruleset2026 = getRuleset(2026);
+
+    // $460k W-2 + $60k Form 8606 taxable conversion -> MAGI $520k > $505k -> SALT cap phases down from $40,400 to $35,900
+    const conversionSalt = makeInput({
+      taxYear: 2026,
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(46_000_000),
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalRothConversionsCents: cents(6_000_000),
+        },
+      ],
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(4_000_000), // $40k paid > $35,900 phased cap
+        },
+      },
+    });
+    const fullConv = calculateReturn(conversionSalt);
+    expect(evaluateObbbaItemizedLint(conversionSalt, ruleset2026)).toEqual(
+      evaluateObbbaItemizedLint(conversionSalt, ruleset2026, fullConv.forms.pass3)
+    );
+    expect(evaluateObbbaItemizedLint(conversionSalt, ruleset2026).map((f) => f.code)).toEqual([
+      'INFO_SALT_CAP_PHASEOUT_APPLIED',
+    ]);
+
+    // $460k W-2 + $60k Schedule D LTCG -> MAGI $520k > $505k
+    const capGainSalt = makeInput({
+      taxYear: 2026,
+      income: {
+        w2: conversionSalt.income.w2,
+        capitalAssets: {
+          lots: [
+            {
+              lot_ref: lotRef('lot_1'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              dateAcquired: '2020-01-01',
+              dateSold: '2026-06-01',
+              proceedsCents: cents(10_000_000),
+              costBasisCents: cents(4_000_000),
+            },
+          ],
+        },
+      },
+      deductions: conversionSalt.deductions,
+    });
+    const fullCap = calculateReturn(capGainSalt);
+    expect(evaluateObbbaItemizedLint(capGainSalt, ruleset2026)).toEqual(
+      evaluateObbbaItemizedLint(capGainSalt, ruleset2026, fullCap.forms.pass3)
+    );
+    expect(evaluateObbbaItemizedLint(capGainSalt, ruleset2026).map((f) => f.code)).toEqual([
+      'INFO_SALT_CAP_PHASEOUT_APPLIED',
     ]);
   });
 });

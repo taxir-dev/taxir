@@ -20,6 +20,7 @@ import {
 import {
   F1040_2025_CHECKBOXES,
   F1040_2025_FILING_STATUS_CHECKBOXES,
+  F1040_2025_FILING_STATUS_ON_VALUES,
   F1040_2025_LINES,
   F1040_2025_SLOTS,
 } from '../templates/f1040-2025-field-map.js';
@@ -273,13 +274,14 @@ export async function renderForm1040Pdf(
 
   let filledFieldCount = 0;
 
-  // 1. Filing status checkboxes (mutually exclusive)
+  // 1. Filing status checkboxes (mutually exclusive, with runtime onValue verification)
   const statuses: readonly Form1040FilingStatus[] = ['SINGLE', 'MFJ', 'MFS', 'HOH', 'QSS'];
   for (const status of statuses) {
     setCheckboxValue(
       form,
       F1040_2025_FILING_STATUS_CHECKBOXES[status],
       status === input.filingStatus,
+      { onValue: F1040_2025_FILING_STATUS_ON_VALUES[status] },
     );
     filledFieldCount += 1;
   }

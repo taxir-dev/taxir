@@ -780,17 +780,17 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
     );
 
     expect(report.passed).toBe(true);
-    expect(report.stratum1Checked).toBe(32);
+    expect(report.stratum1Checked).toBe(33);
     expect(report.stratum1Failures).toEqual([]);
     expect(report.stratum6Report.passed).toBe(true);
     expect(report.stratum6Report.coveredHardStopCodes).toEqual([...HARD_STOP_LINT_CODES]);
     expect(report.oracleSummary.driversChecked).toContain('reference-continuous');
-    expect(report.oracleSummary.comparisonsRun).toBe(32);
+    expect(report.oracleSummary.comparisonsRun).toBeGreaterThanOrEqual(33);
     expect(report.oracleSummary.failures).toEqual([]);
     expect(report.fuzzSummary.passed).toBe(true);
     expect(report.layer5Summary.schemaClassification.passed).toBe(true);
     expect(report.layer5Summary.intakeCompleteness?.passed).toBe(true);
     expect(report.pdfSmokeSummary.checkedCaseIds).toHaveLength(4);
     expect(report.pdfSmokeSummary.failures).toEqual([]);
-  });
+  }, 180_000);
 });

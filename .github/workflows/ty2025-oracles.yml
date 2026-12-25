@@ -1,0 +1,63 @@
+name: TY 2025 Python Oracles
+
+on:
+  pull_request:
+    paths:
+      - "packages/core/**"
+      - "packages/calc/**"
+      - "packages/fixtures/**"
+      - "scripts/oracle-runner.py"
+      - "requirements-oracles.txt"
+      - ".github/workflows/ty2025-oracles.yml"
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  ty2025-oracles:
+    name: TY 2025 Differential Oracles (PolicyEngine-US & TAXSIM-35)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Setup uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "requirements-oracles.txt"
+
+      - name: Install Fortran runtime libs for bundled TAXSIM-35
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgfortran5 libquadmath0
+
+      - name: Provision isolated Python oracle venv (outside workspace)
+        run: |
+          uv venv "$RUNNER_TEMP/venv-taxir-oracles" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/venv-taxir-oracles/bin/python" --only-binary :all: -r requirements-oracles.txt
+          "$RUNNER_TEMP/venv-taxir-oracles/bin/python" -c "import policyengine_us, policyengine_taxsim; print('policyengine-us:', policyengine_us.__version__, 'policyengine-taxsim:', policyengine_taxsim.__version__)"
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Run TY 2025 Python Oracle Differential Suite ($0 unexplained delta gate)
+        env:
+          TAXIR_ORACLE_PYTHON: ${{ runner.temp }}/venv-taxir-oracles/bin/python
+          TAXIR_REQUIRE_ORACLES: "1"
+        run: pnpm --filter @taxir/fixtures exec vitest run test/explainable-deltas.test.ts test/ty2025-python-oracles.test.ts

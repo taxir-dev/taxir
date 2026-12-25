@@ -9,7 +9,6 @@ import {
 import { lintReturn } from '@taxir/lint';
 import {
   ALL_STRATUM_4B_CASES,
-  evaluateTier2ReferenceReturn,
   STRATUM_4B_GOLDEN_RETURNS,
   STRATUM_4B_VARIANT_CASES,
 } from '../src/golden/stratum-4b-tier2.js';
@@ -53,36 +52,8 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
     }
   });
 
-  it('achieves $0 exact parity across all 13 Stratum 4b cases on Schedule E, 8582, 8959, 8960, 6251, 4868 & Form 1040', () => {
+  it('achieves $0 exact parity across all 13 Stratum 4b cases on Schedule E, 8582, 8959, 8960, 6251, 4868 & Form 1040 via live @taxir/calc and @taxir/lint', () => {
     for (const item of ALL_STRATUM_4B_CASES) {
-      const actual = evaluateTier2ReferenceReturn(item.input);
-
-      expect(actual.forms.f1040, `${item.id} f1040 mismatch`).toEqual(item.expected.f1040);
-      expect(actual.forms.schedule1, `${item.id} schedule1 mismatch`).toEqual(
-        item.expected.schedule1
-      );
-      expect(actual.forms.schedule2, `${item.id} schedule2 mismatch`).toEqual(
-        item.expected.schedule2
-      );
-      expect(actual.forms.schedule3, `${item.id} schedule3 mismatch`).toEqual(
-        item.expected.schedule3
-      );
-      expect(actual.forms.scheduleE, `${item.id} scheduleE mismatch`).toEqual(
-        item.expected.scheduleE
-      );
-      expect(actual.forms.form8582, `${item.id} form8582 mismatch`).toEqual(item.expected.form8582);
-      expect(actual.forms.form8959, `${item.id} form8959 mismatch`).toEqual(item.expected.form8959);
-      expect(actual.forms.form8960, `${item.id} form8960 mismatch`).toEqual(item.expected.form8960);
-      expect(actual.forms.form6251, `${item.id} form6251 mismatch`).toEqual(item.expected.form6251);
-      expect(actual.forms.form4868, `${item.id} form4868 mismatch`).toEqual(item.expected.form4868);
-      expect(actual.attachedForms, `${item.id} attachedForms mismatch`).toEqual(
-        item.expected.attachedForms
-      );
-      expect(actual.tier2LintCodes, `${item.id} tier2LintCodes mismatch`).toEqual(
-        item.expected.expectedTier2LintCodes
-      );
-
-      // Live @taxir/calc & @taxir/lint convergence check
       const liveCalc = calculateReturn(item.input);
       const liveLint = lintReturn(item.input, liveCalc);
       expect(liveLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
@@ -115,8 +86,8 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
       expect(liveCalc.forms.form4868, `${item.id} live form4868 mismatch`).toEqual(
         item.expected.form4868
       );
-      expect([...liveCalc.attachedForms].sort(), `${item.id} live attachedForms mismatch`).toEqual(
-        [...item.expected.attachedForms].sort()
+      expect(liveCalc.attachedForms, `${item.id} live attachedForms mismatch`).toEqual(
+        item.expected.attachedForms
       );
       expect(liveLint.findings.map((f) => f.code), `${item.id} live lint codes mismatch`).toEqual(
         item.expected.expectedTier2LintCodes
@@ -159,11 +130,11 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
     const s4b06 = byId.get('S4B-06')!;
     expect(s4b06.expected.form6251.saltAddBackDollars).toBe(28_400);
     expect(s4b06.expected.form6251.amtTaxLine11Dollars).toBe(1_142);
-    const s4b06NoSalt = evaluateTier2ReferenceReturn({
+    const s4b06NoSalt = calculateReturn({
       ...s4b06.input,
       deductions: { method: 'STANDARD' },
     });
-    expect(s4b06NoSalt.forms.form6251.amtTaxLine11Dollars).toBe(0);
+    expect(s4b06NoSalt.forms.form6251?.amtTaxLine11Dollars).toBe(0);
 
     // 5. S4B-07 TY 2026 OBBBA 50% phaseout >= TY 2025 25% phaseout + Form 3921 hard stop
     const s4b07 = byId.get('S4B-07')!;
@@ -190,8 +161,6 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
         scheduleERentals: [...s4b03.input.income.scheduleERentals].reverse(),
       },
     });
-    expect(evaluateTier2ReferenceReturn(reversedRentals)).toEqual(
-      evaluateTier2ReferenceReturn(s4b03.input)
-    );
+    expect(calculateReturn(reversedRentals)).toEqual(calculateReturn(s4b03.input));
   });
 });

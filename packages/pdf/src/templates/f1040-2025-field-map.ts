@@ -30,6 +30,12 @@ export const F1040_2025_SLOTS: Readonly<Record<Form1040SlotId, string>> = {
   'f1040.refund.slot_deposit_acct': 'topmostSubform[0].Page2[0].AccountNo[0].f2_33[0]',
 };
 
+/**
+ * Official IRS TY 2025 Form 1040 filing-status checkboxes (5 distinct single-widget
+ * `PDFCheckBox` fields split across two AcroForm subform parents):
+ * - `SINGLE` (`/1`), `MFJ` (`/2`), `MFS` (`/3`) live under `Page1[0].Checkbox_ReadOrder[0].c1_8[0..2]`.
+ * - `HOH` (`/4`), `QSS` (`/5`) live under `Page1[0].c1_8[0..1]`.
+ */
 export const F1040_2025_FILING_STATUS_CHECKBOXES = {
   SINGLE: 'topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].c1_8[0]',
   MFJ: 'topmostSubform[0].Page1[0].Checkbox_ReadOrder[0].c1_8[1]',
@@ -37,6 +43,16 @@ export const F1040_2025_FILING_STATUS_CHECKBOXES = {
   HOH: 'topmostSubform[0].Page1[0].c1_8[0]',
   QSS: 'topmostSubform[0].Page1[0].c1_8[1]',
 } as const;
+
+/** Expected PDF appearance `/AP /N` `onValue` names for the 5 TY 2025 filing-status checkboxes. */
+export const F1040_2025_FILING_STATUS_ON_VALUES = {
+  SINGLE: '1',
+  MFJ: '2',
+  MFS: '3',
+  HOH: '4',
+  QSS: '5',
+} as const;
+
 
 export const F1040_2025_CHECKBOXES = {
   usMainHomeMoreThanHalfYear: 'topmostSubform[0].Page1[0].c1_5[0]',

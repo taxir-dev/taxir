@@ -41,7 +41,7 @@ describe('Wave 2B Stratum 2 OBBBA Golden Matrix (Schedule A, Schedule 1-A Part V
     }
   });
 
-  it('achieves $0 exact parity across all 25 Stratum 2 cases on Schedule A, Schedule 1-A Part V, Pass 3 & Lint', () => {
+  it('achieves $0 exact parity across all 26 Stratum 2 cases on Schedule A, Schedule 1-A Part V, Pass 3 & Lint', () => {
     for (const item of ALL_STRATUM_2_CASES) {
       const ruleset = getRuleset(item.taxYear);
       const senior = computeSchedule1APartVTier1(item.input, ruleset, item.magiDollars);

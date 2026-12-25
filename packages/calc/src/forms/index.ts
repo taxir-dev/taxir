@@ -23,4 +23,5 @@ export * from './f2555.js';
 export * from './f1116.js';
 export * from './f8938.js';
 export * from './f8606.js';
+export * from './pass1-baseline.js';
 export * from './f1040.js';

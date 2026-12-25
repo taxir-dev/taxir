@@ -6,6 +6,7 @@ import {
   OTHER_LINT_CODES,
   SUPPORTED_TAX_YEARS,
   TaxIRReturnInputSchema,
+  bizRef,
   cents,
   employerRef,
   getRuleset,
@@ -234,5 +235,75 @@ describe('@taxir/lint Tier 2 Schedule E & Form 8582 PAL rules', () => {
         expect(manifest.sources[finding.authorityRef.sourceId]).toBeDefined();
       }
     }
+  });
+
+  it('detects INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD standalone with Form 8606 conversion MAGI and TY 2025 vs TY 2026 half-SE-tax rule (F4)', () => {
+    const r25 = getRuleset(2025);
+    const r26 = getRuleset(2026);
+
+    // 1. $90k W-2 + $30k Form 8606 taxable conversion -> MAGI $120k -> $10k of $25k rental loss suspended
+    const f8606Rental = makeReturn(
+      {
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1'),
+              employer_ref: employerRef('emp_1'),
+              box1WagesCents: cents(9_000_000),
+            },
+          ],
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('rent_1'),
+              activeParticipationInd: true,
+              rentsReceivedCents: cents(1_000_000),
+              repairsCents: cents(3_500_000),
+            },
+          ],
+        },
+        form8606: [
+          {
+            owner: 'TAXPAYER',
+            totalRothConversionsCents: cents(3_000_000),
+          },
+        ],
+      },
+      2025
+    );
+    const f8606Finding = checkPalLossSuspendedCarryforward(f8606Rental, r25);
+    expect(f8606Finding?.code).toBe('INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD');
+    expect(f8606Finding?.message).toContain('$10,000');
+
+    // 2. $105k Schedule C profit (half-SE = $7,418) + -$25k active rental loss:
+    // TY 2025 MAGI = $105,000 (half-SE excluded) -> $2,500 suspended;
+    // TY 2026 MAGI = $97,582 (half-SE deducted) <= $100,000 -> $0 suspended!
+    const seRentalIncome = {
+      scheduleC: [
+        {
+          biz_ref: bizRef('biz_1'),
+          principalBusinessActivityCd: '541511',
+          grossReceiptsCents: cents(10_500_000),
+        },
+      ],
+      scheduleERentals: [
+        {
+          rental_ref: rentalRef('rent_se'),
+          activeParticipationInd: true,
+          rentsReceivedCents: cents(1_000_000),
+          repairsCents: cents(3_500_000),
+        },
+      ],
+    };
+    const se2025Finding = checkPalLossSuspendedCarryforward(
+      makeReturn({ income: seRentalIncome }, 2025),
+      r25
+    );
+    const se2026Finding = checkPalLossSuspendedCarryforward(
+      makeReturn({ income: seRentalIncome }, 2026),
+      r26
+    );
+    expect(se2025Finding?.code).toBe('INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD');
+    expect(se2025Finding?.message).toContain('$2,500');
+    expect(se2026Finding).toBeNull();
   });
 });

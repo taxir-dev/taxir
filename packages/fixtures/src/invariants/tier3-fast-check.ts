@@ -11,6 +11,8 @@ import {
   getRuleset,
   HOUSING_LOCALITY_CODES,
   payerRef,
+  roundCentsToDollars,
+  roundRationalHalfUp,
   SCHEMA_VERSION,
   TaxIRReturnInputSchema,
   w2Ref,
@@ -543,8 +545,8 @@ export function arbitraryTier3ReturnInput(
 /**
  * Asserts mandatory Wave 4 Tier 3 statutory invariants on every evaluated return:
  * 1. Form 2555 FEIE cap (`<= maxExclusion * qualifyingSpouses`) & refundable ACTC bar (`line28 === 0`)
- * 2. Form 1116 FTC `<= regular tax (+ AMT)` and NEVER offsets NIIT (Form 8960) or Form 8959
- * 3. Form 8960 Line 13 MAGI includes Form 2555 excluded income add-back
+ * 2. Form 1116 FTC `<= Form 1040 Line 16` regular tax (excluding AMT) and NEVER offsets NIIT (Form 8960) or Form 8959
+ * 3. Form 8960 Line 13 MAGI equals exact `IRC § 1411(d)(1)–(2)` add-back (`Line 42 - allocable Line 44`, excluding housing)
  * 4. Form 8606 basis conservation, distribution conservation, and integer `line10` in `[0, 100_000]`
  * 5. Form 8938 Part I + Part II asset count conservation & `isAttached => requiresFbarWarning`
  * 6. Form 1040 refund/owed mutual exclusivity.
@@ -579,29 +581,51 @@ export function assertTier3StatutoryInvariants(
         fail('Form 2555 claimed must bar refundable ACTC (Form 1040 Line 28 === 0)');
       }
     }
-    if (
-      form8960 !== undefined &&
-      form8960.isAttached &&
-      form2555.totalNetExcludedForMagiAndFeitwDollars > 0
-    ) {
-      const minExpectedMagi =
-        f1040.line11AdjustedGrossIncome + form2555.totalNetExcludedForMagiAndFeitwDollars;
-      if (form8960.magiWithForm2555AddBackDollars < minExpectedMagi) {
+    if (form8960 !== undefined) {
+      let independentNiit2555AddBack = 0;
+      if (form2555.isAttached) {
+        for (const f of form2555.filings) {
+          if (!f.qualifies || f.foreignEarnedIncomeExclusionDollars <= 0) {
+            continue;
+          }
+          const line42 = Math.max(0, f.foreignEarnedIncomeExclusionDollars);
+          const line36 = Math.max(0, f.housingExclusionDollars);
+          const line44 = Math.max(0, f.disallowedAllocableDeductionsDollars);
+          const line43 = line42 + line36;
+          const allocableLine44 =
+            line44 > 0 && line43 > 0
+              ? line36 === 0
+                ? line44
+                : Math.min(
+                    line44,
+                    Number(roundRationalHalfUp(BigInt(line44) * BigInt(line42), BigInt(line43)))
+                  )
+              : 0;
+          independentNiit2555AddBack += Math.max(0, line42 - allocableLine44);
+        }
+      }
+      const hasStructuredForm2555 = (input.form2555?.length ?? 0) > 0;
+      const manualNiit2555AddBack = roundCentsToDollars(
+        input.niit?.form2555ExcludedForeignIncomeCents ?? ZERO_CENTS
+      );
+      const expectedMagi =
+        f1040.line11AdjustedGrossIncome +
+        (hasStructuredForm2555 ? independentNiit2555AddBack : manualNiit2555AddBack);
+      if (form8960.magiWithForm2555AddBackDollars !== expectedMagi) {
         fail(
-          `Form 8960 Line 13 MAGI (${form8960.magiWithForm2555AddBackDollars}) missing Form 2555 add-back (expected >= ${minExpectedMagi})`
+          `Form 8960 Line 13 MAGI (${form8960.magiWithForm2555AddBackDollars}) does not match IRC § 1411(d)(1) expected MAGI (${expectedMagi})`
         );
       }
     }
   }
 
-  // 2. Form 1116 FTC ceiling <= regular tax (+ AMT), never reducing NIIT / 8959 / SE tax
+  // 2. Form 1116 FTC ceiling <= Form 1040 Line 16 regular tax (excluding AMT), never reducing NIIT / 8959 / SE tax
   const ftcDollars = schedule3.line1ForeignTaxCreditDollars ?? 0;
-  const line18RegularPlusAmt = f1040.line18TaxPlusSchedule2 ?? f1040.line16Tax;
   if (ftcDollars < 0) {
     fail(`FTC cannot be negative: ${ftcDollars}`);
   }
-  if (ftcDollars > line18RegularPlusAmt) {
-    fail(`FTC (${ftcDollars}) exceeds regular tax + AMT (${line18RegularPlusAmt})`);
+  if (ftcDollars > f1040.line16Tax) {
+    fail(`FTC (${ftcDollars}) exceeds Form 1040 Line 16 regular tax (${f1040.line16Tax})`);
   }
   if (form1116 !== undefined) {
     if (form1116.schedule3Line1ForeignTaxCreditDollars !== ftcDollars) {

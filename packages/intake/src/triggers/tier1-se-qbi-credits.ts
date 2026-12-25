@@ -1,11 +1,20 @@
 import {
+  ZERO_CENTS,
+  ZERO_DOLLARS,
+  addCents,
+  addDollars,
+  cents,
   getRuleset,
   isOpaqueRef,
+  roundCentsToDollars,
   TAX_YEAR,
   type AuthorityRef,
+  type Cents,
   type FormId,
   type LintCode,
+  type OwnerRole,
   type TaxYear,
+  type WholeDollars,
 } from '@taxir/core';
 import {
   dedupeAuthorityRefs,
@@ -650,6 +659,60 @@ export function getTier1SeQbiCreditsMissingInputs(
   // 4. Form 1099-R
   const rList = asArray(income?.retirement1099R);
   if (rList.length > 0) {
+    const f8606DistAndConvDollarsByOwner: Record<OwnerRole, WholeDollars> = {
+      TAXPAYER: ZERO_DOLLARS,
+      SPOUSE: ZERO_DOLLARS,
+    };
+    for (const rawFiling of asArray(partialReturn.form8606)) {
+      const filing = asRecord(rawFiling);
+      const owner: OwnerRole = filing?.owner === 'SPOUSE' ? 'SPOUSE' : 'TAXPAYER';
+      const nonConv = isNonNegativeInt(filing?.totalNonConversionDistributionsCents)
+        ? cents(filing.totalNonConversionDistributionsCents)
+        : ZERO_CENTS;
+      const conv = isNonNegativeInt(filing?.totalRothConversionsCents)
+        ? cents(filing.totalRothConversionsCents)
+        : ZERO_CENTS;
+      f8606DistAndConvDollarsByOwner[owner] = addDollars(
+        f8606DistAndConvDollarsByOwner[owner],
+        roundCentsToDollars(nonConv),
+        roundCentsToDollars(conv)
+      );
+    }
+
+    const isExemptIraSlip = (slip: Record<string, unknown> | undefined): boolean => {
+      if (slip?.isRolloverInd === true) {
+        return true;
+      }
+      const code =
+        typeof slip?.box7DistributionCodeTxt === 'string'
+          ? slip.box7DistributionCodeTxt.trim().toUpperCase()
+          : '';
+      return code === 'Q' || code === 'T';
+    };
+
+    const totalNonExemptTradIraGrossCentsByOwner: Record<OwnerRole, Cents> = {
+      TAXPAYER: ZERO_CENTS,
+      SPOUSE: ZERO_CENTS,
+    };
+    for (const rawSlip of rList) {
+      const slip = asRecord(rawSlip);
+      if (slip?.iraSepSimpleInd === true && !isExemptIraSlip(slip)) {
+        const owner: OwnerRole = slip?.owner === 'SPOUSE' ? 'SPOUSE' : 'TAXPAYER';
+        const gross = isNonNegativeInt(slip?.box1GrossDistributionCents)
+          ? cents(slip.box1GrossDistributionCents)
+          : ZERO_CENTS;
+        totalNonExemptTradIraGrossCentsByOwner[owner] = addCents(
+          totalNonExemptTradIraGrossCentsByOwner[owner],
+          gross
+        );
+      }
+    }
+
+    const totalNonExemptTradIraGrossDollarsByOwner: Record<OwnerRole, WholeDollars> = {
+      TAXPAYER: roundCentsToDollars(totalNonExemptTradIraGrossCentsByOwner.TAXPAYER),
+      SPOUSE: roundCentsToDollars(totalNonExemptTradIraGrossCentsByOwner.SPOUSE),
+    };
+
     rList.forEach((rawSlip, i) => {
       const slip = asRecord(rawSlip);
       if (!isOpaqueRef(slip?.f1099r_ref)) {
@@ -685,7 +748,17 @@ export function getTier1SeQbiCreditsMissingInputs(
           authorityRef: f1040Auth,
         });
       }
-      if (slip?.taxableAmountNotDeterminedInd === true && slip?.isRolloverInd !== true) {
+      const owner: OwnerRole = slip?.owner === 'SPOUSE' ? 'SPOUSE' : 'TAXPAYER';
+      const ownerF8606Covered =
+        slip?.iraSepSimpleInd === true &&
+        !isExemptIraSlip(slip) &&
+        f8606DistAndConvDollarsByOwner[owner] > 0 &&
+        f8606DistAndConvDollarsByOwner[owner] >= totalNonExemptTradIraGrossDollarsByOwner[owner];
+      if (
+        slip?.taxableAmountNotDeterminedInd === true &&
+        slip?.isRolloverInd !== true &&
+        !ownerF8606Covered
+      ) {
         activeLintCodes.add('ERR_1099R_TAXABLE_NOT_DETERMINED');
       }
     });

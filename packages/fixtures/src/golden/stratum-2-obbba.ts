@@ -1907,9 +1907,77 @@ export const STRATUM_2_TY2025_PAIRED_RETURNS: readonly Stratum2GoldenCase[] = [
       },
     };
   })(),
+  (() => {
+    const schA = makeScheduleAExpected({
+      isAttached: false,
+      totalSaltPaidDollars: 5_750,
+      effectiveSaltCapDollars: 40_000,
+      deductibleSaltDollars: 5_750,
+      deductibleInterestDollars: 10_000,
+      otherwiseAllowableItemizedDollars: 15_750,
+      finalItemizedDeductionsDollars: 15_750,
+    });
+    const senior = makeSeniorExpected({
+      isAttached: false,
+      qualifyingIndividualsCount: 0,
+      grossSeniorDeductionDollars: 0,
+      magiUsedDollars: 100_000,
+      allowableSeniorDeductionDollars: 0,
+    });
+    return {
+      id: 'S2-2025-05',
+      stratum: 2,
+      isPrimary: false,
+      taxYear: 2025,
+      title: 'TY 2025 Pass 3 exact tie (itemized $15,750 === standard $15,750 -> selects STANDARD)',
+      description:
+        'Single filer with $100,000 AGI and $15,750 Schedule A itemized ($5,750 real estate tax + $10,000 mortgage interest) exactly tying the $15,750 TY 2025 Single standard deduction retains STANDARD (strict > tie-breaker).',
+      authorityCitation: 'IRC § 63(b), § 63(c)(7); Rev. Proc. 2025-32 § 3; Form 1040 (2025) Line 12',
+      input: parseInput({
+        taxYear: 2025,
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+        income: {
+          w2: [
+            makeConsistentW2({
+              taxYear: 2025,
+              w2_ref: 'w2_1',
+              employer_ref: 'emp_1',
+              wagesCents: 10_000_000,
+              fedWithheldCents: 1_400_000,
+            }),
+          ],
+        },
+        deductions: {
+          method: 'STANDARD',
+          itemized: {
+            stateAndLocalRealEstateTaxCents: cents(575_000),
+            mortgageInterestLine8aCents: cents(1_000_000),
+          },
+        },
+      }),
+      agiDollars: wholeDollars(100_000),
+      magiDollars: wholeDollars(100_000),
+      form2555ExcludedDollars: wholeDollars(0),
+      expected: {
+        scheduleA: schA,
+        schedule1APartV: senior,
+        pass3: makePass3Expected({
+          selectedMethod: 'STANDARD',
+          standardDeductionDollars: 15_750,
+          line12eDeductionDollars: 15_750,
+          line12fNonItemizerCharitableDollars: 0,
+          line13aSchedule1APartVDollars: 0,
+          line14TotalDeductionsDollars: 15_750,
+          scheduleA: schA,
+          schedule1APartV: senior,
+        }),
+        expectedLintCodes: [],
+      },
+    };
+  })(),
 ];
 
-/** Complete Stratum 2 corpus (12 primary TY 2026 + 9 boundary variants + 4 paired TY 2025). */
+/** Complete Stratum 2 corpus (12 primary TY 2026 + 9 boundary variants + 5 paired TY 2025). */
 export const ALL_STRATUM_2_CASES: readonly Stratum2GoldenCase[] = [
   ...STRATUM_2_GOLDEN_RETURNS,
   ...STRATUM_2_BOUNDARY_VARIANTS,

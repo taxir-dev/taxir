@@ -21,6 +21,7 @@ import {
   type TaxIRReturnInput,
   type TaxYearRuleset,
 } from '@taxir/core';
+import { isForm1099RIraExemptFromForm8606 } from '@taxir/calc';
 import { form1040Authority } from '../authorities.js';
 
 /** Wave 4 Tier 3 Form 8938 & Form 8606 lint codes emitted by `evaluateTier3Form8938And8606Lint`. */
@@ -29,6 +30,8 @@ export const TIER3_FORM_8938_8606_LINT_CODES = [
   'WARN_FBAR_REQUIRED',
   'WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION',
   'ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION',
+  'INFO_FORM_8606_1099R_RECONCILED',
+  'WARN_FORM_8606_1099R_MISMATCH',
 ] as const;
 
 export type Tier3Form8938And8606LintCode = (typeof TIER3_FORM_8938_8606_LINT_CODES)[number];
@@ -405,6 +408,109 @@ export function checkForm8606ExcessIraContribution(
 }
 
 /**
+ * Evaluates per-owner Form 8606 vs. Form 1099-R IRA reconciliation diagnostics:
+ * - `INFO_FORM_8606_1099R_RECONCILED`: Form 8606 Parts I–II superseded >= $1 of custodian
+ *   1099-R Box 2a on Form 1040 Line 4b (preventing double-counting).
+ * - `WARN_FORM_8606_1099R_MISMATCH`: Form 8606 Lines 7+8 exceed matching non-rollover
+ *   Traditional/SEP/SIMPLE IRA 1099-R Box 1 (including missing 1099-R), OR uncovered
+ *   Traditional IRA 1099-R Box 1 exceeds Form 8606 Lines 7+8 when the owner has Form 8606
+ *   basis or distribution activity under IRC § 408(d)(2).
+ */
+export function checkForm86061099RReconciliation(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset,
+  context?: Tier3Form8938And8606LintContext
+): LintFinding[] {
+  const f8606 = context?.form8606 ?? fallbackEvaluateForm8606(input, ruleset);
+  const rawFilings = input.form8606 ?? [];
+  const findings: LintFinding[] = [];
+
+  for (const computed of f8606.filings) {
+    const ownerTradSlips: Array<{
+      readonly idx: number;
+      readonly slip: TaxIRReturnInput['income']['retirement1099R'][number];
+    }> = [];
+
+    input.income.retirement1099R.forEach((slip, idx) => {
+      if (
+        slip.owner === computed.owner &&
+        slip.iraSepSimpleInd &&
+        !isForm1099RIraExemptFromForm8606(slip)
+      ) {
+        ownerTradSlips.push({ idx, slip });
+      }
+    });
+
+    const tradGross =
+      ownerTradSlips.length > 0
+        ? roundCentsToDollars(
+            addCents(...ownerTradSlips.map((entry) => entry.slip.box1GrossDistributionCents))
+          )
+        : ZERO_DOLLARS;
+    const tradTaxable =
+      ownerTradSlips.length > 0
+        ? roundCentsToDollars(
+            addCents(...ownerTradSlips.map((entry) => entry.slip.box2aTaxableAmountCents))
+          )
+        : ZERO_DOLLARS;
+
+    const f8606DistAndConv = computed.totalDistributionsAndConversionsDollars;
+    const uncoveredGross = maxDollars(ZERO_DOLLARS, subDollars(tradGross, f8606DistAndConv));
+    const uncoveredTaxable = minDollars(tradTaxable, uncoveredGross);
+
+    const origIdx = rawFilings.findIndex((item) => item.owner === computed.owner);
+    const f8606Pointer = origIdx >= 0 ? `/form8606/${origIdx}` : '/form8606';
+
+    if (f8606DistAndConv > 0 && tradTaxable > uncoveredTaxable) {
+      const supersededBox2aDollars = subDollars(tradTaxable, uncoveredTaxable);
+      const box2aPointers = ownerTradSlips
+        .filter((entry) => entry.slip.box2aTaxableAmountCents > 0)
+        .map((entry) => `/income/retirement1099R/${entry.idx}/box2aTaxableAmountCents`);
+
+      findings.push({
+        code: 'INFO_FORM_8606_1099R_RECONCILED',
+        severity: 'INFO',
+        message: `Owner ${computed.owner} Form 8606 Parts I–II ($${computed.taxableIraDistributionsAdditionDollars.toLocaleString('en-US')} taxable on Lines 15c/18) superseded $${supersededBox2aDollars.toLocaleString('en-US')} of Form 1099-R Box 2a on Form 1040 Line 4b to prevent double-counting under IRC § 408(d)(2).`,
+        pointers: [...box2aPointers, f8606Pointer],
+        authorityRef: form1040Authority(
+          input.taxYear,
+          'IRC § 408(d)(2); Form 1040 Instructions Lines 4a–4b Exception 2; Form 8606',
+          'Form 1040 Lines 4a / 4b'
+        ),
+      });
+    }
+
+    const form8606Exceeds1099R = f8606DistAndConv > tradGross;
+    const uncoveredTrad1099RWithBasisOrActivity =
+      tradGross > f8606DistAndConv &&
+      (computed.totalBasisAvailableDollars > 0 || f8606DistAndConv > 0);
+
+    if (form8606Exceeds1099R || uncoveredTrad1099RWithBasisOrActivity) {
+      const box1Pointers =
+        ownerTradSlips.length > 0
+          ? ownerTradSlips.map(
+              (entry) => `/income/retirement1099R/${entry.idx}/box1GrossDistributionCents`
+            )
+          : ['/income/retirement1099R'];
+
+      const detail = form8606Exceeds1099R
+        ? `Form 8606 Lines 7–8 report $${f8606DistAndConv.toLocaleString('en-US')} of distributions/conversions, exceeding matching non-rollover Traditional/SEP/SIMPLE IRA Form 1099-R Box 1 total ($${tradGross.toLocaleString('en-US')}); verify custodian Form 1099-R Box 1 entries.`
+        : `Non-rollover Traditional/SEP/SIMPLE IRA Form 1099-R Box 1 total ($${tradGross.toLocaleString('en-US')}) exceeds Form 8606 Lines 7–8 ($${f8606DistAndConv.toLocaleString('en-US')}) while owner has Form 8606 basis or distribution activity; under IRC § 408(d)(2), all Traditional/SEP/SIMPLE IRA non-rollover distributions must be reconciled on Form 8606.`;
+
+      findings.push({
+        code: 'WARN_FORM_8606_1099R_MISMATCH',
+        severity: 'WARNING',
+        message: `Owner ${computed.owner} Form 8606 and Form 1099-R gross IRA reconciliation mismatch: ${detail}`,
+        pointers: [...box1Pointers, f8606Pointer],
+        authorityRef: ruleset.form8606.line10RatioDecimalPlaces.authority,
+      });
+    }
+  }
+
+  return findings;
+}
+
+/**
  * Evaluates all Wave 4 Tier 3 Form 8938 & Form 8606 lint rules deterministically,
  * using optional precomputed calculation outputs or pure exact-integer fallbacks.
  */
@@ -427,6 +533,7 @@ export function evaluateTier3Form8938And8606Lint(
 
   findings.push(...checkForm8606ProRataTaxableConversion(input, ruleset, context));
   findings.push(...checkForm8606ExcessIraContribution(input, ruleset, context));
+  findings.push(...checkForm86061099RReconciliation(input, ruleset, context));
 
   return findings;
 }

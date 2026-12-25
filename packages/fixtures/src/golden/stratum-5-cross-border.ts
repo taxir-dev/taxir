@@ -70,6 +70,7 @@ import {
 } from '@taxir/core';
 import {
   compute1099RTier1,
+  computeForm2555NiitMagiAddBackDollars,
   computeForm4868Tier2,
   computeForm6251Tier2,
   computeForm8582Tier2,
@@ -88,6 +89,7 @@ import {
   computeScheduleDTier1,
   computeScheduleETier2,
   computeScheduleSETier1,
+  reconcileIraLine4WithForm8606,
 } from '@taxir/calc';
 
 /** Expected `$0`-tolerance snapshot for a Stratum 5 or Stratum 7 Tier 3 golden return. */
@@ -461,7 +463,7 @@ export function computeFeitwReference(params: {
  * - Form 2555 Line 12 proportional tax scale-down
  * - Schedule 1-A Part V Senior Deduction Line 18 denominator add-back
  * - 10-year FIFO carryforward expiration & consumption
- * - Offset strictly limited to regular income tax + AMT (never NIIT or Form 8959).
+ * - Offset strictly limited to regular income tax (Form 1040 Line 16, excluding AMT, NIIT, and Form 8959).
  */
 export function computeForm1116Reference(params: {
   readonly input: TaxIRReturnInput;
@@ -469,7 +471,7 @@ export function computeForm1116Reference(params: {
   readonly form2555: ComputedForm2555Tier3;
   readonly taxableIncomeLine15Dollars: WholeDollars;
   readonly seniorDeductionLine18AddBackDollars: WholeDollars;
-  readonly regularTaxBeforeCreditsLine18Dollars: WholeDollars;
+  readonly regularTaxBeforeCreditsLine16Dollars: WholeDollars;
   readonly worldwideGrossIncomeDollars?: WholeDollars;
   readonly apportionableDeductionsLine3aDollars?: WholeDollars;
 }): ComputedForm1116Tier3 {
@@ -479,7 +481,7 @@ export function computeForm1116Reference(params: {
     form2555,
     taxableIncomeLine15Dollars,
     seniorDeductionLine18AddBackDollars,
-    regularTaxBeforeCreditsLine18Dollars,
+    regularTaxBeforeCreditsLine16Dollars,
   } = params;
 
   const slice = input.form1116;
@@ -532,6 +534,10 @@ export function computeForm1116Reference(params: {
       )
   );
   const totalExcludedDollars = form2555.totalNetExcludedForMagiAndFeitwDollars;
+  const excludedLine45Dollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(ZERO_DOLLARS, form2555.schedule1Line8dExclusionDollars)
+  );
   const totalForeignEarnedDollars = roundCentsToDollars(totalQualifyingForeignEarnedCents);
 
   const sortedBaskets = [...slice.baskets].sort(
@@ -563,7 +569,7 @@ export function computeForm1116Reference(params: {
   ) {
     const directCredit = minDollars(
       totalRawTaxesAllDollars,
-      maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine18Dollars)
+      maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine16Dollars)
     );
     return Object.freeze({
       isAttached: false,
@@ -592,10 +598,10 @@ export function computeForm1116Reference(params: {
   );
   const worldwideGrossLine3eDollars = maxDollars(
     maxDollars(ZERO_DOLLARS, params.worldwideGrossIncomeDollars ?? ZERO_DOLLARS),
-    addDollars(totalNonSanctionedForeignGrossDollars, totalExcludedDollars)
+    addDollars(totalNonSanctionedForeignGrossDollars, excludedLine45Dollars)
   );
 
-  let remainingTaxCapacity = maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine18Dollars);
+  let remainingTaxCapacity = maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine16Dollars);
   let totalCredit = ZERO_DOLLARS;
   let totalCreditable = ZERO_DOLLARS;
   let totalCarryforwardOut = ZERO_DOLLARS;
@@ -621,7 +627,7 @@ export function computeForm1116Reference(params: {
         (item) => item.isForeignEarnedIncomeSubjectTo2555Ind
       );
       const line3d = basketHas2555
-        ? addDollars(grossForeignIncomeDollars, totalExcludedDollars)
+        ? addDollars(grossForeignIncomeDollars, excludedLine45Dollars)
         : grossForeignIncomeDollars;
       const line3e = maxDollars(worldwideGrossLine3eDollars, line3d);
       apportionedLine3gDollars = multiplyDollarsByRationalToDollars(
@@ -696,7 +702,7 @@ export function computeForm1116Reference(params: {
     const ftcLimitationDollars =
       worldwideDenominatorLine18Dollars > 0 && effectiveNumerator > 0
         ? multiplyDollarsByRationalToDollars(
-            maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine18Dollars),
+            maxDollars(ZERO_DOLLARS, regularTaxBeforeCreditsLine16Dollars),
             BigInt(effectiveNumerator),
             BigInt(worldwideDenominatorLine18Dollars)
           )
@@ -1093,16 +1099,9 @@ export function evaluateTier3ReferenceReturn(
 
   const form1099R = compute1099RTier1(input, roundingMode);
   const form8606 = computeForm8606Reference(input, ruleset);
-  const line4aIraDistributions =
-    form8606.isAttached && form1099R.line4aIraDistributionsDollars === 0
-      ? addDollars(
-          ...form8606.filings.map((f) => f.totalDistributionsAndConversionsDollars)
-        )
-      : form1099R.line4aIraDistributionsDollars;
-  const line4bTaxableIraDistributions = addDollars(
-    form1099R.line4bTaxableIraDistributionsDollars,
-    form8606.totalTaxableIraAdditionDollars
-  );
+  const reconciledIra = reconcileIraLine4WithForm8606(input, form1099R, form8606, roundingMode);
+  const line4aIraDistributions = reconciledIra.line4aIraDistributionsDollars;
+  const line4bTaxableIraDistributions = reconciledIra.line4bTaxableIraDistributionsDollars;
 
   const form8949Result = computeForm8949Tier1(input, ruleset);
   const initialSchD = computeScheduleDTier1(input, ruleset, form8949Result.summary);
@@ -1336,7 +1335,26 @@ export function evaluateTier3ReferenceReturn(
     taxComputationMethod = reg.method;
   }
 
-  // Pass 5: AMT -> Form 1116 FTC (BEFORE Schedule 8812 Credit Limit Worksheet A!)
+  // Pass 5: Form 1116 FTC (on Form 1040 Line 16) -> Form 6251 AMT -> Schedule 8812 Credit Limit Worksheet A
+  const worldwideGrossIncomeDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(line9TotalIncome, form2555.schedule1Line8dExclusionDollars)
+  );
+  const form1116 = computeForm1116Reference({
+    input,
+    ruleset,
+    form2555,
+    taxableIncomeLine15Dollars: line15TaxableIncome,
+    seniorDeductionLine18AddBackDollars: pass3.schedule1APartV.allowableSeniorDeductionDollars,
+    regularTaxBeforeCreditsLine16Dollars: line16Tax,
+    worldwideGrossIncomeDollars,
+    apportionableDeductionsLine3aDollars:
+      pass3.selectedMethod === 'STANDARD'
+        ? addDollars(pass3.line12eDeductionDollars, pass3.line12fNonItemizerCharitableDollars)
+        : pass3.line12eDeductionDollars,
+  });
+  const line20Schedule3NonrefundableCredits = form1116.schedule3Line1ForeignTaxCreditDollars;
+
   const form6251 = computeForm6251Tier2({
     input,
     ruleset,
@@ -1347,27 +1365,13 @@ export function evaluateTier3ReferenceReturn(
     line3aQualifiedDividendsDollars: line3aQualifiedDividends,
     line7aCapitalGainDistributionsDollars: line7aCapitalGainDistributions,
     regularTaxLine16Dollars: line16Tax,
+    form1116,
+    form2555,
+    worldwideGrossIncomeDollars,
   });
   const line17Schedule2PartITax = form6251.amtTaxLine11Dollars;
   const line18TaxPlusSchedule2 = addDollars(line16Tax, line17Schedule2PartITax);
 
-  const form1116 = computeForm1116Reference({
-    input,
-    ruleset,
-    form2555,
-    taxableIncomeLine15Dollars: line15TaxableIncome,
-    seniorDeductionLine18AddBackDollars: pass3.schedule1APartV.allowableSeniorDeductionDollars,
-    regularTaxBeforeCreditsLine18Dollars: line18TaxPlusSchedule2,
-    worldwideGrossIncomeDollars: addDollars(
-      maxDollars(ZERO_DOLLARS, line9TotalIncome),
-      form2555.totalNetExcludedForMagiAndFeitwDollars
-    ),
-    apportionableDeductionsLine3aDollars:
-      pass3.selectedMethod === 'STANDARD'
-        ? addDollars(pass3.line12eDeductionDollars, pass3.line12fNonItemizerCharitableDollars)
-        : pass3.line12eDeductionDollars,
-  });
-  const line20Schedule3NonrefundableCredits = form1116.schedule3Line1ForeignTaxCreditDollars;
   const regularTaxAfterFtcDollars = maxDollars(
     ZERO_DOLLARS,
     subDollars(line18TaxPlusSchedule2, line20Schedule3NonrefundableCredits)
@@ -1389,7 +1393,7 @@ export function evaluateTier3ReferenceReturn(
     subDollars(line18TaxPlusSchedule2, line21TotalCredits)
   );
 
-  // Pass 6: SE, Form 8959, Form 8960 (with Form 2555 Line 13 MAGI add-back)
+  // Pass 6: SE, Form 8959, Form 8960 (with IRC § 1411(d)(1) Form 2555 Line 13 MAGI add-back)
   const form8959 = computeForm8959Tier2({
     input,
     ruleset,
@@ -1409,7 +1413,7 @@ export function evaluateTier3ReferenceReturn(
     form8582: f8582Result.summary,
     scheduleA: pass3.scheduleA,
     netPassiveRentalAndRoyaltiesDollars: netPassiveRentalAndRoyaltiesForNiitDollars,
-    form2555ExcludedDollars: form2555.totalNetExcludedForMagiAndFeitwDollars,
+    form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(form2555),
   });
 
   const sch2Line4 = scheduleSE.totalSelfEmploymentTaxDollars;
@@ -1631,22 +1635,472 @@ export function evaluateTier3ReferenceReturn(
   });
 }
 
-function snapshotFromResult(res: Tier3ReferenceReturnResult): Stratum5ExpectedSnapshot {
-  return {
-    f1040: res.forms.f1040,
-    scheduleB: res.forms.scheduleB,
-    schedule1: res.forms.schedule1,
-    schedule2: res.forms.schedule2,
-    schedule3: res.forms.schedule3,
-    schedule8812: res.forms.schedule8812,
-    form8960: res.forms.form8960,
-    form2555: res.forms.form2555,
-    form1116: res.forms.form1116,
-    form8938: res.forms.form8938,
-    form8606: res.forms.form8606,
-    attachedForms: res.attachedForms,
-    expectedTier3LintCodes: res.tier3LintCodes,
-  };
+// ---------------------------------------------------------------------------
+// Pure-Literal Zero-Arithmetic Expected Snapshot Constructors
+// ---------------------------------------------------------------------------
+
+function makeF1040Expected(fields: {
+  readonly line1aWages?: number;
+  readonly line1zTotalWages?: number;
+  readonly line2aTaxExemptInterest?: number;
+  readonly line2bTaxableInterest?: number;
+  readonly line3aQualifiedDividends?: number;
+  readonly line3bOrdinaryDividends?: number;
+  readonly line4aIraDistributions?: number;
+  readonly line4bTaxableIraDistributions?: number;
+  readonly line5aPensionsAnnuities?: number;
+  readonly line5bTaxablePensionsAnnuities?: number;
+  readonly line7aCapitalGainDistributions?: number;
+  readonly line8AdditionalIncome?: number;
+  readonly line9TotalIncome?: number;
+  readonly line10AdjustmentsToIncome?: number;
+  readonly line11AdjustedGrossIncome?: number;
+  readonly line12eStandardDeduction?: number;
+  readonly line12eDeductionMethod?: 'STANDARD' | 'ITEMIZED';
+  readonly line12fNonItemizerCharitableDeduction?: number;
+  readonly line13aSchedule1APartV?: number;
+  readonly line13bQbiDeduction?: number;
+  readonly line14TotalDeductions?: number;
+  readonly line15TaxableIncome?: number;
+  readonly line16Tax?: number;
+  readonly line17Schedule2PartITax?: number;
+  readonly line18TaxPlusSchedule2?: number;
+  readonly line19ChildTaxCredit?: number;
+  readonly line20Schedule3NonrefundableCredits?: number;
+  readonly line21TotalCredits?: number;
+  readonly line22TaxAfterCredits?: number;
+  readonly line23OtherTaxes?: number;
+  readonly line24TotalTax?: number;
+  readonly line25aWithheldW2?: number;
+  readonly line25bWithheld1099?: number;
+  readonly line25cWithheldOther?: number;
+  readonly line25dTotalWithheld?: number;
+  readonly line26EstimatedTaxPayments?: number;
+  readonly line28AdditionalChildTaxCredit?: number;
+  readonly line31Schedule3Line15Payments?: number;
+  readonly line32TotalOtherPayments?: number;
+  readonly line33TotalPayments?: number;
+  readonly line34Overpaid?: number;
+  readonly line35aRefunded?: number;
+  readonly line37AmountYouOwe?: number;
+  readonly taxComputationMethod: TaxComputationMethod;
+}): ComputedForm1040Tier0 {
+  return Object.freeze({
+    line1aWages: wholeDollars(fields.line1aWages ?? 0),
+    line1zTotalWages: wholeDollars(fields.line1zTotalWages ?? 0),
+    line2aTaxExemptInterest: wholeDollars(fields.line2aTaxExemptInterest ?? 0),
+    line2bTaxableInterest: wholeDollars(fields.line2bTaxableInterest ?? 0),
+    line3aQualifiedDividends: wholeDollars(fields.line3aQualifiedDividends ?? 0),
+    line3bOrdinaryDividends: wholeDollars(fields.line3bOrdinaryDividends ?? 0),
+    line4aIraDistributions: wholeDollars(fields.line4aIraDistributions ?? 0),
+    line4bTaxableIraDistributions: wholeDollars(fields.line4bTaxableIraDistributions ?? 0),
+    line5aPensionsAnnuities: wholeDollars(fields.line5aPensionsAnnuities ?? 0),
+    line5bTaxablePensionsAnnuities: wholeDollars(fields.line5bTaxablePensionsAnnuities ?? 0),
+    line7aCapitalGainDistributions: wholeDollars(fields.line7aCapitalGainDistributions ?? 0),
+    line8AdditionalIncome: wholeDollars(fields.line8AdditionalIncome ?? 0),
+    line9TotalIncome: wholeDollars(fields.line9TotalIncome ?? 0),
+    line10AdjustmentsToIncome: wholeDollars(fields.line10AdjustmentsToIncome ?? 0),
+    line11AdjustedGrossIncome: wholeDollars(fields.line11AdjustedGrossIncome ?? 0),
+    line12eStandardDeduction: wholeDollars(fields.line12eStandardDeduction ?? 0),
+    line12eDeductionMethod: fields.line12eDeductionMethod ?? 'STANDARD',
+    line12fNonItemizerCharitableDeduction: wholeDollars(
+      fields.line12fNonItemizerCharitableDeduction ?? 0
+    ),
+    line13aSchedule1APartV: wholeDollars(fields.line13aSchedule1APartV ?? 0),
+    line13bQbiDeduction: wholeDollars(fields.line13bQbiDeduction ?? 0),
+    line14TotalDeductions: wholeDollars(fields.line14TotalDeductions ?? 0),
+    line15TaxableIncome: wholeDollars(fields.line15TaxableIncome ?? 0),
+    line16Tax: wholeDollars(fields.line16Tax ?? 0),
+    line17Schedule2PartITax: wholeDollars(fields.line17Schedule2PartITax ?? 0),
+    line18TaxPlusSchedule2: wholeDollars(fields.line18TaxPlusSchedule2 ?? 0),
+    line19ChildTaxCredit: wholeDollars(fields.line19ChildTaxCredit ?? 0),
+    line20Schedule3NonrefundableCredits: wholeDollars(
+      fields.line20Schedule3NonrefundableCredits ?? 0
+    ),
+    line21TotalCredits: wholeDollars(fields.line21TotalCredits ?? 0),
+    line22TaxAfterCredits: wholeDollars(fields.line22TaxAfterCredits ?? 0),
+    line23OtherTaxes: wholeDollars(fields.line23OtherTaxes ?? 0),
+    line24TotalTax: wholeDollars(fields.line24TotalTax ?? 0),
+    line25aWithheldW2: wholeDollars(fields.line25aWithheldW2 ?? 0),
+    line25bWithheld1099: wholeDollars(fields.line25bWithheld1099 ?? 0),
+    line25cWithheldOther: wholeDollars(fields.line25cWithheldOther ?? 0),
+    line25dTotalWithheld: wholeDollars(fields.line25dTotalWithheld ?? 0),
+    line26EstimatedTaxPayments: wholeDollars(fields.line26EstimatedTaxPayments ?? 0),
+    line28AdditionalChildTaxCredit: wholeDollars(fields.line28AdditionalChildTaxCredit ?? 0),
+    line31Schedule3Line15Payments: wholeDollars(fields.line31Schedule3Line15Payments ?? 0),
+    line32TotalOtherPayments: wholeDollars(fields.line32TotalOtherPayments ?? 0),
+    line33TotalPayments: wholeDollars(fields.line33TotalPayments ?? 0),
+    line34Overpaid: wholeDollars(fields.line34Overpaid ?? 0),
+    line35aRefunded: wholeDollars(fields.line35aRefunded ?? 0),
+    line37AmountYouOwe: wholeDollars(fields.line37AmountYouOwe ?? 0),
+    taxComputationMethod: fields.taxComputationMethod,
+  });
+}
+
+function makeScheduleBExpected(fields?: {
+  readonly isAttached?: boolean;
+  readonly partITotalInterestDollars?: number;
+  readonly partIITotalDividendsDollars?: number;
+  readonly partIIIHasForeignAccounts?: boolean;
+  readonly partIIIFbarRequired?: boolean;
+  readonly partIIIHasForeignTrust?: boolean;
+}): ComputedScheduleBTier0 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    partITotalInterestDollars: wholeDollars(fields?.partITotalInterestDollars ?? 0),
+    partIITotalDividendsDollars: wholeDollars(fields?.partIITotalDividendsDollars ?? 0),
+    partIIIHasForeignAccounts: fields?.partIIIHasForeignAccounts ?? false,
+    partIIIFbarRequired: fields?.partIIIFbarRequired ?? false,
+    partIIIHasForeignTrust: fields?.partIIIHasForeignTrust ?? false,
+  });
+}
+
+function makeSchedule1Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly line3BusinessIncomeOrLossDollars?: number;
+  readonly line5RentalRealEstateRoyaltiesDollars?: number;
+  readonly line8dForeignEarnedIncomeExclusionDollars?: number;
+  readonly line8fTaxableHsaDistributionsDollars?: number;
+  readonly line10TotalAdditionalIncomeDollars?: number;
+  readonly line13HsaDeductionDollars?: number;
+  readonly line15DeductiblePartOfSeTaxDollars?: number;
+  readonly line16SepSimpleQualifiedPlansDollars?: number;
+  readonly line17SelfEmployedHealthInsuranceDollars?: number;
+  readonly line18EarlyWithdrawalPenaltyDollars?: number;
+  readonly line24jForeignHousingDeductionDollars?: number;
+  readonly line26TotalAdjustmentsDollars?: number;
+}): ComputedSchedule1Tier1 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    line3BusinessIncomeOrLossDollars: wholeDollars(fields?.line3BusinessIncomeOrLossDollars ?? 0),
+    line5RentalRealEstateRoyaltiesDollars: wholeDollars(
+      fields?.line5RentalRealEstateRoyaltiesDollars ?? 0
+    ),
+    line8dForeignEarnedIncomeExclusionDollars: wholeDollars(
+      fields?.line8dForeignEarnedIncomeExclusionDollars ?? 0
+    ),
+    line8fTaxableHsaDistributionsDollars: wholeDollars(
+      fields?.line8fTaxableHsaDistributionsDollars ?? 0
+    ),
+    line10TotalAdditionalIncomeDollars: wholeDollars(
+      fields?.line10TotalAdditionalIncomeDollars ?? 0
+    ),
+    line13HsaDeductionDollars: wholeDollars(fields?.line13HsaDeductionDollars ?? 0),
+    line15DeductiblePartOfSeTaxDollars: wholeDollars(
+      fields?.line15DeductiblePartOfSeTaxDollars ?? 0
+    ),
+    line16SepSimpleQualifiedPlansDollars: wholeDollars(
+      fields?.line16SepSimpleQualifiedPlansDollars ?? 0
+    ),
+    line17SelfEmployedHealthInsuranceDollars: wholeDollars(
+      fields?.line17SelfEmployedHealthInsuranceDollars ?? 0
+    ),
+    line18EarlyWithdrawalPenaltyDollars: wholeDollars(
+      fields?.line18EarlyWithdrawalPenaltyDollars ?? 0
+    ),
+    line24jForeignHousingDeductionDollars: wholeDollars(
+      fields?.line24jForeignHousingDeductionDollars ?? 0
+    ),
+    line26TotalAdjustmentsDollars: wholeDollars(fields?.line26TotalAdjustmentsDollars ?? 0),
+  });
+}
+
+function makeSchedule2Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly line1AmtTaxDollars?: number;
+  readonly line3PartITotalDollars?: number;
+  readonly line4SelfEmploymentTaxDollars?: number;
+  readonly line11AdditionalMedicareTaxDollars?: number;
+  readonly line12NetInvestmentIncomeTaxDollars?: number;
+  readonly line21TotalOtherTaxesDollars?: number;
+}): ComputedSchedule2Tier1 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    line1AmtTaxDollars: wholeDollars(fields?.line1AmtTaxDollars ?? 0),
+    line3PartITotalDollars: wholeDollars(fields?.line3PartITotalDollars ?? 0),
+    line4SelfEmploymentTaxDollars: wholeDollars(fields?.line4SelfEmploymentTaxDollars ?? 0),
+    line11AdditionalMedicareTaxDollars: wholeDollars(
+      fields?.line11AdditionalMedicareTaxDollars ?? 0
+    ),
+    line12NetInvestmentIncomeTaxDollars: wholeDollars(
+      fields?.line12NetInvestmentIncomeTaxDollars ?? 0
+    ),
+    line21TotalOtherTaxesDollars: wholeDollars(fields?.line21TotalOtherTaxesDollars ?? 0),
+  });
+}
+
+function makeSchedule3Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly line1ForeignTaxCreditDollars?: number;
+  readonly line8TotalNonrefundableCreditsDollars?: number;
+  readonly line10ExtensionPaymentDollars?: number;
+  readonly line11ExcessSocialSecurityWithheldDollars?: number;
+  readonly line15TotalOtherPaymentsDollars?: number;
+}): ComputedSchedule3Tier0 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    line1ForeignTaxCreditDollars: wholeDollars(fields?.line1ForeignTaxCreditDollars ?? 0),
+    line8TotalNonrefundableCreditsDollars: wholeDollars(
+      fields?.line8TotalNonrefundableCreditsDollars ?? 0
+    ),
+    line10ExtensionPaymentDollars: wholeDollars(fields?.line10ExtensionPaymentDollars ?? 0),
+    line11ExcessSocialSecurityWithheldDollars: wholeDollars(
+      fields?.line11ExcessSocialSecurityWithheldDollars ?? 0
+    ),
+    line15TotalOtherPaymentsDollars: wholeDollars(fields?.line15TotalOtherPaymentsDollars ?? 0),
+  });
+}
+
+function makeSchedule8812Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly qualifyingChildrenUnder17Count?: number;
+  readonly otherDependentsCount?: number;
+  readonly initialCreditDollars?: number;
+  readonly phaseoutReductionDollars?: number;
+  readonly creditAfterPhaseoutDollars?: number;
+  readonly nonrefundableCreditLine19Dollars?: number;
+  readonly additionalChildTaxCreditLine28Dollars?: number;
+}): ComputedSchedule8812Tier1 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    qualifyingChildrenUnder17Count: fields?.qualifyingChildrenUnder17Count ?? 0,
+    otherDependentsCount: fields?.otherDependentsCount ?? 0,
+    initialCreditDollars: wholeDollars(fields?.initialCreditDollars ?? 0),
+    phaseoutReductionDollars: wholeDollars(fields?.phaseoutReductionDollars ?? 0),
+    creditAfterPhaseoutDollars: wholeDollars(fields?.creditAfterPhaseoutDollars ?? 0),
+    nonrefundableCreditLine19Dollars: wholeDollars(fields?.nonrefundableCreditLine19Dollars ?? 0),
+    additionalChildTaxCreditLine28Dollars: wholeDollars(
+      fields?.additionalChildTaxCreditLine28Dollars ?? 0
+    ),
+  });
+}
+
+function makeForm8960Expected(fields: {
+  readonly isAttached?: boolean;
+  readonly filingThresholdDollars: number;
+  readonly netInvestmentIncomeDollars?: number;
+  readonly magiWithForm2555AddBackDollars: number;
+  readonly excessMagiOverThresholdDollars?: number;
+  readonly taxableNiiBaseDollars?: number;
+  readonly netInvestmentIncomeTaxLine17Dollars?: number;
+}): ComputedForm8960Tier2 {
+  return Object.freeze({
+    isAttached: fields.isAttached ?? false,
+    filingThresholdDollars: wholeDollars(fields.filingThresholdDollars),
+    netInvestmentIncomeDollars: wholeDollars(fields.netInvestmentIncomeDollars ?? 0),
+    magiWithForm2555AddBackDollars: wholeDollars(fields.magiWithForm2555AddBackDollars),
+    excessMagiOverThresholdDollars: wholeDollars(fields.excessMagiOverThresholdDollars ?? 0),
+    taxableNiiBaseDollars: wholeDollars(fields.taxableNiiBaseDollars ?? 0),
+    netInvestmentIncomeTaxLine17Dollars: wholeDollars(
+      fields.netInvestmentIncomeTaxLine17Dollars ?? 0
+    ),
+  });
+}
+
+function makeForm2555Filing(fields: {
+  readonly owner: OwnerRole;
+  readonly qualifies?: boolean;
+  readonly disqualificationReason?: ComputedForm2555IndividualTier3['disqualificationReason'];
+  readonly housingLocalityCd: ComputedForm2555IndividualTier3['housingLocalityCd'];
+  readonly qualifyingDaysInTaxYear: number;
+  readonly proratedMaxExclusionDollars?: number;
+  readonly foreignEarnedIncomeExclusionDollars?: number;
+  readonly proratedHousingBaseDollars?: number;
+  readonly proratedHousingLimitDollars?: number;
+  readonly housingExclusionDollars?: number;
+  readonly housingDeductionDollars?: number;
+  readonly disallowedAllocableDeductionsDollars?: number;
+  readonly netExcludedForeignIncomeDollars?: number;
+}): ComputedForm2555IndividualTier3 {
+  return Object.freeze({
+    owner: fields.owner,
+    qualifies: fields.qualifies ?? true,
+    disqualificationReason: fields.disqualificationReason ?? 'NONE',
+    housingLocalityCd: fields.housingLocalityCd,
+    qualifyingDaysInTaxYear: fields.qualifyingDaysInTaxYear,
+    proratedMaxExclusionDollars: wholeDollars(fields.proratedMaxExclusionDollars ?? 0),
+    foreignEarnedIncomeExclusionDollars: wholeDollars(
+      fields.foreignEarnedIncomeExclusionDollars ?? 0
+    ),
+    proratedHousingBaseDollars: wholeDollars(fields.proratedHousingBaseDollars ?? 0),
+    proratedHousingLimitDollars: wholeDollars(fields.proratedHousingLimitDollars ?? 0),
+    housingExclusionDollars: wholeDollars(fields.housingExclusionDollars ?? 0),
+    housingDeductionDollars: wholeDollars(fields.housingDeductionDollars ?? 0),
+    disallowedAllocableDeductionsDollars: wholeDollars(
+      fields.disallowedAllocableDeductionsDollars ?? 0
+    ),
+    netExcludedForeignIncomeDollars: wholeDollars(fields.netExcludedForeignIncomeDollars ?? 0),
+  });
+}
+
+function makeForm2555Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly filings?: readonly ComputedForm2555IndividualTier3[];
+  readonly schedule1Line8dExclusionDollars?: number;
+  readonly schedule1Line24jHousingDeductionDollars?: number;
+  readonly totalNetExcludedForMagiAndFeitwDollars?: number;
+  readonly barsRefundableActc?: boolean;
+}): ComputedForm2555Tier3 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    filings: Object.freeze([...(fields?.filings ?? [])]),
+    schedule1Line8dExclusionDollars: wholeDollars(fields?.schedule1Line8dExclusionDollars ?? 0),
+    schedule1Line24jHousingDeductionDollars: wholeDollars(
+      fields?.schedule1Line24jHousingDeductionDollars ?? 0
+    ),
+    totalNetExcludedForMagiAndFeitwDollars: wholeDollars(
+      fields?.totalNetExcludedForMagiAndFeitwDollars ?? 0
+    ),
+    barsRefundableActc: fields?.barsRefundableActc ?? false,
+  });
+}
+
+function makeForm1116Basket(fields: {
+  readonly incomeCategoryCd: ComputedForm1116BasketTier3['incomeCategoryCd'];
+  readonly grossForeignIncomeDollars?: number;
+  readonly allocableDeductionsDollars?: number;
+  readonly foreignTaxableIncomeDollars?: number;
+  readonly rawForeignTaxesPaidDollars?: number;
+  readonly form2555DisallowedTaxesDollars?: number;
+  readonly sec901jSanctionedDisallowedTaxesDollars?: number;
+  readonly creditableCurrentTaxesDollars?: number;
+  readonly priorCarryoverAvailableDollars?: number;
+  readonly priorCarryoverAppliedDollars?: number;
+  readonly expiredCarryoverDollars?: number;
+  readonly worldwideDenominatorLine18Dollars?: number;
+  readonly ftcLimitationDollars?: number;
+  readonly allowableBasketCreditDollars?: number;
+  readonly carryforwardOutDollars?: number;
+}): ComputedForm1116BasketTier3 {
+  return Object.freeze({
+    incomeCategoryCd: fields.incomeCategoryCd,
+    grossForeignIncomeDollars: wholeDollars(fields.grossForeignIncomeDollars ?? 0),
+    allocableDeductionsDollars: wholeDollars(fields.allocableDeductionsDollars ?? 0),
+    foreignTaxableIncomeDollars: wholeDollars(fields.foreignTaxableIncomeDollars ?? 0),
+    rawForeignTaxesPaidDollars: wholeDollars(fields.rawForeignTaxesPaidDollars ?? 0),
+    form2555DisallowedTaxesDollars: wholeDollars(fields.form2555DisallowedTaxesDollars ?? 0),
+    sec901jSanctionedDisallowedTaxesDollars: wholeDollars(
+      fields.sec901jSanctionedDisallowedTaxesDollars ?? 0
+    ),
+    creditableCurrentTaxesDollars: wholeDollars(fields.creditableCurrentTaxesDollars ?? 0),
+    priorCarryoverAvailableDollars: wholeDollars(fields.priorCarryoverAvailableDollars ?? 0),
+    priorCarryoverAppliedDollars: wholeDollars(fields.priorCarryoverAppliedDollars ?? 0),
+    expiredCarryoverDollars: wholeDollars(fields.expiredCarryoverDollars ?? 0),
+    worldwideDenominatorLine18Dollars: wholeDollars(fields.worldwideDenominatorLine18Dollars ?? 0),
+    ftcLimitationDollars: wholeDollars(fields.ftcLimitationDollars ?? 0),
+    allowableBasketCreditDollars: wholeDollars(fields.allowableBasketCreditDollars ?? 0),
+    carryforwardOutDollars: wholeDollars(fields.carryforwardOutDollars ?? 0),
+  });
+}
+
+function makeForm1116Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly usedSec904jDirectCreditBypass?: boolean;
+  readonly deductionInsteadOfCreditApplied?: boolean;
+  readonly schedule3Line1ForeignTaxCreditDollars?: number;
+  readonly totalCreditableForeignTaxDollars?: number;
+  readonly totalExcessCreditCarryforwardOutDollars?: number;
+  readonly seniorDeductionLine18AddBackDollars?: number;
+  readonly baskets?: readonly ComputedForm1116BasketTier3[];
+}): ComputedForm1116Tier3 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    usedSec904jDirectCreditBypass: fields?.usedSec904jDirectCreditBypass ?? false,
+    deductionInsteadOfCreditApplied: fields?.deductionInsteadOfCreditApplied ?? false,
+    schedule3Line1ForeignTaxCreditDollars: wholeDollars(
+      fields?.schedule3Line1ForeignTaxCreditDollars ?? 0
+    ),
+    totalCreditableForeignTaxDollars: wholeDollars(fields?.totalCreditableForeignTaxDollars ?? 0),
+    totalExcessCreditCarryforwardOutDollars: wholeDollars(
+      fields?.totalExcessCreditCarryforwardOutDollars ?? 0
+    ),
+    seniorDeductionLine18AddBackDollars: wholeDollars(
+      fields?.seniorDeductionLine18AddBackDollars ?? 0
+    ),
+    baskets: Object.freeze([...(fields?.baskets ?? [])]),
+  });
+}
+
+function makeForm8938Expected(fields: {
+  readonly isAttached?: boolean;
+  readonly abroadThresholdApplied?: boolean;
+  readonly totalMaxValueDollars?: number;
+  readonly totalYearEndValueDollars?: number;
+  readonly thresholdYearEndDollars: number;
+  readonly thresholdAnyDayDollars: number;
+  readonly requiresFbarWarning?: boolean;
+  readonly partIDepositAndCustodialCount?: number;
+  readonly partIIOtherAssetsCount?: number;
+  readonly partIIITotalTaxItemsDollars?: number;
+}): ComputedForm8938Tier3 {
+  return Object.freeze({
+    isAttached: fields.isAttached ?? false,
+    abroadThresholdApplied: fields.abroadThresholdApplied ?? false,
+    totalMaxValueDollars: wholeDollars(fields.totalMaxValueDollars ?? 0),
+    totalYearEndValueDollars: wholeDollars(fields.totalYearEndValueDollars ?? 0),
+    thresholdYearEndDollars: wholeDollars(fields.thresholdYearEndDollars),
+    thresholdAnyDayDollars: wholeDollars(fields.thresholdAnyDayDollars),
+    requiresFbarWarning: fields.requiresFbarWarning ?? false,
+    partIDepositAndCustodialCount: fields.partIDepositAndCustodialCount ?? 0,
+    partIIOtherAssetsCount: fields.partIIOtherAssetsCount ?? 0,
+    partIIITotalTaxItemsDollars: wholeDollars(fields.partIIITotalTaxItemsDollars ?? 0),
+  });
+}
+
+function makeForm8606Filing(fields: {
+  readonly owner: OwnerRole;
+  readonly nondeductibleContributionsDollars?: number;
+  readonly priorYearTotalBasisDollars?: number;
+  readonly totalBasisAvailableDollars?: number;
+  readonly yearEndTradSepSimpleValueDollars?: number;
+  readonly totalDistributionsAndConversionsDollars?: number;
+  readonly line10NontaxableRatioScaled100k?: number;
+  readonly nontaxablePortionOfDistributionsAndConversionsDollars?: number;
+  readonly taxableIraDistributionsAdditionDollars?: number;
+  readonly taxableRothConversionDollars?: number;
+  readonly endingBasisCarryforwardDollars?: number;
+  readonly annualIraContributionLimitDollars?: number;
+  readonly excessNondeductibleContributionDollars?: number;
+}): ComputedForm8606IndividualTier3 {
+  return Object.freeze({
+    owner: fields.owner,
+    nondeductibleContributionsDollars: wholeDollars(fields.nondeductibleContributionsDollars ?? 0),
+    priorYearTotalBasisDollars: wholeDollars(fields.priorYearTotalBasisDollars ?? 0),
+    totalBasisAvailableDollars: wholeDollars(fields.totalBasisAvailableDollars ?? 0),
+    yearEndTradSepSimpleValueDollars: wholeDollars(fields.yearEndTradSepSimpleValueDollars ?? 0),
+    totalDistributionsAndConversionsDollars: wholeDollars(
+      fields.totalDistributionsAndConversionsDollars ?? 0
+    ),
+    line10NontaxableRatioScaled100k: fields.line10NontaxableRatioScaled100k ?? 0,
+    nontaxablePortionOfDistributionsAndConversionsDollars: wholeDollars(
+      fields.nontaxablePortionOfDistributionsAndConversionsDollars ?? 0
+    ),
+    taxableIraDistributionsAdditionDollars: wholeDollars(
+      fields.taxableIraDistributionsAdditionDollars ?? 0
+    ),
+    taxableRothConversionDollars: wholeDollars(fields.taxableRothConversionDollars ?? 0),
+    endingBasisCarryforwardDollars: wholeDollars(fields.endingBasisCarryforwardDollars ?? 0),
+    annualIraContributionLimitDollars: wholeDollars(fields.annualIraContributionLimitDollars ?? 0),
+    excessNondeductibleContributionDollars: wholeDollars(
+      fields.excessNondeductibleContributionDollars ?? 0
+    ),
+  });
+}
+
+function makeForm8606Expected(fields?: {
+  readonly isAttached?: boolean;
+  readonly filings?: readonly ComputedForm8606IndividualTier3[];
+  readonly totalTaxableIraAdditionDollars?: number;
+  readonly totalEndingBasisCarryforwardDollars?: number;
+}): ComputedForm8606Tier3 {
+  return Object.freeze({
+    isAttached: fields?.isAttached ?? false,
+    filings: Object.freeze([...(fields?.filings ?? [])]),
+    totalTaxableIraAdditionDollars: wholeDollars(fields?.totalTaxableIraAdditionDollars ?? 0),
+    totalEndingBasisCarryforwardDollars: wholeDollars(
+      fields?.totalEndingBasisCarryforwardDollars ?? 0
+    ),
+  });
 }
 
 function makeForeignW2(params: {
@@ -1700,13 +2154,13 @@ function buildCase(params: {
   readonly description: string;
   readonly authorityCitation: string;
   readonly raw: TaxIRReturnInputRaw;
+  readonly expected: Stratum5ExpectedSnapshot;
 }): Stratum5GoldenCase {
   const input = TaxIRReturnInputSchema.parse({
     schemaVersion: SCHEMA_VERSION,
     ...params.raw,
     taxYear: params.taxYear,
   });
-  const evaluated = evaluateTier3ReferenceReturn(input);
   return {
     id: params.id,
     stratum: 5,
@@ -1716,7 +2170,7 @@ function buildCase(params: {
     description: params.description,
     authorityCitation: params.authorityCitation,
     input,
-    expected: snapshotFromResult(evaluated),
+    expected: params.expected,
   };
 }
 
@@ -1732,7 +2186,7 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
     title: 'Full-Year FEIE ($132,900) + Standard Housing + FEITW Stacking',
     description:
       'Single expatriate with $180,000 foreign wages and $35,000 qualified housing expenses (standard $21,264 base / $39,870 cap -> $13,736 housing exclusion + $132,900 FEIE = $146,636 excluded) stacked via FEITW.',
-    authorityCitation: 'IRC § 911(a)–(f); Rev. Proc. 2025-32 § 3.38; IRS Notice 2026-25',
+    authorityCitation: 'IRC § 911(a)–(f); Rev. Proc. 2025-32 § 4.39; IRS Notice 2026-25',
     raw: {
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
       income: {
@@ -1754,6 +2208,69 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           claimsHousingExclusionOrDeductionInd: true,
         },
       ],
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 180_000,
+        line1zTotalWages: 180_000,
+        line8AdditionalIncome: -146_636,
+        line9TotalIncome: 33_364,
+        line11AdjustedGrossIncome: 33_364,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 17_264,
+        line16Tax: 4_143,
+        line18TaxPlusSchedule2: 4_143,
+        line22TaxAfterCredits: 4_143,
+        line24TotalTax: 4_143,
+        line25aWithheldW2: 8_000,
+        line25dTotalWithheld: 8_000,
+        line33TotalPayments: 8_000,
+        line34Overpaid: 3_857,
+        line35aRefunded: 3_857,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -146_636,
+        line10TotalAdditionalIncomeDollars: -146_636,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 166_264,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -146_636,
+        totalNetExcludedForMagiAndFeitwDollars: 146_636,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            housingExclusionDollars: 13_736,
+            netExcludedForeignIncomeDollars: 146_636,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
     },
   }),
   buildCase({
@@ -1786,6 +2303,69 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           claimsHousingExclusionOrDeductionInd: true,
         },
       ],
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 165_000,
+        line1zTotalWages: 165_000,
+        line8AdditionalIncome: -138_264,
+        line9TotalIncome: 26_736,
+        line11AdjustedGrossIncome: 26_736,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 10_636,
+        line16Tax: 2_553,
+        line18TaxPlusSchedule2: 2_553,
+        line22TaxAfterCredits: 2_553,
+        line24TotalTax: 2_553,
+        line25aWithheldW2: 12_000,
+        line25dTotalWithheld: 12_000,
+        line33TotalPayments: 12_000,
+        line34Overpaid: 9_447,
+        line35aRefunded: 9_447,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -138_264,
+        line10TotalAdditionalIncomeDollars: -138_264,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 128_687,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -138_264,
+        totalNetExcludedForMagiAndFeitwDollars: 138_264,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'GB_LONDON',
+            qualifyingDaysInTaxYear: 280,
+            proratedMaxExclusionDollars: 101_951,
+            foreignEarnedIncomeExclusionDollars: 101_951,
+            proratedHousingBaseDollars: 16_312,
+            proratedHousingLimitDollars: 52_625,
+            housingExclusionDollars: 36_313,
+            netExcludedForeignIncomeDollars: 138_264,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
     },
   }),
   buildCase({
@@ -1838,6 +2418,80 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         },
       ],
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 350_000,
+        line1zTotalWages: 350_000,
+        line8AdditionalIncome: -311_754,
+        line9TotalIncome: 38_246,
+        line11AdjustedGrossIncome: 38_246,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 6_046,
+        line16Tax: 1_451,
+        line18TaxPlusSchedule2: 1_451,
+        line22TaxAfterCredits: 1_451,
+        line24TotalTax: 1_451,
+        line25aWithheldW2: 10_000,
+        line25dTotalWithheld: 10_000,
+        line33TotalPayments: 10_000,
+        line34Overpaid: 8_549,
+        line35aRefunded: 8_549,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -311_754,
+        line10TotalAdditionalIncomeDollars: -311_754,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        magiWithForm2555AddBackDollars: 304_046,
+        excessMagiOverThresholdDollars: 54_046,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -311_754,
+        totalNetExcludedForMagiAndFeitwDollars: 311_754,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'CH_ZURICH',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 67_218,
+            housingExclusionDollars: 45_954,
+            netExcludedForeignIncomeDollars: 178_854,
+          }),
+          makeForm2555Filing({
+            owner: 'SPOUSE',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            netExcludedForeignIncomeDollars: 132_900,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 400_000,
+        thresholdAnyDayDollars: 600_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
+    },
   }),
   buildCase({
     id: 'S5-04',
@@ -1873,6 +2527,66 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           claimsHousingExclusionOrDeductionInd: false,
         },
       ],
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 132_900,
+        line1zTotalWages: 132_900,
+        line7aCapitalGainDistributions: 40_000,
+        line8AdditionalIncome: -132_900,
+        line9TotalIncome: 40_000,
+        line11AdjustedGrossIncome: 40_000,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 23_900,
+        line16Tax: 3_585,
+        line18TaxPlusSchedule2: 3_585,
+        line22TaxAfterCredits: 3_585,
+        line24TotalTax: 3_585,
+        line37AmountYouOwe: 3_585,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -132_900,
+        line10TotalAdditionalIncomeDollars: -132_900,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        netInvestmentIncomeDollars: 40_000,
+        magiWithForm2555AddBackDollars: 172_900,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -132_900,
+        totalNetExcludedForMagiAndFeitwDollars: 132_900,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            netExcludedForeignIncomeDollars: 132_900,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
     },
   }),
   buildCase({
@@ -1914,6 +2628,75 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         },
       ],
     },
+    // Backlog note (M7): IRC § 199A(c)(3)(A)(i) restricts QBI to US-ECI only; ScheduleC currently
+    // has no `isForeignBusinessInd` leaf (schema locked at 364 leaves), so Form 8995 computes $479 QBI
+    // (20% of $2,394 TI before QBI) -> TI $1,915, Line 16 tax $460.
+    expected: {
+      f1040: makeF1040Expected({
+        line8AdditionalIncome: 37_100,
+        line9TotalIncome: 37_100,
+        line10AdjustmentsToIncome: 18_606,
+        line11AdjustedGrossIncome: 18_494,
+        line12eStandardDeduction: 16_100,
+        line13bQbiDeduction: 479,
+        line14TotalDeductions: 16_579,
+        line15TaxableIncome: 1_915,
+        line16Tax: 460,
+        line18TaxPlusSchedule2: 460,
+        line22TaxAfterCredits: 460,
+        line24TotalTax: 460,
+        line37AmountYouOwe: 460,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line3BusinessIncomeOrLossDollars: 170_000,
+        line8dForeignEarnedIncomeExclusionDollars: -132_900,
+        line10TotalAdditionalIncomeDollars: 37_100,
+        line24jForeignHousingDeductionDollars: 18_606,
+        line26TotalAdjustmentsDollars: 18_606,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 151_394,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -132_900,
+        schedule1Line24jHousingDeductionDollars: 18_606,
+        totalNetExcludedForMagiAndFeitwDollars: 151_506,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            housingDeductionDollars: 18_606,
+            netExcludedForeignIncomeDollars: 151_506,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'SCH_C', 'F8995', 'F2555'],
+      expectedTier3LintCodes: [
+        'INFO_FORM_2555_FEITW_STACKING_APPLIED',
+        'INFO_TOTALIZATION_SE_EXEMPTION_APPLIED',
+      ],
+    },
   }),
   buildCase({
     id: 'S5-06',
@@ -1952,6 +2735,61 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           },
         ],
       },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 140_000,
+        line1zTotalWages: 140_000,
+        line3aQualifiedDividends: 4_000,
+        line3bOrdinaryDividends: 4_000,
+        line9TotalIncome: 144_000,
+        line11AdjustedGrossIncome: 144_000,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 111_800,
+        line16Tax: 13_740,
+        line18TaxPlusSchedule2: 13_740,
+        line20Schedule3NonrefundableCredits: 550,
+        line21TotalCredits: 550,
+        line22TaxAfterCredits: 13_190,
+        line24TotalTax: 13_190,
+        line25aWithheldW2: 14_000,
+        line25dTotalWithheld: 14_000,
+        line33TotalPayments: 14_000,
+        line34Overpaid: 810,
+        line35aRefunded: 810,
+        taxComputationMethod: 'QDCGTW',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partIITotalDividendsDollars: 4_000,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 550,
+        line8TotalNonrefundableCreditsDollars: 550,
+      }),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        netInvestmentIncomeDollars: 4_000,
+        magiWithForm2555AddBackDollars: 144_000,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected({
+        usedSec904jDirectCreditBypass: true,
+        schedule3Line1ForeignTaxCreditDollars: 550,
+        totalCreditableForeignTaxDollars: 550,
+      }),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 100_000,
+        thresholdAnyDayDollars: 150_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'SCH_3'],
+      expectedTier3LintCodes: ['INFO_FORM_1116_SEC904J_DIRECT_BYPASS'],
     },
   }),
   buildCase({
@@ -2011,6 +2849,98 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         ],
       },
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 180_000,
+        line1zTotalWages: 180_000,
+        line3bOrdinaryDividends: 10_000,
+        line9TotalIncome: 190_000,
+        line11AdjustedGrossIncome: 190_000,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 173_900,
+        line16Tax: 34_334,
+        line18TaxPlusSchedule2: 34_334,
+        line20Schedule3NonrefundableCredits: 12_342,
+        line21TotalCredits: 12_342,
+        line22TaxAfterCredits: 21_992,
+        line24TotalTax: 21_992,
+        line25aWithheldW2: 28_000,
+        line25dTotalWithheld: 28_000,
+        line33TotalPayments: 28_000,
+        line34Overpaid: 6_008,
+        line35aRefunded: 6_008,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partIITotalDividendsDollars: 10_000,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 12_342,
+        line8TotalNonrefundableCreditsDollars: 12_342,
+      }),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        netInvestmentIncomeDollars: 10_000,
+        magiWithForm2555AddBackDollars: 190_000,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        schedule3Line1ForeignTaxCreditDollars: 12_342,
+        totalCreditableForeignTaxDollars: 16_500,
+        totalExcessCreditCarryforwardOutDollars: 4_158,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'GENERAL',
+            grossForeignIncomeDollars: 40_000,
+            allocableDeductionsDollars: 3_389,
+            foreignTaxableIncomeDollars: 36_611,
+            rawForeignTaxesPaidDollars: 8_000,
+            creditableCurrentTaxesDollars: 8_000,
+            worldwideDenominatorLine18Dollars: 173_900,
+            ftcLimitationDollars: 7_228,
+            allowableBasketCreditDollars: 7_228,
+            carryforwardOutDollars: 772,
+          }),
+          makeForm1116Basket({
+            incomeCategoryCd: 'PASSIVE',
+            grossForeignIncomeDollars: 10_000,
+            allocableDeductionsDollars: 847,
+            foreignTaxableIncomeDollars: 9_153,
+            rawForeignTaxesPaidDollars: 1_500,
+            creditableCurrentTaxesDollars: 1_500,
+            worldwideDenominatorLine18Dollars: 173_900,
+            ftcLimitationDollars: 1_807,
+            allowableBasketCreditDollars: 1_500,
+          }),
+          makeForm1116Basket({
+            incomeCategoryCd: 'FOREIGN_BRANCH',
+            grossForeignIncomeDollars: 20_000,
+            allocableDeductionsDollars: 1_695,
+            foreignTaxableIncomeDollars: 18_305,
+            rawForeignTaxesPaidDollars: 7_000,
+            creditableCurrentTaxesDollars: 7_000,
+            worldwideDenominatorLine18Dollars: 173_900,
+            ftcLimitationDollars: 3_614,
+            allowableBasketCreditDollars: 3_614,
+            carryforwardOutDollars: 3_386,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 50_000,
+        thresholdAnyDayDollars: 75_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'SCH_3', 'F1116'],
+      expectedTier3LintCodes: ['INFO_FORM_1116_CARRYOVER_GENERATED'],
+    },
   }),
   buildCase({
     id: 'S5-08',
@@ -2055,6 +2985,91 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         ],
       },
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 200_000,
+        line1zTotalWages: 200_000,
+        line8AdditionalIncome: -132_900,
+        line9TotalIncome: 67_100,
+        line11AdjustedGrossIncome: 67_100,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 51_000,
+        line16Tax: 12_240,
+        line18TaxPlusSchedule2: 12_240,
+        line20Schedule3NonrefundableCredits: 12_240,
+        line21TotalCredits: 12_240,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -132_900,
+        line10TotalAdditionalIncomeDollars: -132_900,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 12_240,
+        line8TotalNonrefundableCreditsDollars: 12_240,
+      }),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 200_000,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -132_900,
+        totalNetExcludedForMagiAndFeitwDollars: 132_900,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            netExcludedForeignIncomeDollars: 132_900,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        schedule3Line1ForeignTaxCreditDollars: 12_240,
+        totalCreditableForeignTaxDollars: 16_775,
+        totalExcessCreditCarryforwardOutDollars: 4_535,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'GENERAL',
+            grossForeignIncomeDollars: 67_100,
+            allocableDeductionsDollars: 16_100,
+            foreignTaxableIncomeDollars: 51_000,
+            rawForeignTaxesPaidDollars: 50_000,
+            form2555DisallowedTaxesDollars: 33_225,
+            creditableCurrentTaxesDollars: 16_775,
+            worldwideDenominatorLine18Dollars: 51_000,
+            ftcLimitationDollars: 12_240,
+            allowableBasketCreditDollars: 12_240,
+            carryforwardOutDollars: 4_535,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_3', 'SCH_1', 'F2555', 'F1116'],
+      expectedTier3LintCodes: [
+        'INFO_FORM_2555_FEITW_STACKING_APPLIED',
+        'INFO_FORM_1116_FORM2555_SCALEDOWN_APPLIED',
+        'INFO_FORM_1116_CARRYOVER_GENERATED',
+      ],
+    },
   }),
   buildCase({
     id: 'S5-09',
@@ -2092,6 +3107,77 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         ],
       },
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 60_000,
+        line1zTotalWages: 60_000,
+        line3bOrdinaryDividends: 15_000,
+        line9TotalIncome: 75_000,
+        line11AdjustedGrossIncome: 75_000,
+        line12eStandardDeduction: 18_150,
+        line13aSchedule1APartV: 6_000,
+        line14TotalDeductions: 24_150,
+        line15TaxableIncome: 50_850,
+        line16Tax: 5_905,
+        line18TaxPlusSchedule2: 5_905,
+        line20Schedule3NonrefundableCredits: 1_181,
+        line21TotalCredits: 1_181,
+        line22TaxAfterCredits: 4_724,
+        line24TotalTax: 4_724,
+        line25aWithheldW2: 6_000,
+        line25dTotalWithheld: 6_000,
+        line33TotalPayments: 6_000,
+        line34Overpaid: 1_276,
+        line35aRefunded: 1_276,
+        taxComputationMethod: 'TAX_TABLE',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partIITotalDividendsDollars: 15_000,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 1_181,
+        line8TotalNonrefundableCreditsDollars: 1_181,
+      }),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        netInvestmentIncomeDollars: 15_000,
+        magiWithForm2555AddBackDollars: 75_000,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        schedule3Line1ForeignTaxCreditDollars: 1_181,
+        totalCreditableForeignTaxDollars: 2_250,
+        totalExcessCreditCarryforwardOutDollars: 1_069,
+        seniorDeductionLine18AddBackDollars: 6_000,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'PASSIVE',
+            grossForeignIncomeDollars: 15_000,
+            allocableDeductionsDollars: 3_630,
+            foreignTaxableIncomeDollars: 11_370,
+            rawForeignTaxesPaidDollars: 2_250,
+            creditableCurrentTaxesDollars: 2_250,
+            worldwideDenominatorLine18Dollars: 56_850,
+            ftcLimitationDollars: 1_181,
+            allowableBasketCreditDollars: 1_181,
+            carryforwardOutDollars: 1_069,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 50_000,
+        thresholdAnyDayDollars: 75_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'SCH_3', 'SCH_1A', 'F1116'],
+      expectedTier3LintCodes: ['INFO_FORM_1116_CARRYOVER_GENERATED'],
+    },
   }),
   buildCase({
     id: 'S5-10',
@@ -2125,6 +3211,73 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           },
         ],
       },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 150_000,
+        line1zTotalWages: 150_000,
+        line9TotalIncome: 150_000,
+        line11AdjustedGrossIncome: 150_000,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line15TaxableIncome: 133_900,
+        line16Tax: 24_734,
+        line18TaxPlusSchedule2: 24_734,
+        line20Schedule3NonrefundableCredits: 4_122,
+        line21TotalCredits: 4_122,
+        line22TaxAfterCredits: 20_612,
+        line24TotalTax: 20_612,
+        line25aWithheldW2: 25_000,
+        line25dTotalWithheld: 25_000,
+        line33TotalPayments: 25_000,
+        line34Overpaid: 4_388,
+        line35aRefunded: 4_388,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 4_122,
+        line8TotalNonrefundableCreditsDollars: 4_122,
+      }),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 150_000,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        schedule3Line1ForeignTaxCreditDollars: 4_122,
+        totalCreditableForeignTaxDollars: 2_000,
+        totalExcessCreditCarryforwardOutDollars: 2_378,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'GENERAL',
+            grossForeignIncomeDollars: 25_000,
+            allocableDeductionsDollars: 2_683,
+            foreignTaxableIncomeDollars: 22_317,
+            rawForeignTaxesPaidDollars: 2_000,
+            creditableCurrentTaxesDollars: 2_000,
+            priorCarryoverAvailableDollars: 4_500,
+            priorCarryoverAppliedDollars: 2_122,
+            expiredCarryoverDollars: 2_000,
+            worldwideDenominatorLine18Dollars: 133_900,
+            ftcLimitationDollars: 4_122,
+            allowableBasketCreditDollars: 4_122,
+            carryforwardOutDollars: 2_378,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 50_000,
+        thresholdAnyDayDollars: 75_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_3', 'F1116'],
+      expectedTier3LintCodes: ['INFO_FORM_1116_CARRYOVER_GENERATED'],
     },
   }),
   buildCase({
@@ -2177,6 +3330,78 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           },
         ],
       },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 75_000,
+        line1zTotalWages: 75_000,
+        line9TotalIncome: 75_000,
+        line11AdjustedGrossIncome: 75_000,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 42_800,
+        line16Tax: 4_643,
+        line18TaxPlusSchedule2: 4_643,
+        line19ChildTaxCredit: 1_857,
+        line20Schedule3NonrefundableCredits: 2_786,
+        line21TotalCredits: 4_643,
+        line25aWithheldW2: 4_000,
+        line25dTotalWithheld: 4_000,
+        line28AdditionalChildTaxCredit: 2_543,
+        line32TotalOtherPayments: 2_543,
+        line33TotalPayments: 6_543,
+        line34Overpaid: 6_543,
+        line35aRefunded: 6_543,
+        taxComputationMethod: 'TAX_TABLE',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected({
+        isAttached: true,
+        line1ForeignTaxCreditDollars: 2_786,
+        line8TotalNonrefundableCreditsDollars: 2_786,
+      }),
+      schedule8812: makeSchedule8812Expected({
+        isAttached: true,
+        qualifyingChildrenUnder17Count: 2,
+        initialCreditDollars: 4_400,
+        creditAfterPhaseoutDollars: 4_400,
+        nonrefundableCreditLine19Dollars: 1_857,
+        additionalChildTaxCreditLine28Dollars: 2_543,
+      }),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        magiWithForm2555AddBackDollars: 75_000,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        schedule3Line1ForeignTaxCreditDollars: 2_786,
+        totalCreditableForeignTaxDollars: 3_000,
+        totalExcessCreditCarryforwardOutDollars: 214,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'GENERAL',
+            grossForeignIncomeDollars: 45_000,
+            allocableDeductionsDollars: 19_320,
+            foreignTaxableIncomeDollars: 25_680,
+            rawForeignTaxesPaidDollars: 3_000,
+            creditableCurrentTaxesDollars: 3_000,
+            worldwideDenominatorLine18Dollars: 42_800,
+            ftcLimitationDollars: 2_786,
+            allowableBasketCreditDollars: 2_786,
+            carryforwardOutDollars: 214,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 100_000,
+        thresholdAnyDayDollars: 150_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_3', 'SCH_8812', 'F1116'],
+      expectedTier3LintCodes: ['INFO_FORM_1116_CARRYOVER_GENERATED'],
     },
   }),
   buildCase({
@@ -2258,6 +3483,104 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         ],
       },
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 265_800,
+        line1zTotalWages: 265_800,
+        line2bTaxableInterest: 30_000,
+        line8AdditionalIncome: -265_800,
+        line9TotalIncome: 30_000,
+        line11AdjustedGrossIncome: 30_000,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line23OtherTaxes: 1_140,
+        line24TotalTax: 1_140,
+        line37AmountYouOwe: 1_140,
+        taxComputationMethod: 'TAX_TABLE',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partITotalInterestDollars: 30_000,
+      }),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -265_800,
+        line10TotalAdditionalIncomeDollars: -265_800,
+      }),
+      schedule2: makeSchedule2Expected({
+        isAttached: true,
+        line12NetInvestmentIncomeTaxDollars: 1_140,
+        line21TotalOtherTaxesDollars: 1_140,
+      }),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected({
+        isAttached: true,
+        qualifyingChildrenUnder17Count: 1,
+        initialCreditDollars: 2_200,
+        creditAfterPhaseoutDollars: 2_200,
+      }),
+      form8960: makeForm8960Expected({
+        isAttached: true,
+        filingThresholdDollars: 250_000,
+        netInvestmentIncomeDollars: 30_000,
+        magiWithForm2555AddBackDollars: 295_800,
+        excessMagiOverThresholdDollars: 45_800,
+        taxableNiiBaseDollars: 30_000,
+        netInvestmentIncomeTaxLine17Dollars: 1_140,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -265_800,
+        totalNetExcludedForMagiAndFeitwDollars: 265_800,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            netExcludedForeignIncomeDollars: 132_900,
+          }),
+          makeForm2555Filing({
+            owner: 'SPOUSE',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            netExcludedForeignIncomeDollars: 132_900,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected({
+        isAttached: true,
+        totalCreditableForeignTaxDollars: 10_000,
+        totalExcessCreditCarryforwardOutDollars: 10_000,
+        baskets: [
+          makeForm1116Basket({
+            incomeCategoryCd: 'PASSIVE',
+            grossForeignIncomeDollars: 30_000,
+            allocableDeductionsDollars: 3_266,
+            foreignTaxableIncomeDollars: 26_734,
+            rawForeignTaxesPaidDollars: 10_000,
+            creditableCurrentTaxesDollars: 10_000,
+            carryforwardOutDollars: 10_000,
+          }),
+        ],
+      }),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 400_000,
+        thresholdAnyDayDollars: 600_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'SCH_1', 'SCH_2', 'SCH_8812', 'F8960', 'F2555', 'F1116'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_ACTC_BARRED', 'INFO_FORM_1116_CARRYOVER_GENERATED'],
+    },
   }),
   buildCase({
     id: 'S5-13',
@@ -2303,6 +3626,61 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
           },
         ],
       },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 160_000,
+        line1zTotalWages: 160_000,
+        line2bTaxableInterest: 2_400,
+        line3bOrdinaryDividends: 1_800,
+        line9TotalIncome: 164_200,
+        line11AdjustedGrossIncome: 164_200,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 132_000,
+        line16Tax: 18_464,
+        line18TaxPlusSchedule2: 18_464,
+        line22TaxAfterCredits: 18_464,
+        line24TotalTax: 18_464,
+        line25aWithheldW2: 20_000,
+        line25dTotalWithheld: 20_000,
+        line33TotalPayments: 20_000,
+        line34Overpaid: 1_536,
+        line35aRefunded: 1_536,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partITotalInterestDollars: 2_400,
+        partIITotalDividendsDollars: 1_800,
+        partIIIHasForeignAccounts: true,
+        partIIIFbarRequired: true,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        netInvestmentIncomeDollars: 4_200,
+        magiWithForm2555AddBackDollars: 164_200,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        isAttached: true,
+        totalMaxValueDollars: 210_000,
+        totalYearEndValueDollars: 150_000,
+        thresholdYearEndDollars: 100_000,
+        thresholdAnyDayDollars: 150_000,
+        requiresFbarWarning: true,
+        partIDepositAndCustodialCount: 1,
+        partIIOtherAssetsCount: 1,
+        partIIITotalTaxItemsDollars: 4_200,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'F8938'],
+      expectedTier3LintCodes: ['INFO_FORM_8938_THRESHOLD_MET', 'WARN_FBAR_REQUIRED'],
     },
   }),
   buildCase({
@@ -2355,6 +3733,80 @@ export const STRATUM_5_GOLDEN_RETURNS: readonly Stratum5GoldenCase[] = [
         },
       ],
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 300_000,
+        line1zTotalWages: 300_000,
+        line4aIraDistributions: 16_100,
+        line4bTaxableIraDistributions: 7_860,
+        line9TotalIncome: 307_860,
+        line11AdjustedGrossIncome: 307_860,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 275_660,
+        line16Tax: 51_354,
+        line18TaxPlusSchedule2: 51_354,
+        line22TaxAfterCredits: 51_354,
+        line23OtherTaxes: 450,
+        line24TotalTax: 51_804,
+        line25aWithheldW2: 46_000,
+        line25dTotalWithheld: 46_000,
+        line33TotalPayments: 46_000,
+        line37AmountYouOwe: 5_804,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected({
+        isAttached: true,
+        line11AdditionalMedicareTaxDollars: 450,
+        line21TotalOtherTaxesDollars: 450,
+      }),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        magiWithForm2555AddBackDollars: 307_860,
+        excessMagiOverThresholdDollars: 57_860,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 100_000,
+        thresholdAnyDayDollars: 150_000,
+      }),
+      form8606: makeForm8606Expected({
+        isAttached: true,
+        totalTaxableIraAdditionDollars: 7_860,
+        totalEndingBasisCarryforwardDollars: 7_860,
+        filings: [
+          makeForm8606Filing({
+            owner: 'TAXPAYER',
+            nondeductibleContributionsDollars: 7_500,
+            totalBasisAvailableDollars: 7_500,
+            totalDistributionsAndConversionsDollars: 7_500,
+            line10NontaxableRatioScaled100k: 100_000,
+            nontaxablePortionOfDistributionsAndConversionsDollars: 7_500,
+            annualIraContributionLimitDollars: 7_500,
+          }),
+          makeForm8606Filing({
+            owner: 'SPOUSE',
+            nondeductibleContributionsDollars: 8_600,
+            totalBasisAvailableDollars: 8_600,
+            yearEndTradSepSimpleValueDollars: 91_400,
+            totalDistributionsAndConversionsDollars: 8_600,
+            line10NontaxableRatioScaled100k: 8_600,
+            nontaxablePortionOfDistributionsAndConversionsDollars: 740,
+            taxableIraDistributionsAdditionDollars: 7_860,
+            taxableRothConversionDollars: 7_860,
+            endingBasisCarryforwardDollars: 7_860,
+            annualIraContributionLimitDollars: 8_600,
+          }),
+        ],
+      }),
+      attachedForms: ['F1040', 'SCH_2', 'F8959', 'F8606'],
+      expectedTier3LintCodes: ['WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION'],
+    },
   }),
 ];
 
@@ -2369,10 +3821,73 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
     taxYear: 2025,
     title: 'TY 2025 Paired S5-01 ($130,000 FEIE & $20,800/$39,000 Standard Housing)',
     description: 'TY 2025 bootstrap counterpart to S5-01 verifying Rev. Proc. 2024-40 $130k FEIE and IRS Notice 2025-16 housing limits.',
-    authorityCitation: 'Rev. Proc. 2024-40 § 2.38; IRS Notice 2025-16',
+    authorityCitation: 'Rev. Proc. 2024-40 § 2.39; IRS Notice 2025-16',
     raw: {
       ...STRATUM_5_GOLDEN_RETURNS[0]!.input,
       taxYear: 2025,
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 180_000,
+        line1zTotalWages: 180_000,
+        line8AdditionalIncome: -144_200,
+        line9TotalIncome: 35_800,
+        line11AdjustedGrossIncome: 35_800,
+        line12eStandardDeduction: 15_750,
+        line14TotalDeductions: 15_750,
+        line15TaxableIncome: 20_050,
+        line16Tax: 4_812,
+        line18TaxPlusSchedule2: 4_812,
+        line22TaxAfterCredits: 4_812,
+        line24TotalTax: 4_812,
+        line25aWithheldW2: 8_000,
+        line25dTotalWithheld: 8_000,
+        line33TotalPayments: 8_000,
+        line34Overpaid: 3_188,
+        line35aRefunded: 3_188,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -144_200,
+        line10TotalAdditionalIncomeDollars: -144_200,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 165_800,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -144_200,
+        totalNetExcludedForMagiAndFeitwDollars: 144_200,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 130_000,
+            foreignEarnedIncomeExclusionDollars: 130_000,
+            proratedHousingBaseDollars: 20_800,
+            proratedHousingLimitDollars: 39_000,
+            housingExclusionDollars: 14_200,
+            netExcludedForeignIncomeDollars: 144_200,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
     },
   }),
   buildCase({
@@ -2386,6 +3901,80 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
       ...STRATUM_5_GOLDEN_RETURNS[2]!.input,
       taxYear: 2025,
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 350_000,
+        line1zTotalWages: 350_000,
+        line8AdditionalIncome: -278_419,
+        line9TotalIncome: 71_581,
+        line11AdjustedGrossIncome: 71_581,
+        line12eStandardDeduction: 31_500,
+        line14TotalDeductions: 31_500,
+        line15TaxableIncome: 40_081,
+        line16Tax: 9_619,
+        line18TaxPlusSchedule2: 9_619,
+        line22TaxAfterCredits: 9_619,
+        line24TotalTax: 9_619,
+        line25aWithheldW2: 10_000,
+        line25dTotalWithheld: 10_000,
+        line33TotalPayments: 10_000,
+        line34Overpaid: 381,
+        line35aRefunded: 381,
+        taxComputationMethod: 'FEITW',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line8dForeignEarnedIncomeExclusionDollars: -278_419,
+        line10TotalAdditionalIncomeDollars: -278_419,
+      }),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        magiWithForm2555AddBackDollars: 331_581,
+        excessMagiOverThresholdDollars: 81_581,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -278_419,
+        totalNetExcludedForMagiAndFeitwDollars: 278_419,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'CH_ZURICH',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 130_000,
+            foreignEarnedIncomeExclusionDollars: 130_000,
+            proratedHousingBaseDollars: 20_800,
+            proratedHousingLimitDollars: 39_219,
+            housingExclusionDollars: 18_419,
+            netExcludedForeignIncomeDollars: 148_419,
+          }),
+          makeForm2555Filing({
+            owner: 'SPOUSE',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 130_000,
+            foreignEarnedIncomeExclusionDollars: 130_000,
+            proratedHousingBaseDollars: 20_800,
+            proratedHousingLimitDollars: 39_000,
+            netExcludedForeignIncomeDollars: 130_000,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 400_000,
+        thresholdAnyDayDollars: 600_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'F2555'],
+      expectedTier3LintCodes: ['INFO_FORM_2555_FEITW_STACKING_APPLIED'],
+    },
   }),
   buildCase({
     id: 'S5-05-NO-TOTALIZATION',
@@ -2397,6 +3986,70 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
     raw: {
       ...STRATUM_5_GOLDEN_RETURNS[4]!.input,
       selfEmployment: { exemptTotalizationInd: false },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line8AdditionalIncome: 37_100,
+        line9TotalIncome: 37_100,
+        line10AdjustmentsToIncome: 30_616,
+        line11AdjustedGrossIncome: 6_484,
+        line12eStandardDeduction: 16_100,
+        line14TotalDeductions: 16_100,
+        line23OtherTaxes: 24_020,
+        line24TotalTax: 24_020,
+        line37AmountYouOwe: 24_020,
+        taxComputationMethod: 'TAX_TABLE',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected({
+        isAttached: true,
+        line3BusinessIncomeOrLossDollars: 170_000,
+        line8dForeignEarnedIncomeExclusionDollars: -132_900,
+        line10TotalAdditionalIncomeDollars: 37_100,
+        line15DeductiblePartOfSeTaxDollars: 12_010,
+        line24jForeignHousingDeductionDollars: 18_606,
+        line26TotalAdjustmentsDollars: 30_616,
+      }),
+      schedule2: makeSchedule2Expected({
+        isAttached: true,
+        line4SelfEmploymentTaxDollars: 24_020,
+        line21TotalOtherTaxesDollars: 24_020,
+      }),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 200_000,
+        magiWithForm2555AddBackDollars: 139_384,
+      }),
+      form2555: makeForm2555Expected({
+        isAttached: true,
+        schedule1Line8dExclusionDollars: -132_900,
+        schedule1Line24jHousingDeductionDollars: 18_606,
+        totalNetExcludedForMagiAndFeitwDollars: 151_506,
+        barsRefundableActc: true,
+        filings: [
+          makeForm2555Filing({
+            owner: 'TAXPAYER',
+            housingLocalityCd: 'DEFAULT',
+            qualifyingDaysInTaxYear: 365,
+            proratedMaxExclusionDollars: 132_900,
+            foreignEarnedIncomeExclusionDollars: 132_900,
+            proratedHousingBaseDollars: 21_264,
+            proratedHousingLimitDollars: 39_870,
+            housingDeductionDollars: 18_606,
+            netExcludedForeignIncomeDollars: 151_506,
+          }),
+        ],
+      }),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        abroadThresholdApplied: true,
+        thresholdYearEndDollars: 200_000,
+        thresholdAnyDayDollars: 300_000,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_1', 'SCH_2', 'SCH_C', 'SCH_SE', 'F8995', 'F2555'],
+      expectedTier3LintCodes: [],
     },
   }),
   buildCase({
@@ -2413,6 +4066,62 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
         ...STRATUM_5_GOLDEN_RETURNS[12]!.input.form8938!,
         qualifiesAbroadThresholdInd: true,
       },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 160_000,
+        line1zTotalWages: 160_000,
+        line2bTaxableInterest: 2_400,
+        line3bOrdinaryDividends: 1_800,
+        line9TotalIncome: 164_200,
+        line11AdjustedGrossIncome: 164_200,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 132_000,
+        line16Tax: 18_464,
+        line18TaxPlusSchedule2: 18_464,
+        line22TaxAfterCredits: 18_464,
+        line24TotalTax: 18_464,
+        line25aWithheldW2: 20_000,
+        line25dTotalWithheld: 20_000,
+        line33TotalPayments: 20_000,
+        line34Overpaid: 1_536,
+        line35aRefunded: 1_536,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partITotalInterestDollars: 2_400,
+        partIITotalDividendsDollars: 1_800,
+        partIIIHasForeignAccounts: true,
+        partIIIFbarRequired: true,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        netInvestmentIncomeDollars: 4_200,
+        magiWithForm2555AddBackDollars: 164_200,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        isAttached: false,
+        abroadThresholdApplied: true,
+        totalMaxValueDollars: 210_000,
+        totalYearEndValueDollars: 150_000,
+        thresholdYearEndDollars: 400_000,
+        thresholdAnyDayDollars: 600_000,
+        requiresFbarWarning: true,
+        partIDepositAndCustodialCount: 1,
+        partIIOtherAssetsCount: 1,
+        partIIITotalTaxItemsDollars: 4_200,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B'],
+      expectedTier3LintCodes: ['WARN_FBAR_REQUIRED'],
     },
   }),
   buildCase({
@@ -2449,6 +4158,60 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
         ],
       },
     },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 160_000,
+        line1zTotalWages: 160_000,
+        line2bTaxableInterest: 2_400,
+        line3bOrdinaryDividends: 1_800,
+        line9TotalIncome: 164_200,
+        line11AdjustedGrossIncome: 164_200,
+        line12eStandardDeduction: 32_200,
+        line14TotalDeductions: 32_200,
+        line15TaxableIncome: 132_000,
+        line16Tax: 18_464,
+        line18TaxPlusSchedule2: 18_464,
+        line22TaxAfterCredits: 18_464,
+        line24TotalTax: 18_464,
+        line25aWithheldW2: 20_000,
+        line25dTotalWithheld: 20_000,
+        line33TotalPayments: 20_000,
+        line34Overpaid: 1_536,
+        line35aRefunded: 1_536,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected({
+        isAttached: true,
+        partITotalInterestDollars: 2_400,
+        partIITotalDividendsDollars: 1_800,
+        partIIIHasForeignAccounts: true,
+        partIIIFbarRequired: true,
+      }),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected(),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        netInvestmentIncomeDollars: 4_200,
+        magiWithForm2555AddBackDollars: 164_200,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        isAttached: true,
+        abroadThresholdApplied: true,
+        totalMaxValueDollars: 650_000,
+        totalYearEndValueDollars: 450_000,
+        thresholdYearEndDollars: 400_000,
+        thresholdAnyDayDollars: 600_000,
+        requiresFbarWarning: true,
+        partIDepositAndCustodialCount: 2,
+      }),
+      form8606: makeForm8606Expected(),
+      attachedForms: ['F1040', 'SCH_B', 'F8938'],
+      expectedTier3LintCodes: ['INFO_FORM_8938_THRESHOLD_MET', 'WARN_FBAR_REQUIRED'],
+    },
   }),
   buildCase({
     id: 'S5-14-2025',
@@ -2460,6 +4223,106 @@ export const STRATUM_5_VARIANT_CASES: readonly Stratum5GoldenCase[] = [
     raw: {
       ...STRATUM_5_GOLDEN_RETURNS[13]!.input,
       taxYear: 2025,
+      income: {
+        ...STRATUM_5_GOLDEN_RETURNS[13]!.input.income,
+        w2: [
+          makeUsW2({
+            ref: 'w2_s514_tp',
+            emp: 'emp_s514_a',
+            owner: 'TAXPAYER',
+            wagesDollars: 180_000,
+            fedWithheldDollars: 28_000,
+            oasdiCapDollars: 176_100,
+          }),
+          makeUsW2({
+            ref: 'w2_s514_sp',
+            emp: 'emp_s514_b',
+            owner: 'SPOUSE',
+            wagesDollars: 120_000,
+            fedWithheldDollars: 18_000,
+            oasdiCapDollars: 176_100,
+          }),
+        ],
+      },
+    },
+    expected: {
+      f1040: makeF1040Expected({
+        line1aWages: 300_000,
+        line1zTotalWages: 300_000,
+        line4aIraDistributions: 16_100,
+        line4bTaxableIraDistributions: 7_860,
+        line9TotalIncome: 307_860,
+        line11AdjustedGrossIncome: 307_860,
+        line12eStandardDeduction: 31_500,
+        line14TotalDeductions: 31_500,
+        line15TaxableIncome: 276_360,
+        line16Tax: 52_020,
+        line18TaxPlusSchedule2: 52_020,
+        line22TaxAfterCredits: 52_020,
+        line23OtherTaxes: 450,
+        line24TotalTax: 52_470,
+        line25aWithheldW2: 46_000,
+        line25dTotalWithheld: 46_000,
+        line33TotalPayments: 46_000,
+        line37AmountYouOwe: 6_470,
+        taxComputationMethod: 'TAX_COMPUTATION_WORKSHEET',
+      }),
+      scheduleB: makeScheduleBExpected(),
+      schedule1: makeSchedule1Expected(),
+      schedule2: makeSchedule2Expected({
+        isAttached: true,
+        line11AdditionalMedicareTaxDollars: 450,
+        line21TotalOtherTaxesDollars: 450,
+      }),
+      schedule3: makeSchedule3Expected(),
+      schedule8812: makeSchedule8812Expected(),
+      form8960: makeForm8960Expected({
+        filingThresholdDollars: 250_000,
+        magiWithForm2555AddBackDollars: 307_860,
+        excessMagiOverThresholdDollars: 57_860,
+      }),
+      form2555: makeForm2555Expected(),
+      form1116: makeForm1116Expected(),
+      form8938: makeForm8938Expected({
+        thresholdYearEndDollars: 100_000,
+        thresholdAnyDayDollars: 150_000,
+      }),
+      form8606: makeForm8606Expected({
+        isAttached: true,
+        totalTaxableIraAdditionDollars: 7_860,
+        totalEndingBasisCarryforwardDollars: 7_860,
+        filings: [
+          makeForm8606Filing({
+            owner: 'TAXPAYER',
+            nondeductibleContributionsDollars: 7_500,
+            totalBasisAvailableDollars: 7_500,
+            totalDistributionsAndConversionsDollars: 7_500,
+            line10NontaxableRatioScaled100k: 100_000,
+            nontaxablePortionOfDistributionsAndConversionsDollars: 7_500,
+            annualIraContributionLimitDollars: 7_000,
+            excessNondeductibleContributionDollars: 500,
+          }),
+          makeForm8606Filing({
+            owner: 'SPOUSE',
+            nondeductibleContributionsDollars: 8_600,
+            totalBasisAvailableDollars: 8_600,
+            yearEndTradSepSimpleValueDollars: 91_400,
+            totalDistributionsAndConversionsDollars: 8_600,
+            line10NontaxableRatioScaled100k: 8_600,
+            nontaxablePortionOfDistributionsAndConversionsDollars: 740,
+            taxableIraDistributionsAdditionDollars: 7_860,
+            taxableRothConversionDollars: 7_860,
+            endingBasisCarryforwardDollars: 7_860,
+            annualIraContributionLimitDollars: 8_000,
+            excessNondeductibleContributionDollars: 600,
+          }),
+        ],
+      }),
+      attachedForms: ['F1040', 'SCH_2', 'F8959', 'F8606'],
+      expectedTier3LintCodes: [
+        'WARN_FORM_8606_PRO_RATA_TAXABLE_CONVERSION',
+        'ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION',
+      ],
     },
   }),
 ];

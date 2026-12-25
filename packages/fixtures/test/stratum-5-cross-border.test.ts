@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertNoForbiddenIdentityKeys,
+  cents,
   getRuleset,
   TaxIRReturnInputSchema,
   wholeDollars,
 } from '@taxir/core';
 import { calculateReturn, computeForm8606Tier3, computeForm8938Tier3 } from '@taxir/calc';
-import { evaluateTier3Form8938And8606Lint, lintReturn } from '@taxir/lint';
+import {
+  evaluateTier3Form8938And8606Lint,
+  lintReturn,
+  TIER3_FEIE_2555_LINT_CODES,
+  TIER3_FORM_8938_8606_LINT_CODES,
+  TIER3_FTC_1116_LINT_CODES,
+} from '@taxir/lint';
 import {
   ALL_STRATUM_5_CASES,
-  evaluateTier3ReferenceReturn,
   STRATUM_5_GOLDEN_RETURNS,
   STRATUM_5_VARIANT_CASES,
 } from '../src/golden/stratum-5-cross-border.js';
@@ -48,71 +54,92 @@ describe('Stratum 5 Tier 3 Cross-Border & Backdoor Roth Golden Suite', () => {
     }
   });
 
-  it('achieves $0 exact parity across all 20 Stratum 5 cases including live computeForm8938Tier3, computeForm8606Tier3, and lint', () => {
-    for (const item of ALL_STRATUM_5_CASES) {
-      const actual = evaluateTier3ReferenceReturn(item.input);
-      const ruleset = getRuleset(item.taxYear);
+  it('achieves $0 exact parity across all 20 Stratum 5 cases via live calculateReturn, computeForm8938Tier3, computeForm8606Tier3, and lintReturn', () => {
+    const tier3CodeSet = new Set<string>([
+      ...TIER3_FEIE_2555_LINT_CODES,
+      ...TIER3_FTC_1116_LINT_CODES,
+      ...TIER3_FORM_8938_8606_LINT_CODES,
+    ]);
+    const expectedNonTier3WarningsById: Readonly<Record<string, readonly string[]>> = {
+      'S5-11': ['WARN_FORM_8867_DUE_DILIGENCE_REQUIRED'],
+      'S5-12': ['WARN_FORM_8867_DUE_DILIGENCE_REQUIRED'],
+    };
 
-      expect(actual.forms.f1040, `${item.id} f1040`).toEqual(item.expected.f1040);
-      expect(actual.forms.scheduleB, `${item.id} scheduleB`).toEqual(item.expected.scheduleB);
-      expect(actual.forms.schedule1, `${item.id} schedule1`).toEqual(item.expected.schedule1);
-      expect(actual.forms.schedule2, `${item.id} schedule2`).toEqual(item.expected.schedule2);
-      expect(actual.forms.schedule3, `${item.id} schedule3`).toEqual(item.expected.schedule3);
-      expect(actual.forms.schedule8812, `${item.id} schedule8812`).toEqual(item.expected.schedule8812);
-      expect(actual.forms.form8960, `${item.id} form8960`).toEqual(item.expected.form8960);
-      expect(actual.forms.form2555, `${item.id} form2555`).toEqual(item.expected.form2555);
-      expect(actual.forms.form1116, `${item.id} form1116`).toEqual(item.expected.form1116);
-      expect(actual.forms.form8938, `${item.id} form8938`).toEqual(item.expected.form8938);
-      expect(actual.forms.form8606, `${item.id} form8606`).toEqual(item.expected.form8606);
-      expect(actual.attachedForms, `${item.id} attachedForms`).toEqual(item.expected.attachedForms);
-      expect(actual.tier3LintCodes, `${item.id} tier3LintCodes`).toEqual(
-        item.expected.expectedTier3LintCodes
+    for (const item of ALL_STRATUM_5_CASES) {
+      const ruleset = getRuleset(item.taxYear);
+      const liveCalc = calculateReturn(item.input);
+
+      expect(liveCalc.forms.f1040, `${item.id} live f1040`).toEqual(item.expected.f1040);
+      expect(liveCalc.forms.scheduleB, `${item.id} live scheduleB`).toEqual(item.expected.scheduleB);
+      expect(liveCalc.forms.schedule1, `${item.id} live schedule1`).toEqual(item.expected.schedule1);
+      expect(liveCalc.forms.schedule2, `${item.id} live schedule2`).toEqual(item.expected.schedule2);
+      expect(liveCalc.forms.schedule3, `${item.id} live schedule3`).toEqual(item.expected.schedule3);
+      expect(liveCalc.forms.schedule8812, `${item.id} live schedule8812`).toEqual(
+        item.expected.schedule8812
+      );
+      expect(liveCalc.forms.form8960, `${item.id} live form8960`).toEqual(item.expected.form8960);
+      expect(liveCalc.forms.form2555, `${item.id} live form2555`).toEqual(item.expected.form2555);
+      expect(liveCalc.forms.form1116, `${item.id} live form1116`).toEqual(item.expected.form1116);
+      expect(liveCalc.forms.form8938, `${item.id} live form8938`).toEqual(item.expected.form8938);
+      expect(liveCalc.forms.form8606, `${item.id} live form8606`).toEqual(item.expected.form8606);
+      expect(liveCalc.attachedForms, `${item.id} live attachedForms`).toEqual(
+        item.expected.attachedForms
       );
 
       // Cross-verify live @taxir/calc Form 8938 & Form 8606 engines directly
       const live8938 = computeForm8938Tier3({
         input: item.input,
         ruleset,
-        form2555: actual.forms.form2555,
+        form2555: liveCalc.forms.form2555,
       });
       const live8606 = computeForm8606Tier3({ input: item.input, ruleset });
       expect(live8938, `${item.id} live f8938 mismatch`).toEqual(item.expected.form8938);
       expect(live8606, `${item.id} live f8606 mismatch`).toEqual(item.expected.form8606);
 
-      // Cross-verify live @taxir/calc calculateReturn & @taxir/lint lintReturn at $0 exact parity
-      const liveCalc = calculateReturn(item.input);
-      expect(liveCalc.forms.f1040, `${item.id} live f1040`).toEqual(item.expected.f1040);
-      expect(liveCalc.forms.scheduleB, `${item.id} live scheduleB`).toEqual(item.expected.scheduleB);
-      expect(liveCalc.forms.schedule1, `${item.id} live schedule1`).toEqual(item.expected.schedule1);
-      expect(liveCalc.forms.schedule2, `${item.id} live schedule2`).toEqual(item.expected.schedule2);
-      expect(liveCalc.forms.schedule3, `${item.id} live schedule3`).toEqual(item.expected.schedule3);
-      expect(liveCalc.forms.schedule8812, `${item.id} live schedule8812`).toEqual(item.expected.schedule8812);
-      expect(liveCalc.forms.form8960, `${item.id} live form8960`).toEqual(item.expected.form8960);
-      expect(liveCalc.forms.form2555, `${item.id} live form2555`).toEqual(item.expected.form2555);
-      expect(liveCalc.forms.form1116, `${item.id} live form1116`).toEqual(item.expected.form1116);
-      expect(liveCalc.forms.form8938, `${item.id} live form8938`).toEqual(item.expected.form8938);
-      expect(liveCalc.forms.form8606, `${item.id} live form8606`).toEqual(item.expected.form8606);
-      expect(liveCalc.attachedForms, `${item.id} live attachedForms`).toEqual(item.expected.attachedForms);
-
       const liveFullLint = lintReturn(item.input, liveCalc);
       expect(liveFullLint.hardBlocked, `${item.id} live lint hardBlocked`).toBe(false);
-      const liveLintCodes = liveFullLint.findings.map((f) => f.code);
-      for (const expectedCode of item.expected.expectedTier3LintCodes) {
-        expect(liveLintCodes, `${item.id} missing lint ${expectedCode}`).toContain(expectedCode);
-      }
+      expect(liveFullLint.passed, `${item.id} live lint passed`).toBe(item.id !== 'S5-14-2025');
+      const liveTier3LintCodes = [
+        ...new Set(liveFullLint.findings.map((f) => f.code).filter((c) => tier3CodeSet.has(c))),
+      ];
+      expect(liveTier3LintCodes, `${item.id} live Tier 3 lint codes`).toEqual(
+        item.expected.expectedTier3LintCodes
+      );
+
+      const nonTier3Findings = liveFullLint.findings.filter((f) => !tier3CodeSet.has(f.code));
+      const nonTier3Errors = nonTier3Findings
+        .filter((f) => f.severity === 'ERROR')
+        .map((f) => f.code);
+      const nonTier3Warnings = nonTier3Findings
+        .filter((f) => f.severity === 'WARNING')
+        .map((f) => f.code);
+      const nonTier3Infos = nonTier3Findings
+        .filter((f) => f.severity === 'INFO')
+        .map((f) => f.code);
+      expect(nonTier3Errors, `${item.id} unexpected non-Tier-3 lint ERRORs`).toEqual([]);
+      expect(nonTier3Warnings, `${item.id} unexpected WARN_SINGLE_EMPLOYER_EXCESS_SS`).not.toContain(
+        'WARN_SINGLE_EMPLOYER_EXCESS_SS'
+      );
+      expect(nonTier3Warnings, `${item.id} non-Tier-3 lint WARNINGs`).toEqual(
+        expectedNonTier3WarningsById[item.id] ?? []
+      );
+      expect(nonTier3Infos, `${item.id} non-Tier-3 lint INFOs`).toEqual([]);
 
       // Cross-verify live @taxir/lint Tier 3 Form 8938/8606 rules
+      const form2555Attached = Boolean(liveCalc.forms.form2555?.isAttached);
       const liveLintWithCtx = evaluateTier3Form8938And8606Lint(item.input, ruleset, {
         form8938: live8938,
         form8606: live8606,
-        form2555Attached: actual.forms.form2555.isAttached,
+        form2555Attached,
       });
       const liveLintStandalone = evaluateTier3Form8938And8606Lint(item.input, ruleset, {
-        form2555Attached: actual.forms.form2555.isAttached,
+        form2555Attached,
       });
       expect(liveLintWithCtx, `${item.id} lint ctx vs standalone`).toEqual(liveLintStandalone);
       for (const finding of liveLintWithCtx) {
-        expect(actual.tier3LintCodes, `${item.id} expected ${finding.code}`).toContain(finding.code);
+        expect(item.expected.expectedTier3LintCodes, `${item.id} expected ${finding.code}`).toContain(
+          finding.code
+        );
       }
     }
   });
@@ -223,5 +250,8 @@ describe('Stratum 5 Tier 3 Cross-Border & Backdoor Roth Golden Suite', () => {
     expect(s514_25.expected.expectedTier3LintCodes).toContain('ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION');
     expect(s514_25.expected.form8606.filings[0]!.excessNondeductibleContributionDollars).toBe(500);
     expect(s514_25.expected.form8606.filings[1]!.excessNondeductibleContributionDollars).toBe(600);
+    // TY 2025 SSA OASDI wage base ($176,100 -> $10,918.20 max SS tax) respected on Taxpayer W-2
+    expect(s514_25.input.income.w2[0]!.box3SsWagesCents).toBe(cents(17_610_000));
+    expect(s514_25.input.income.w2[0]!.box4SsTaxWithheldCents).toBe(cents(1_091_820));
   });
 });

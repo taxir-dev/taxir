@@ -1,8 +1,17 @@
-import { PDFDocument } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+  decodePDFRawStream,
+} from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DRAFT_WATERMARK_TEXT,
   DEFAULT_IDENTITY_SLOT_PLACEHOLDER,
+  F1040_2025_FILING_STATUS_CHECKBOXES,
   F1040_2025_LINES,
   type Form1040FilingStatus,
   type Form1040Tier0PdfInput,
@@ -14,8 +23,10 @@ import {
   loadPinnedForm1040Template2025,
   loadXfaSafePdf,
   renderForm1040Pdf,
+  setCheckboxValue,
   setTextFieldValue,
 } from '../src/index.js';
+import { F1040_2025_FILING_STATUS_ON_VALUES } from '../src/templates/f1040-2025-field-map.js';
 import { extractPageTextTokens } from './pdf-text-helper.js';
 
 function buildCompleteTier0Input(
@@ -228,5 +239,251 @@ describe('XFA-safe Form 1040 Tier 0 rendering, formatting, watermarks & slots', 
     setTextFieldValue(form, F1040_2025_LINES.line1a, '999,999,999,999,999', { fontSize: 9 });
 
     expect(() => finalizeXfaSafeForm(form, font)).toThrow(PdfTextOverflowError);
+  });
+});
+
+interface FlattenedCheckboxInspection {
+  readonly found: boolean;
+  readonly hasCheckmarkGlyph: boolean;
+  readonly zapfDingbatsBaseFont?: string;
+}
+
+const FILING_STATUS_COORDS: Readonly<Record<Form1040FilingStatus, readonly [number, number]>> = {
+  SINGLE: [97.599, 578],
+  MFJ: [97.599, 566.001],
+  MFS: [97.599, 554.002],
+  HOH: [349.599, 578],
+  QSS: [349.599, 566.001],
+};
+
+async function inspectFlattenedCheckboxAtCoord(
+  pdfBytes: Uint8Array,
+  pageIndex: number,
+  targetX: number,
+  targetY: number,
+): Promise<FlattenedCheckboxInspection> {
+  const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const page = pdfDoc.getPage(pageIndex);
+
+  const contents = page.node.lookup(PDFName.of('Contents'));
+  const streams: PDFRawStream[] = [];
+  if (contents instanceof PDFRawStream) {
+    streams.push(contents);
+  } else if (contents instanceof PDFArray) {
+    for (let i = 0; i < contents.size(); i += 1) {
+      const item = pdfDoc.context.lookup(contents.get(i));
+      if (item instanceof PDFRawStream) {
+        streams.push(item);
+      }
+    }
+  }
+
+  const combined = streams
+    .map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1'))
+    .join('\n');
+
+  const resources = page.node.lookupMaybe(PDFName.of('Resources'), PDFDict);
+  const xObjects = resources?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+  if (!xObjects) {
+    return { found: false, hasCheckmarkGlyph: false };
+  }
+
+  const drawRe =
+    /1\s+0\s+0\s+1\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+cm[\s\S]{0,80}?\/([^\s/]+)\s+Do/g;
+  let match: RegExpExecArray | null;
+  let found = false;
+  let hasCheckmarkGlyph = false;
+  let zapfDingbatsBaseFont: string | undefined;
+
+  while ((match = drawRe.exec(combined)) !== null) {
+    const x = Number.parseFloat(match[1] ?? '');
+    const y = Number.parseFloat(match[2] ?? '');
+    const xObjName = match[3] ?? '';
+    if (Math.abs(x - targetX) > 0.1 || Math.abs(y - targetY) > 0.1) {
+      continue;
+    }
+
+    const xObjRef = xObjects.get(PDFName.of(xObjName));
+    const xObj = xObjRef ? pdfDoc.context.lookup(xObjRef) : undefined;
+    if (!(xObj instanceof PDFRawStream)) continue;
+    found = true;
+
+    const xStreamText = Buffer.from(decodePDFRawStream(xObj).decode()).toString('latin1');
+    if (/<34>\s*Tj/.test(xStreamText)) {
+      hasCheckmarkGlyph = true;
+      const xRes = xObj.dict.lookupMaybe(PDFName.of('Resources'), PDFDict);
+      const xFonts = xRes?.lookupMaybe(PDFName.of('Font'), PDFDict);
+      const zaDb = xFonts?.lookupMaybe(PDFName.of('ZaDb'), PDFDict);
+      const baseFont = zaDb?.lookup(PDFName.of('BaseFont'));
+      if (baseFont instanceof PDFName) {
+        zapfDingbatsBaseFont = baseFont.decodeText();
+      }
+    }
+  }
+
+  return { found, hasCheckmarkGlyph, zapfDingbatsBaseFont };
+}
+
+describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening', () => {
+  it('maps 5 distinct single-widget filing-status checkboxes and sets /V and /AS accurately pre-flatten', async () => {
+    const statuses: readonly Form1040FilingStatus[] = ['SINGLE', 'MFJ', 'MFS', 'HOH', 'QSS'];
+    expect(new Set(Object.values(F1040_2025_FILING_STATUS_CHECKBOXES)).size).toBe(5);
+
+    const templateBytes = await loadPinnedForm1040Template2025();
+    for (const activeStatus of statuses) {
+      const { form } = await loadXfaSafePdf(templateBytes);
+      for (const status of statuses) {
+        setCheckboxValue(
+          form,
+          F1040_2025_FILING_STATUS_CHECKBOXES[status],
+          status === activeStatus,
+          { onValue: F1040_2025_FILING_STATUS_ON_VALUES[status] },
+        );
+      }
+
+      for (const status of statuses) {
+        const cb = form.getCheckBox(F1040_2025_FILING_STATUS_CHECKBOXES[status]);
+        const widgets = cb.acroField.getWidgets();
+        expect(widgets).toHaveLength(1);
+        const widget = widgets[0]!;
+        const expectedOn = F1040_2025_FILING_STATUS_ON_VALUES[status];
+        const vName = cb.acroField.getValue();
+        const asName = widget.getAppearanceState();
+
+        if (status === activeStatus) {
+          expect(cb.isChecked()).toBe(true);
+          expect(vName instanceof PDFName ? vName.decodeText() : undefined).toBe(expectedOn);
+          expect(asName?.decodeText()).toBe(expectedOn);
+        } else {
+          expect(cb.isChecked()).toBe(false);
+          expect(vName instanceof PDFName ? vName.decodeText() : undefined).toBe('Off');
+          expect(asName?.decodeText()).toBe('Off');
+        }
+      }
+    }
+  });
+
+  it('flattens ZapfDingbats <34> Tj checkmark strictly onto the selected filing-status box for all 5 statuses', async () => {
+    const statuses: readonly Form1040FilingStatus[] = ['SINGLE', 'MFJ', 'MFS', 'HOH', 'QSS'];
+    for (const activeStatus of statuses) {
+      const rendered = await renderForm1040Pdf(buildCompleteTier0Input(activeStatus), {
+        mode: 'clean_flattened',
+      });
+
+      for (const status of statuses) {
+        const [x, y] = FILING_STATUS_COORDS[status];
+        const inspected = await inspectFlattenedCheckboxAtCoord(rendered.primaryPdfBytes, 0, x, y);
+        expect(inspected.found, `${activeStatus} render should flatten widget for ${status}`).toBe(
+          true,
+        );
+        if (status === activeStatus) {
+          expect(
+            inspected.hasCheckmarkGlyph,
+            `${activeStatus} must render <34> Tj checkmark at (${x}, ${y})`,
+          ).toBe(true);
+          expect(inspected.zapfDingbatsBaseFont).toBe('ZapfDingbats');
+        } else {
+          expect(
+            inspected.hasCheckmarkGlyph,
+            `${activeStatus} must NOT render checkmark on inactive ${status} at (${x}, ${y})`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('renders digitalAssets yes/no/undefined and Page 2 taxpayerAge65OrOlder checkboxes accurately post-flatten', async () => {
+    const yesRender = await renderForm1040Pdf(
+      { ...buildCompleteTier0Input('SINGLE'), digitalAssets: 'yes', taxpayerAge65OrOlder: true },
+      { mode: 'clean_flattened' },
+    );
+    expect((await inspectFlattenedCheckboxAtCoord(yesRender.primaryPdfBytes, 0, 518.4, 497)).hasCheckmarkGlyph).toBe(true);
+    expect((await inspectFlattenedCheckboxAtCoord(yesRender.primaryPdfBytes, 0, 554.4, 497)).hasCheckmarkGlyph).toBe(false);
+    expect((await inspectFlattenedCheckboxAtCoord(yesRender.primaryPdfBytes, 1, 153.2, 710.001)).hasCheckmarkGlyph).toBe(true);
+
+    const noRender = await renderForm1040Pdf(
+      { ...buildCompleteTier0Input('SINGLE'), digitalAssets: 'no', taxpayerAge65OrOlder: false },
+      { mode: 'clean_flattened' },
+    );
+    expect((await inspectFlattenedCheckboxAtCoord(noRender.primaryPdfBytes, 0, 518.4, 497)).hasCheckmarkGlyph).toBe(false);
+    expect((await inspectFlattenedCheckboxAtCoord(noRender.primaryPdfBytes, 0, 554.4, 497)).hasCheckmarkGlyph).toBe(true);
+    expect((await inspectFlattenedCheckboxAtCoord(noRender.primaryPdfBytes, 1, 153.2, 710.001)).hasCheckmarkGlyph).toBe(false);
+
+    const unsetRender = await renderForm1040Pdf(
+      { ...buildCompleteTier0Input('SINGLE'), digitalAssets: undefined },
+      { mode: 'clean_flattened' },
+    );
+    expect((await inspectFlattenedCheckboxAtCoord(unsetRender.primaryPdfBytes, 0, 518.4, 497)).hasCheckmarkGlyph).toBe(false);
+    expect((await inspectFlattenedCheckboxAtCoord(unsetRender.primaryPdfBytes, 0, 554.4, 497)).hasCheckmarkGlyph).toBe(false);
+  });
+
+  it('validates expected onValue at runtime and safely handles synthetic multi-widget checkboxes without sibling clobber', async () => {
+    // 1. Runtime mismatch rejection on real template
+    const templateBytes = await loadPinnedForm1040Template2025();
+    const { form: irsForm } = await loadXfaSafePdf(templateBytes);
+    expect(() =>
+      setCheckboxValue(irsForm, F1040_2025_FILING_STATUS_CHECKBOXES.SINGLE, true, {
+        onValue: '99',
+      }),
+    ).toThrow(/does not expose expected onValue "99"/);
+
+    // 2. Synthetic 2-widget PDFCheckBox with distinct onValues '1' and '4'
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([200, 200]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const form = doc.getForm();
+    const cb = form.createCheckBox('test.multi');
+    cb.addToPage(page, { x: 20, y: 100, width: 10, height: 10 });
+    cb.addToPage(page, { x: 60, y: 100, width: 10, height: 10 });
+
+    const [w0, w1] = cb.acroField.getWidgets();
+    expect(w0).toBeDefined();
+    expect(w1).toBeDefined();
+
+    // Wire distinct `/AP /N` on-state dicts ('1' for widget 0, '4' for widget 1)
+    const makeOnStream = () =>
+      doc.context.register(
+        doc.context.flateStream('q 0 0 10 10 re S Q', {
+          Type: 'XObject',
+          Subtype: 'Form',
+          BBox: [0, 0, 10, 10],
+        }),
+      );
+    const makeOffStream = () =>
+      doc.context.register(
+        doc.context.flateStream('q Q', {
+          Type: 'XObject',
+          Subtype: 'Form',
+          BBox: [0, 0, 10, 10],
+        }),
+      );
+
+    w0!.dict.set(
+      PDFName.of('AP'),
+      doc.context.obj({ N: { '1': makeOnStream(), Off: makeOffStream() } }),
+    );
+    w1!.dict.set(
+      PDFName.of('AP'),
+      doc.context.obj({ N: { '4': makeOnStream(), Off: makeOffStream() } }),
+    );
+
+    // Select widget 1 ('4'), then uncheck sibling widget 0 ('1') -> widget 1 MUST stay selected
+    setCheckboxValue(form, 'test.multi', true, { onValue: '4' });
+    setCheckboxValue(form, 'test.multi', false, { onValue: '1' });
+
+    const vName = cb.acroField.getValue();
+    expect(vName instanceof PDFName ? vName.decodeText() : undefined).toBe('4');
+    expect(w0!.getAppearanceState()?.decodeText()).toBe('Off');
+    expect(w1!.getAppearanceState()?.decodeText()).toBe('4');
+
+    // Wrong onValue throws
+    expect(() => setCheckboxValue(form, 'test.multi', true, { onValue: '9' })).toThrow(
+      /does not expose expected onValue "9"/,
+    );
+
+    // Flattens cleanly without throwing
+    expect(() => finalizeXfaSafeForm(form, font)).not.toThrow();
+    const bytes = await doc.save();
+    expect(bytes.byteLength).toBeGreaterThan(0);
   });
 });

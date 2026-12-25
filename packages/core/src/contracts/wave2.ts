@@ -98,6 +98,7 @@ export interface ComputedScheduleATier1 {
   readonly effectiveSaltCapDollars: WholeDollars;
   readonly deductibleSaltDollars: WholeDollars;
   readonly deductibleInterestDollars: WholeDollars;
+  readonly deductibleInvestmentInterestDollars?: WholeDollars;
   readonly charitableFloorDollars: WholeDollars;
   readonly charitableCurrentYearAllowedDollars: WholeDollars;
   readonly charitableCarryoverPre2026UsedDollars: WholeDollars;

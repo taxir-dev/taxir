@@ -37,23 +37,23 @@ import {
 } from '../src/index.js';
 
 describe('Wave 2 end-to-end cross-package convergence verification (50/80 primary golden milestone)', () => {
-  it('exports 50 primary Wave 2 golden returns across Strata 1, 2, 3, 4a, and 6 (96 total cases with unique IDs)', () => {
+  it('exports 50 primary Wave 2 golden returns across Strata 1, 2, 3, 4a, and 6 (100 total cases with unique IDs)', () => {
     expect(STRATUM_1_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_2_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_3_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_4A_INVESTMENTS_GOLDEN_RETURNS).toHaveLength(6);
     expect(STRATUM_6_GUARDRAIL_RETURNS).toHaveLength(8);
     expect(WAVE2_PRIMARY_GOLDEN_RETURNS).toHaveLength(50);
-    expect(ALL_WAVE2_GOLDEN_CASES).toHaveLength(96);
+    expect(ALL_WAVE2_GOLDEN_CASES).toHaveLength(100);
 
     const primaryIds = new Set(WAVE2_PRIMARY_GOLDEN_RETURNS.map((c) => c.id));
     expect(primaryIds.size).toBe(50);
 
     const allIds = new Set(ALL_WAVE2_GOLDEN_CASES.map((c) => c.id));
-    expect(allIds.size).toBe(96);
+    expect(allIds.size).toBe(100);
   });
 
-  it('runs all 25 Stratum 2 OBBBA cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
+  it('runs all 26 Stratum 2 OBBBA cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
     for (const item of ALL_STRATUM_2_CASES) {
       const computed = calculateReturn(item.input);
       assertAccountingConservation(item.input, computed);
@@ -87,7 +87,7 @@ describe('Wave 2 end-to-end cross-package convergence verification (50/80 primar
     }
   });
 
-  it('runs all 16 Stratum 3 SE/QBI/CTC/HSA/1099-R cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
+  it('runs all 17 Stratum 3 SE/QBI/CTC/HSA/1099-R cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
     for (const item of ALL_STRATUM_3_CASES) {
       const computed = calculateReturn(item.input);
       assertAccountingConservation(item.input, computed);
@@ -146,7 +146,7 @@ describe('Wave 2 end-to-end cross-package convergence verification (50/80 primar
     }
   });
 
-  it('runs all 8 Stratum 4a Capital Assets & Worksheet cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
+  it('runs all 9 Stratum 4a Capital Assets & Worksheet cases through live @taxir/calc, @taxir/lint, and @taxir/intake', () => {
     for (const item of ALL_STRATUM_4A_CASES) {
       const computed = calculateReturn(item.input);
       assertAccountingConservation(item.input, computed);

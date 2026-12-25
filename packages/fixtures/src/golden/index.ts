@@ -31,6 +31,8 @@ export * from './stratum-4b-tier2.js';
 export * from './stratum-5-cross-border.js';
 export * from './stratum-6-guardrails.js';
 export * from './stratum-7-ats.js';
+export * from './ty2025-irs-pub-examples.js';
+export * from './ty2025-e2e-households.js';
 
 /** Complete Stratum 4a case suite (6 primary returns + 2 boundary variants = 8 cases). */
 export const ALL_STRATUM_4A_CASES: readonly Stratum4aGoldenCase[] = [

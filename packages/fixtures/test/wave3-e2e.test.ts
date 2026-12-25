@@ -42,7 +42,7 @@ import {
 } from '../src/index.js';
 
 describe('Wave 3 end-to-end cross-package convergence verification (58/80 primary golden milestone)', () => {
-  it('locks the 58/80 primary golden milestone across Strata 1, 2, 3, 4a, 4b, and 6 (109 total cases)', () => {
+  it('locks the 58/80 primary golden milestone across Strata 1, 2, 3, 4a, 4b, and 6 (113 total cases)', () => {
     expect(STRATUM_1_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_2_GOLDEN_RETURNS).toHaveLength(12);
     expect(STRATUM_3_GOLDEN_RETURNS).toHaveLength(12);
@@ -50,13 +50,13 @@ describe('Wave 3 end-to-end cross-package convergence verification (58/80 primar
     expect(STRATUM_4B_GOLDEN_RETURNS).toHaveLength(8);
     expect(STRATUM_6_GUARDRAIL_RETURNS).toHaveLength(8);
     expect(WAVE3_PRIMARY_GOLDEN_RETURNS).toHaveLength(58);
-    expect(ALL_WAVE3_GOLDEN_CASES).toHaveLength(109);
+    expect(ALL_WAVE3_GOLDEN_CASES).toHaveLength(113);
 
     const primaryIds = new Set(WAVE3_PRIMARY_GOLDEN_RETURNS.map((c) => c.id));
     expect(primaryIds.size).toBe(58);
 
     const allIds = new Set(ALL_WAVE3_GOLDEN_CASES.map((c) => c.id));
-    expect(allIds.size).toBe(109);
+    expect(allIds.size).toBe(113);
 
     for (const year of [2025, 2026] as const) {
       const manifest = getRuleset(year).capabilityManifest;

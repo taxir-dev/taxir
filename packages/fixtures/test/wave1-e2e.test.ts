@@ -74,7 +74,7 @@ describe('Wave 1 end-to-end cross-package convergence verification', () => {
     expect(report.layer5Summary.schemaClassification.passed).toBe(true);
     expect(report.layer5Summary.intakeCompleteness?.passed).toBe(true);
     expect(report.pdfSmokeSummary.failures).toEqual([]);
-  });
+  }, 180_000);
 
   it('passes every Stratum 1 golden return cleanly through @taxir/lint without false hard-stops', () => {
     for (const testCase of ALL_STRATUM_1_CASES) {

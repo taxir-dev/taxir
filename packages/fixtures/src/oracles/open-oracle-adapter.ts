@@ -1,5 +1,5 @@
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   addCents,
   getRuleset,
@@ -10,7 +10,10 @@ import {
   type AgeBand,
   type Cents,
   type ComputedFederalReturn,
+  type Dependent,
   type FilingStatus,
+  type OwnerRole,
+  type ScheduleC,
   type TaxIRReturnInput,
   type TaxYear,
   type WholeDollars,
@@ -18,13 +21,22 @@ import {
 import {
   computeContinuousBracketTaxDollars,
   computeQdcgtwTaxDollars,
+  qdcgtwMidpointDelta,
   reconcileOracleDelta,
+  taxTableMidpointDelta,
   type OracleReconciliationLineId,
   type OracleReconciliationResult,
   type RegisteredUpstreamProvisionGap,
 } from './explainable-deltas.js';
 
-const execFileAsync = promisify(execFile);
+/**
+ * Default absolute path to the single-process Python batch runner (`scripts/oracle-runner.py`).
+ * Resolves identically from both TypeScript source (`packages/fixtures/src/oracles/`) and
+ * compiled ESM output (`packages/fixtures/dist/oracles/`).
+ */
+export const DEFAULT_ORACLE_RUNNER_SCRIPT = fileURLToPath(
+  new URL('../../../../scripts/oracle-runner.py', import.meta.url)
+);
 
 /** Supported Layer 1 open differential oracle identifiers. */
 export type OpenOracleEngineId =
@@ -37,6 +49,8 @@ export interface OracleAvailability {
   readonly available: boolean;
   readonly engineId: OpenOracleEngineId;
   readonly version?: string;
+  readonly pythonVersion?: string;
+  readonly taxsimBinaryBuild?: string;
   readonly reason?: string;
 }
 
@@ -49,6 +63,13 @@ export interface OracleEvaluationOutput {
   readonly taxableIncomeDollars: WholeDollars;
   readonly regularTaxDollars: WholeDollars;
   readonly totalTaxDollars: WholeDollars;
+  readonly qbiDeductionDollars?: WholeDollars;
+  readonly amtDollars?: WholeDollars;
+  readonly childTaxCreditDollars?: WholeDollars;
+  readonly refundableActcDollars?: WholeDollars;
+  readonly selfEmploymentTaxDollars?: WholeDollars;
+  readonly additionalMedicareTaxDollars?: WholeDollars;
+  readonly niitDollars?: WholeDollars;
   readonly rawMetadata?: Readonly<Record<string, number | string | boolean>>;
 }
 
@@ -58,12 +79,15 @@ export interface OpenOracleDriver {
   readonly supportedTaxYears: readonly TaxYear[];
   checkAvailability(): Promise<OracleAvailability>;
   evaluateReturn(input: TaxIRReturnInput): Promise<OracleEvaluationOutput>;
+  evaluateBatch?(inputs: readonly TaxIRReturnInput[]): Promise<readonly OracleEvaluationOutput[]>;
 }
 
 /** Options for Python-backed local oracle runners (`policyengine-us` / `policyengine-taxsim`). */
 export interface PythonOracleOptions {
   readonly pythonBin?: string;
   readonly timeoutMs?: number;
+  readonly runnerScriptPath?: string;
+  readonly taxsimBackend?: 'taxsim' | 'policyengine';
 }
 
 /** Thrown when an unavailable Python oracle is invoked directly without pre-checking availability. */
@@ -85,6 +109,64 @@ export interface DifferentialComparisonResult {
   readonly oracleOutput?: OracleEvaluationOutput;
   readonly reconciliations: readonly OracleReconciliationResult[];
   readonly allReconciled: boolean;
+}
+
+/** Input case for `runDifferentialOracleBatchComparison`. */
+export interface DifferentialBatchCaseInput {
+  readonly id: string;
+  readonly input: TaxIRReturnInput;
+  readonly computed: ComputedFederalReturn;
+  readonly registeredGaps?: Readonly<
+    Partial<Record<OracleReconciliationLineId, RegisteredUpstreamProvisionGap>>
+  >;
+}
+
+/** Per-case result emitted by `runDifferentialOracleBatchComparison`. */
+export interface DifferentialBatchCaseResult extends DifferentialComparisonResult {
+  readonly id: string;
+}
+
+/** Aggregate batch differential reconciliation result. */
+export interface DifferentialBatchComparisonResult {
+  readonly engineId: OpenOracleEngineId;
+  readonly availability: OracleAvailability;
+  readonly skipped: boolean;
+  readonly skipReason?: string;
+  readonly results: readonly DifferentialBatchCaseResult[];
+  readonly allReconciled: boolean;
+}
+
+/**
+ * Resolves the Python executable for external oracle invocations strictly from:
+ * 1. explicit `options.pythonBin` (non-empty),
+ * 2. `process.env.TAXIR_ORACLE_PYTHON` (non-empty), or
+ * 3. `'python3'` fallback.
+ *
+ * Intentionally NEVER auto-probes external venv paths when `TAXIR_ORACLE_PYTHON` is unset
+ * so default offline workspace tests remain fast and deterministic.
+ */
+export function resolveOraclePythonBin(
+  options: PythonOracleOptions = {},
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  if (options.pythonBin !== undefined && options.pythonBin.trim().length > 0) {
+    return options.pythonBin.trim();
+  }
+  const fromEnv = env.TAXIR_ORACLE_PYTHON?.trim();
+  if (fromEnv !== undefined && fromEnv.length > 0) {
+    return fromEnv;
+  }
+  return 'python3';
+}
+
+/**
+ * Returns `true` when strict external oracle enforcement is enabled via
+ * `TAXIR_REQUIRE_ORACLES=1|true|yes` (used in CI & live differential verification
+ * so missing Python oracles fail loudly instead of silently skipping).
+ */
+export function isOracleRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env.TAXIR_REQUIRE_ORACLES?.trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
 }
 
 function sumCentsList(values: readonly Cents[]): Cents {
@@ -109,6 +191,252 @@ function ageFromBand(band: AgeBand | undefined): number {
     default:
       return 35;
   }
+}
+
+function ageFromDependent(dep: Dependent): number {
+  switch (dep.ageTierTaxYearEnd) {
+    case 'under_17':
+      return 10;
+    case '17_to_18':
+      return 17;
+    case 'student_19_to_23':
+      return 20;
+    case 'other':
+    default:
+      return dep.relationshipCd === 'PARENT' ? 70 : 30;
+  }
+}
+
+function computeScheduleCNetProfitDollars(biz: ScheduleC): WholeDollars {
+  const grossCents =
+    biz.grossReceiptsCents -
+    biz.returnsAndAllowancesCents -
+    biz.costOfGoodsSoldCents +
+    biz.otherIncomeCents;
+  const expensesCents =
+    biz.advertisingExpensesCents +
+    biz.carAndTruckExpensesCents +
+    biz.contractLaborExpensesCents +
+    biz.insuranceExpensesCents +
+    biz.interestExpensesCents +
+    biz.legalAndProfessionalExpensesCents +
+    biz.officeExpensesCents +
+    biz.rentOrLeaseExpensesCents +
+    biz.repairsAndMaintenanceCents +
+    biz.suppliesExpensesCents +
+    biz.taxesAndLicensesExpensesCents +
+    biz.travelAndMealsDeductibleCents +
+    biz.utilitiesExpensesCents +
+    biz.wagesPaidExpenseCents +
+    biz.otherExpensesCents;
+  const homeOfficeCents = biz.simplifiedHomeOfficeSqFt * 500; // $5/sq ft (max 300 sq ft)
+  const netCents = (grossCents - expensesCents - homeOfficeCents) as Cents;
+  return roundCentsToDollars(netCents);
+}
+
+function computeAllowableHsaDeductionDollars(input: TaxIRReturnInput): WholeDollars {
+  const hsaAccounts = input.adjustments?.hsa ?? [];
+  if (hsaAccounts.length === 0) {
+    return wholeDollars(0);
+  }
+  const ruleset = getRuleset(input.taxYear);
+  const hsaRules = ruleset.hsa;
+  let totalDeductible = 0;
+
+  for (const acct of hsaAccounts) {
+    if (acct.monthsEligible <= 0) continue;
+    const baseAnnual =
+      acct.coverageType === 'FAMILY'
+        ? hsaRules.familyLimitDollars.value
+        : hsaRules.selfLimitDollars.value;
+    const ownerAgeBand =
+      acct.owner === 'SPOUSE' ? input.header.spouseAgeBand : input.header.taxpayerAgeBand;
+    const isAge55Plus = ownerAgeBand === '55_to_64' || ownerAgeBand === '65_or_older';
+    const catchUp = isAge55Plus ? hsaRules.catchUpAge55Dollars.value : 0;
+    const proratedLimit = Number(
+      roundRationalHalfUp(BigInt(baseAnnual + catchUp) * BigInt(acct.monthsEligible), 12n)
+    );
+
+    const w2Box12WCents = sumCentsList(
+      input.income.w2
+        .filter((w) => w.owner === acct.owner)
+        .flatMap((w) => w.box12.filter((b) => b.code === 'W').map((b) => b.amountCents))
+    );
+    const employerDollars = roundCentsToDollars(
+      acct.employerContributionsOverrideCents ?? w2Box12WCents
+    );
+    const directDollars = roundCentsToDollars(acct.directContributionsCents);
+    const remainingRoom = Math.max(0, proratedLimit - employerDollars);
+    totalDeductible += Math.min(directDollars, remainingRoom);
+  }
+
+  return wholeDollars(totalDeductible);
+}
+
+interface AggregatedOwnerIncome {
+  wages: number;
+  taxableInterest: number;
+  taxExemptInterest: number;
+  earlyWithdrawalPenalty: number;
+  qualDividends: number;
+  nonQualDividends: number;
+  capGainDist: number;
+  stCapGains: number;
+  ltCapGains: number;
+  priorLtLossCarryover: number;
+  nonSstbSeIncome: number;
+  nonSstbQbiW2Wages: number;
+  nonSstbQbiUbia: number;
+  sstbSeIncome: number;
+  sstbQbiW2Wages: number;
+  sstbQbiUbia: number;
+  taxableIra: number;
+  taxablePension: number;
+  netRentalIncome: number;
+  rentalRealEstatePro: boolean;
+}
+
+function emptyOwnerIncome(): AggregatedOwnerIncome {
+  return {
+    wages: 0,
+    taxableInterest: 0,
+    taxExemptInterest: 0,
+    earlyWithdrawalPenalty: 0,
+    qualDividends: 0,
+    nonQualDividends: 0,
+    capGainDist: 0,
+    stCapGains: 0,
+    ltCapGains: 0,
+    priorLtLossCarryover: 0,
+    nonSstbSeIncome: 0,
+    nonSstbQbiW2Wages: 0,
+    nonSstbQbiUbia: 0,
+    sstbSeIncome: 0,
+    sstbQbiW2Wages: 0,
+    sstbQbiUbia: 0,
+    taxableIra: 0,
+    taxablePension: 0,
+    netRentalIncome: 0,
+    rentalRealEstatePro: false,
+  };
+}
+
+function aggregateIncomeByOwner(input: TaxIRReturnInput): {
+  readonly taxpayer: AggregatedOwnerIncome;
+  readonly spouse: AggregatedOwnerIncome;
+} {
+  const hasSpouse = input.header.filingStatus === 'MFJ';
+  const tp = emptyOwnerIncome();
+  const sp = emptyOwnerIncome();
+  const pick = (owner: OwnerRole | undefined): AggregatedOwnerIncome =>
+    hasSpouse && owner === 'SPOUSE' ? sp : tp;
+
+  // W-2 wages
+  for (const w of input.income.w2) {
+    pick(w.owner).wages += roundCentsToDollars(w.box1WagesCents);
+  }
+
+  // 1099-INT (Box 1 taxable, Box 2 early withdrawal penalty, Box 8 tax-exempt)
+  for (const i of input.income.interest1099) {
+    const bucket = pick(i.owner);
+    bucket.taxableInterest += roundCentsToDollars(i.box1InterestIncomeCents);
+    bucket.taxExemptInterest += roundCentsToDollars(i.box8TaxExemptInterestCents);
+    bucket.earlyWithdrawalPenalty += roundCentsToDollars(i.box2EarlyWithdrawalPenaltyCents);
+  }
+
+  // 1099-DIV (Box 1a ordinary, Box 1b qualified, Box 2a capital gain dist)
+  for (const d of input.income.dividends1099) {
+    const bucket = pick(d.owner);
+    const ord = roundCentsToDollars(d.box1aOrdinaryDividendsCents);
+    const qual = roundCentsToDollars(d.box1bQualifiedDividendsCents);
+    bucket.qualDividends += qual;
+    bucket.nonQualDividends += Math.max(0, ord - qual);
+    bucket.capGainDist += roundCentsToDollars(d.box2aTotalCapitalGainDistributionsCents);
+  }
+
+  // Capital assets (Schedule D / Form 8949 lots + carryovers)
+  const capAssets = input.income.capitalAssets;
+  if (capAssets !== undefined) {
+    for (const lot of capAssets.lots) {
+      const bucket = pick(lot.owner);
+      const gainLoss = roundCentsToDollars(
+        (lot.proceedsCents - lot.costBasisCents + lot.adjustmentAmtCents) as Cents
+      );
+      if (lot.term === 'SHORT_TERM') {
+        bucket.stCapGains += gainLoss;
+      } else {
+        bucket.ltCapGains += gainLoss;
+      }
+    }
+    const stCarry = roundCentsToDollars(capAssets.priorShortTermLossCarryoverCents);
+    if (stCarry > 0) {
+      tp.stCapGains -= stCarry;
+    }
+    tp.priorLtLossCarryover = roundCentsToDollars(capAssets.priorLongTermLossCarryoverCents);
+  }
+
+  // Schedule C businesses (non-SSTB vs SSTB + QBI W-2 wages & UBIA)
+  for (const biz of input.income.scheduleC) {
+    const bucket = pick(biz.owner);
+    const netProfit = computeScheduleCNetProfitDollars(biz);
+    const qbiWages = roundCentsToDollars(biz.w2WagesPaidForQbiCents);
+    const qbiUbia = roundCentsToDollars(biz.ubiaQualifiedPropertyCents);
+    if (biz.isSstbInd) {
+      bucket.sstbSeIncome += netProfit;
+      bucket.sstbQbiW2Wages += qbiWages;
+      bucket.sstbQbiUbia += qbiUbia;
+    } else {
+      bucket.nonSstbSeIncome += netProfit;
+      bucket.nonSstbQbiW2Wages += qbiWages;
+      bucket.nonSstbQbiUbia += qbiUbia;
+    }
+  }
+
+  // Form 1099-R retirement distributions (skip rollovers & Roth Code Q)
+  for (const r of input.income.retirement1099R) {
+    if (r.isRolloverInd || r.box7DistributionCodeTxt.toUpperCase() === 'Q') {
+      continue;
+    }
+    const bucket = pick(r.owner);
+    const taxable = roundCentsToDollars(r.box2aTaxableAmountCents ?? r.box1GrossDistributionCents);
+    if (r.iraSepSimpleInd) {
+      bucket.taxableIra += taxable;
+    } else {
+      bucket.taxablePension += taxable;
+    }
+  }
+
+  // Schedule E rental properties (positive net rental income)
+  for (const prop of input.income.scheduleERentals) {
+    const personalThreshold = Math.max(14, Math.floor(prop.fairRentalDays * 0.1));
+    if (prop.fairRentalDays < 15 && prop.personalUseDays > personalThreshold) {
+      continue; // IRC § 280A(g) Masters Rule exclusion
+    }
+    const totalExpCents =
+      prop.advertisingCents +
+      prop.autoAndTravelCents +
+      prop.cleaningAndMaintenanceCents +
+      prop.commissionsCents +
+      prop.insuranceCents +
+      prop.legalAndProfessionalCents +
+      prop.managementFeesCents +
+      prop.mortgageInterestPaidBanksCents +
+      prop.otherInterestCents +
+      prop.repairsCents +
+      prop.suppliesCents +
+      prop.taxesCents +
+      prop.utilitiesCents +
+      prop.priorYearContinuingDepreciationCents +
+      prop.otherExpensesCents;
+    const netDollars = roundCentsToDollars((prop.rentsReceivedCents - totalExpCents) as Cents);
+    const bucket = pick(prop.owner);
+    bucket.netRentalIncome += netDollars;
+    if (prop.realEstateProfessionalInd) {
+      bucket.rentalRealEstatePro = true;
+    }
+  }
+
+  return { taxpayer: tp, spouse: sp };
 }
 
 function computeTier0ReferenceDeductionsDollars(
@@ -188,9 +516,7 @@ function computeTier0ReferenceDeductionsDollars(
   return wholeDollars(standardDed + line12f + seniorDeduction);
 }
 
-function computeTier0OnlyStandardDeductionDollars(
-  input: TaxIRReturnInput
-): WholeDollars {
+function computeTier0OnlyStandardDeductionDollars(input: TaxIRReturnInput): WholeDollars {
   const ruleset = getRuleset(input.taxYear);
   const { header } = input;
   const status = header.filingStatus;
@@ -210,7 +536,9 @@ function computeTier0OnlyStandardDeductionDollars(
   if (header.canBeClaimedAsDependent) {
     const depMin = ruleset.standardDeduction.dependentMinimumDollars.value;
     const depAddon = ruleset.standardDeduction.dependentEarnedIncomeAddonDollars.value;
-    return wholeDollars(Math.min(base, Math.max(depMin, w2Wages + depAddon)) + conditionCount * perCondition);
+    return wholeDollars(
+      Math.min(base, Math.max(depMin, w2Wages + depAddon)) + conditionCount * perCondition
+    );
   }
   return wholeDollars(base + conditionCount * perCondition);
 }
@@ -251,7 +579,9 @@ function computeReferenceTier2SurtaxAndAmt(params: {
   const phaseoutBps = amtRules.phaseoutRateBps.value;
 
   if (status === 'MFS') {
-    const span = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(baseExemption) * 10_000n, BigInt(phaseoutBps)));
+    const span = wholeDollarsFromBigInt(
+      roundRationalHalfUp(BigInt(baseExemption) * 10_000n, BigInt(phaseoutBps))
+    );
     const cutoff = phaseoutStart + span;
     if (amti > cutoff) {
       const rawAdd = wholeDollarsFromBigInt(
@@ -311,6 +641,66 @@ function computeReferenceTier2SurtaxAndAmt(params: {
  * below `$100,000` instead of IRC § 3 IRS Tax Table midpoints.
  */
 export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
+  const evaluateOne = (input: TaxIRReturnInput): OracleEvaluationOutput => {
+    const ruleset = getRuleset(input.taxYear);
+    const wages = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
+    const taxableInt = roundCentsToDollars(
+      sumCentsList(input.income.interest1099.map((i) => i.box1InterestIncomeCents))
+    );
+    const ordDiv = roundCentsToDollars(
+      sumCentsList(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents))
+    );
+    const qualDiv = roundCentsToDollars(
+      sumCentsList(input.income.dividends1099.map((d) => d.box1bQualifiedDividendsCents))
+    );
+    const capGainDist = roundCentsToDollars(
+      sumCentsList(input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents))
+    );
+
+    const agiDollars = wholeDollars(wages + taxableInt + ordDiv + capGainDist);
+    const stdDedLine12e = computeTier0OnlyStandardDeductionDollars(input);
+    const standardDeductionDollars = computeTier0ReferenceDeductionsDollars(input, agiDollars);
+    const taxableIncomeDollars = wholeDollars(Math.max(0, agiDollars - standardDeductionDollars));
+    const prefDollars = wholeDollars(qualDiv + Math.max(0, capGainDist));
+
+    const regularTaxDollars =
+      prefDollars > 0
+        ? computeQdcgtwTaxDollars({
+            taxableIncomeDollars,
+            preferentialIncomeDollars: prefDollars,
+            filingStatus: input.header.filingStatus,
+            ruleset,
+            useTaxTableBelowCeiling: false,
+          })
+        : computeContinuousBracketTaxDollars(
+            taxableIncomeDollars,
+            input.header.filingStatus,
+            ruleset
+          );
+
+    const { amtTaxDollars, niitTaxDollars } = computeReferenceTier2SurtaxAndAmt({
+      input,
+      agiDollars,
+      stdDedLine12eDollars: stdDedLine12e,
+      totalDeductionsDollars: standardDeductionDollars,
+      regularTaxDollars,
+      niiGrossDollars: taxableInt + ordDiv + capGainDist,
+      prefDollars,
+    });
+
+    return {
+      engineId: 'reference-continuous',
+      taxYear: input.taxYear,
+      agiDollars,
+      standardDeductionDollars,
+      taxableIncomeDollars,
+      regularTaxDollars,
+      amtDollars: amtTaxDollars,
+      niitDollars: niitTaxDollars,
+      totalTaxDollars: wholeDollars(regularTaxDollars + amtTaxDollars + niitTaxDollars),
+    };
+  };
+
   return {
     engineId: 'reference-continuous',
     supportedTaxYears: [2025, 2026],
@@ -322,113 +712,31 @@ export function createReferenceContinuousOracleDriver(): OpenOracleDriver {
       };
     },
     async evaluateReturn(input: TaxIRReturnInput): Promise<OracleEvaluationOutput> {
-      const ruleset = getRuleset(input.taxYear);
-      const wages = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
-      const taxableInt = roundCentsToDollars(
-        sumCentsList(input.income.interest1099.map((i) => i.box1InterestIncomeCents))
-      );
-      const ordDiv = roundCentsToDollars(
-        sumCentsList(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents))
-      );
-      const qualDiv = roundCentsToDollars(
-        sumCentsList(input.income.dividends1099.map((d) => d.box1bQualifiedDividendsCents))
-      );
-      const capGainDist = roundCentsToDollars(
-        sumCentsList(input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents))
-      );
-
-      const agiDollars = wholeDollars(wages + taxableInt + ordDiv + capGainDist);
-      const stdDedLine12e = computeTier0OnlyStandardDeductionDollars(input);
-      const standardDeductionDollars = computeTier0ReferenceDeductionsDollars(input, agiDollars);
-      const taxableIncomeDollars = wholeDollars(Math.max(0, agiDollars - standardDeductionDollars));
-      const prefDollars = wholeDollars(qualDiv + Math.max(0, capGainDist));
-
-      const regularTaxDollars =
-        prefDollars > 0
-          ? computeQdcgtwTaxDollars({
-              taxableIncomeDollars,
-              preferentialIncomeDollars: prefDollars,
-              filingStatus: input.header.filingStatus,
-              ruleset,
-              useTaxTableBelowCeiling: false,
-            })
-          : computeContinuousBracketTaxDollars(
-              taxableIncomeDollars,
-              input.header.filingStatus,
-              ruleset
-            );
-
-      const { amtTaxDollars, niitTaxDollars } = computeReferenceTier2SurtaxAndAmt({
-        input,
-        agiDollars,
-        stdDedLine12eDollars: stdDedLine12e,
-        totalDeductionsDollars: standardDeductionDollars,
-        regularTaxDollars,
-        niiGrossDollars: taxableInt + ordDiv + capGainDist,
-        prefDollars,
-      });
-
-      return {
-        engineId: 'reference-continuous',
-        taxYear: input.taxYear,
-        agiDollars,
-        standardDeductionDollars,
-        taxableIncomeDollars,
-        regularTaxDollars,
-        totalTaxDollars: wholeDollars(regularTaxDollars + amtTaxDollars + niitTaxDollars),
-      };
+      return evaluateOne(input);
+    },
+    async evaluateBatch(
+      inputs: readonly TaxIRReturnInput[]
+    ): Promise<readonly OracleEvaluationOutput[]> {
+      return inputs.map((input) => evaluateOne(input));
     },
   };
 }
 
-async function probePythonModule(
+async function runOracleRunnerScript(
   pythonBin: string,
-  moduleName: string,
-  timeoutMs: number
-): Promise<{ ok: true; version: string } | { ok: false; reason: string }> {
-  const probeScript = [
-    'import importlib.util, importlib.metadata',
-    `spec = importlib.util.find_spec(${JSON.stringify(moduleName)})`,
-    'if spec is None:',
-    '    raise SystemExit(3)',
-    'try:',
-    `    print(importlib.metadata.version(${JSON.stringify(moduleName.replace(/_/g, '-'))}))`,
-    'except Exception:',
-    '    print("installed")',
-  ].join('\n');
-
-  try {
-    const { stdout } = await execFileAsync(pythonBin, ['-c', probeScript], {
-      timeout: timeoutMs,
-    });
-    return { ok: true, version: stdout.trim() || 'installed' };
-  } catch (error) {
-    const err = error as NodeJS.ErrnoException & { stderr?: string };
-    if (err.code === 'ENOENT') {
-      return { ok: false, reason: `Python binary "${pythonBin}" not found` };
-    }
-    return {
-      ok: false,
-      reason: `Python module "${moduleName}" not installed (${err.message})`,
-    };
-  }
-}
-
-async function runPythonJsonScript(
-  pythonBin: string,
-  script: string,
+  runnerScriptPath: string,
   payload: unknown,
   timeoutMs: number
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const child = spawn(pythonBin, ['-c', script], {
+    const child = spawn(pythonBin, [runnerScriptPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error(`Python oracle timed out after ${timeoutMs}ms`));
+      reject(new Error(`Python oracle runner timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
     child.stdout.on('data', (chunk: Buffer | string) => {
@@ -443,19 +751,34 @@ async function runPythonJsonScript(
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code !== 0) {
-        reject(new Error(`Python oracle exited with code ${code}: ${stderr.trim()}`));
-        return;
+      const trimmed = stdout.trim();
+      if (trimmed.length > 0) {
+        try {
+          const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+          if (code === 0 || parsed.mode === 'probe') {
+            resolve(parsed);
+            return;
+          }
+          const errDetail =
+            typeof parsed.error === 'string' ? parsed.error : stderr.trim() || trimmed;
+          reject(new Error(`Python oracle runner exited with code ${code}: ${errDetail}`));
+          return;
+        } catch (parseErr) {
+          if (code === 0) {
+            reject(
+              new Error(
+                `Failed to parse Python oracle runner JSON output: ${(parseErr as Error).message}; raw=${trimmed}`
+              )
+            );
+            return;
+          }
+        }
       }
-      try {
-        resolve(JSON.parse(stdout.trim()) as Record<string, unknown>);
-      } catch (parseErr) {
-        reject(
-          new Error(
-            `Failed to parse Python oracle JSON output: ${(parseErr as Error).message}; raw=${stdout}`
-          )
-        );
-      }
+      reject(
+        new Error(
+          `Python oracle runner exited with code ${code}: ${stderr.trim() || trimmed || 'no output'}`
+        )
+      );
     });
 
     child.stdin.write(JSON.stringify(payload));
@@ -463,254 +786,576 @@ async function runPythonJsonScript(
   });
 }
 
-function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<string, unknown> {
-  const year = String(input.taxYear);
-  const wagesDollars = roundCentsToDollars(
-    sumCentsList(input.income.w2.map((w) => w.box1WagesCents))
-  );
-  const taxpayerWagesDollars = roundCentsToDollars(
-    sumCentsList(
-      input.income.w2.filter((w) => w.owner === 'TAXPAYER').map((w) => w.box1WagesCents)
-    )
-  );
-  const spouseWagesDollars = roundCentsToDollars(
-    sumCentsList(input.income.w2.filter((w) => w.owner === 'SPOUSE').map((w) => w.box1WagesCents))
-  );
-  const intDollars = roundCentsToDollars(
-    sumCentsList(input.income.interest1099.map((i) => i.box1InterestIncomeCents))
-  );
-  const ordDivDollars = roundCentsToDollars(
-    sumCentsList(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents))
-  );
-  const qualDivDollars = roundCentsToDollars(
-    sumCentsList(input.income.dividends1099.map((d) => d.box1bQualifiedDividendsCents))
-  );
-  const capGainDistDollars = roundCentsToDollars(
-    sumCentsList(input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents))
-  );
-  const nonQualDivDollars = Math.max(0, ordDivDollars - qualDivDollars);
+function toPolicyEngineFilingStatus(status: FilingStatus): string {
+  switch (status) {
+    case 'MFJ':
+      return 'JOINT';
+    case 'MFS':
+      return 'SEPARATE';
+    case 'HOH':
+      return 'HEAD_OF_HOUSEHOLD';
+    case 'QSS':
+      return 'SURVIVING_SPOUSE';
+    case 'SINGLE':
+    default:
+      return 'SINGLE';
+  }
+}
 
-  const hasSpouse = input.header.filingStatus === 'MFJ';
-  const people: Record<string, unknown> = {
-    taxpayer: {
-      age: { [year]: ageFromBand(input.header.taxpayerAgeBand) },
-      is_blind: { [year]: input.header.isBlind },
-      is_tax_unit_dependent: { [year]: input.header.canBeClaimedAsDependent },
-      employment_income: { [year]: hasSpouse ? taxpayerWagesDollars : wagesDollars },
-      taxable_interest_income: { [year]: intDollars },
-      qualified_dividend_income: { [year]: qualDivDollars },
-      non_qualified_dividend_income: { [year]: nonQualDivDollars },
-      long_term_capital_gains: { [year]: capGainDistDollars },
-    },
+/**
+ * Builds a complete, hygiene-pinned `policyengine-us` situation payload (Tier 0–2)
+ * covering all 5 filing statuses, per-dependent singleton `marital_units`,
+ * `separate_filer_itemizes`, `claimed_as_dependent_on_another_return`, Schedules A/C/D/E/SE,
+ * Form 8889 HSA, Form 1099-R, and Dependents (CTC/ACTC/ODC).
+ */
+export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<string, unknown> {
+  const year = String(input.taxYear);
+  const status = input.header.filingStatus;
+  const hasSpouse = status === 'MFJ';
+  const { taxpayer: tpInc, spouse: spInc } = aggregateIncomeByOwner(input);
+
+  const attachPersonIncome = (
+    target: Record<string, unknown>,
+    inc: AggregatedOwnerIncome,
+    isPrimary: boolean
+  ): void => {
+    target.employment_income = { [year]: inc.wages };
+    target.taxable_interest_income = { [year]: inc.taxableInterest };
+    target.qualified_dividend_income = { [year]: inc.qualDividends };
+    target.non_qualified_dividend_income = { [year]: inc.nonQualDividends };
+    if (inc.taxExemptInterest > 0) {
+      target.tax_exempt_interest_income = { [year]: inc.taxExemptInterest };
+    }
+    if (inc.earlyWithdrawalPenalty > 0) {
+      target.early_withdrawal_penalty = { [year]: inc.earlyWithdrawalPenalty };
+    }
+    if (inc.stCapGains !== 0) {
+      target.short_term_capital_gains = { [year]: inc.stCapGains };
+    }
+    const ltTotal = inc.ltCapGains + inc.capGainDist;
+    if (ltTotal !== 0) {
+      target.long_term_capital_gains = { [year]: ltTotal };
+    }
+    if (inc.priorLtLossCarryover > 0) {
+      target.long_term_capital_loss_carryover = { [year]: inc.priorLtLossCarryover };
+    }
+    if (inc.nonSstbSeIncome !== 0) {
+      target.self_employment_income = { [year]: inc.nonSstbSeIncome };
+      target.w2_wages_from_qualified_business = { [year]: inc.nonSstbQbiW2Wages };
+      target.unadjusted_basis_qualified_property = { [year]: inc.nonSstbQbiUbia };
+    }
+    if (inc.sstbSeIncome !== 0) {
+      target.sstb_self_employment_income = { [year]: inc.sstbSeIncome };
+      target.sstb_w2_wages_from_qualified_business = { [year]: inc.sstbQbiW2Wages };
+      target.sstb_unadjusted_basis_qualified_property = { [year]: inc.sstbQbiUbia };
+    }
+    if (inc.taxableIra > 0) {
+      target.taxable_ira_distributions = { [year]: inc.taxableIra };
+    }
+    if (inc.taxablePension > 0) {
+      target.taxable_private_pension_income = { [year]: inc.taxablePension };
+    }
+    if (inc.netRentalIncome !== 0) {
+      target.rental_income = { [year]: inc.netRentalIncome };
+      target.rental_income_would_be_qualified = { [year]: inc.rentalRealEstatePro };
+    }
+
+    if (isPrimary && input.adjustments !== undefined) {
+      const seHi = roundCentsToDollars(input.adjustments.seHealthInsurancePremiumsCents);
+      if (seHi > 0) {
+        target.self_employed_health_insurance_premiums = { [year]: seHi };
+      }
+      const sep = roundCentsToDollars(input.adjustments.sepSimpleQualifiedPlanContributionCents);
+      if (sep > 0) {
+        target.self_employed_pension_contributions = { [year]: sep };
+      }
+    }
   };
-  const members = ['taxpayer'];
+
+  const taxpayerObj: Record<string, unknown> = {
+    age: { [year]: ageFromBand(input.header.taxpayerAgeBand) },
+    is_blind: { [year]: input.header.isBlind },
+    is_tax_unit_head: { [year]: true },
+    is_tax_unit_spouse: { [year]: false },
+    is_tax_unit_dependent: { [year]: false },
+    is_full_time_student: { [year]: false },
+    medical_expense_health_insurance_premiums: { [year]: 0 },
+  };
+  if (input.header.canBeClaimedAsDependent) {
+    taxpayerObj.claimed_as_dependent_on_another_return = { [year]: true };
+  }
+  if (status === 'MFS') {
+    taxpayerObj.is_separated = { [year]: true };
+  }
+  if (status === 'QSS') {
+    taxpayerObj.is_surviving_spouse = { [year]: true };
+  }
+  attachPersonIncome(taxpayerObj, tpInc, true);
+
+  // Schedule A person-level inputs (assigned on primary taxpayer)
+  const item = input.deductions.itemized;
+  const realEstateTaxDollars = item ? roundCentsToDollars(item.stateAndLocalRealEstateTaxCents) : 0;
+  const saltIncomeSalesDollars = item
+    ? roundCentsToDollars(item.stateAndLocalIncomeOrSalesTaxCents)
+    : 0;
+  const personalPropTaxDollars = item
+    ? roundCentsToDollars(item.stateAndLocalPersonalPropertyTaxCents)
+    : 0;
+  const mortgageInterestDollars = item
+    ? roundCentsToDollars(
+        addCents(
+          item.mortgageInterestLine8aCents,
+          item.mortgageInterestLine8bCents,
+          item.mortgagePointsCents
+        )
+      )
+    : 0;
+  const investmentInterestDollars = item ? roundCentsToDollars(item.investmentInterestCents) : 0;
+  const charityCashDollars = item ? roundCentsToDollars(item.charitableCashCurrentYearCents) : 0;
+  const charityNonCashDollars = item
+    ? roundCentsToDollars(item.charitableNonCashCurrentYearCents)
+    : 0;
+  const medicalExpensesDollars = item ? roundCentsToDollars(item.medicalAndDentalExpensesCents) : 0;
+
+  if (realEstateTaxDollars > 0) {
+    taxpayerObj.real_estate_taxes = { [year]: realEstateTaxDollars };
+  }
+  if (mortgageInterestDollars > 0) {
+    taxpayerObj.deductible_mortgage_interest = { [year]: mortgageInterestDollars };
+  }
+  if (investmentInterestDollars > 0) {
+    taxpayerObj.investment_interest_expense = { [year]: investmentInterestDollars };
+  }
+  if (charityCashDollars > 0) {
+    taxpayerObj.charitable_cash_donations = { [year]: charityCashDollars };
+  }
+  if (charityNonCashDollars > 0) {
+    taxpayerObj.charitable_non_cash_donations = { [year]: charityNonCashDollars };
+  }
+  if (medicalExpensesDollars > 0) {
+    taxpayerObj.other_medical_expenses = { [year]: medicalExpensesDollars };
+  }
+
+  const people: Record<string, unknown> = { taxpayer: taxpayerObj };
+  const members: string[] = ['taxpayer'];
+  const maritalUnits: Record<string, { readonly members: readonly string[] }> = {};
 
   if (hasSpouse) {
-    people.spouse = {
+    const spouseObj: Record<string, unknown> = {
       age: { [year]: ageFromBand(input.header.spouseAgeBand) },
       is_blind: { [year]: input.header.spouseIsBlind },
-      employment_income: { [year]: spouseWagesDollars },
+      is_tax_unit_head: { [year]: false },
+      is_tax_unit_spouse: { [year]: true },
+      is_tax_unit_dependent: { [year]: false },
+      is_full_time_student: { [year]: false },
+      medical_expense_health_insurance_premiums: { [year]: 0 },
     };
+    if (input.header.spouseCanBeClaimedAsDependent) {
+      spouseObj.claimed_as_dependent_on_another_return = { [year]: true };
+    }
+    attachPersonIncome(spouseObj, spInc, false);
+    people.spouse = spouseObj;
     members.push('spouse');
+    maritalUnits.mu_couple = { members: ['taxpayer', 'spouse'] };
+  } else {
+    maritalUnits.mu_taxpayer = { members: ['taxpayer'] };
+  }
+
+  // Dependents (each in its own singleton marital_unit so marital status is never corrupted!)
+  input.dependents.forEach((dep, idx) => {
+    const depId = `dep_${idx}`;
+    const isCollegeStudent = dep.ageTierTaxYearEnd === 'student_19_to_23';
+    people[depId] = {
+      age: { [year]: ageFromDependent(dep) },
+      is_tax_unit_head: { [year]: false },
+      is_tax_unit_spouse: { [year]: false },
+      is_tax_unit_dependent: { [year]: true },
+      is_full_time_student: { [year]: Boolean(dep.fullTimeStudentInd || isCollegeStudent) },
+      is_full_time_college_student: { [year]: isCollegeStudent },
+      medical_expense_health_insurance_premiums: { [year]: 0 },
+    };
+    members.push(depId);
+    maritalUnits[`mu_${depId}`] = { members: [depId] };
+  });
+
+  // TaxUnit-level attributes & auto-imputation suppressions
+  const taxUnit: Record<string, unknown> = {
+    members,
+    filing_status: { [year]: toPolicyEngineFilingStatus(status) },
+    // ALWAYS pin state_and_local_sales_or_income_tax to prevent TX sales-tax auto-imputation
+    state_and_local_sales_or_income_tax: { [year]: saltIncomeSalesDollars },
+    takes_up_aca_if_eligible: { [year]: false },
+    eitc_eligible: { [year]: false },
+  };
+  if (personalPropTaxDollars > 0) {
+    taxUnit.personal_property_taxes = { [year]: personalPropTaxDollars };
+  }
+  if (status === 'MFS') {
+    taxUnit.cohabitating_spouses = {
+      [year]: !(input.passiveActivity?.mfsLivedApartAllYearInd ?? false),
+    };
+    if (input.header.spouseItemizes) {
+      taxUnit.separate_filer_itemizes = { [year]: true };
+    }
+  }
+  const isItemizing =
+    input.deductions.method === 'ITEMIZED' || (status === 'MFS' && input.header.spouseItemizes);
+  taxUnit.tax_unit_itemizes = { [year]: isItemizing };
+
+  const hsaAldDollars = computeAllowableHsaDeductionDollars(input);
+  if (hsaAldDollars > 0) {
+    taxUnit.health_savings_account_ald = { [year]: hsaAldDollars };
   }
 
   return {
     people,
-    tax_units: {
-      tax_unit: {
-        members,
-        filing_status: { [year]: input.header.filingStatus },
-        ...(input.header.filingStatus === 'MFS' && input.header.spouseItemizes
-          ? { spouse_itemizes: { [year]: true } }
-          : {}),
-      },
-    },
+    tax_units: { tax_unit: taxUnit },
     spm_units: { spm_unit: { members } },
     households: { household: { members, state_code: { [year]: 'TX' } } },
-    marital_units: { marital_unit: { members } },
+    marital_units: maritalUnits,
     families: { family: { members } },
   };
 }
 
+function parseRunnerOracleResult(
+  engineId: OpenOracleEngineId,
+  item: Record<string, unknown>,
+  fallbackTaxYear: TaxYear
+): OracleEvaluationOutput {
+  if (item.ok === false) {
+    throw new Error(
+      `Oracle "${engineId}" failed on case "${String(item.id ?? '')}": ${String(item.error ?? 'unknown error')}`
+    );
+  }
+
+  const optDollars = (key: string): WholeDollars | undefined => {
+    const val = item[key];
+    return typeof val === 'number' && Number.isFinite(val) ? wholeDollars(Math.round(val)) : undefined;
+  };
+
+  const rawMetadata =
+    item.rawMetadata !== null && typeof item.rawMetadata === 'object'
+      ? (item.rawMetadata as Readonly<Record<string, number | string | boolean>>)
+      : undefined;
+
+  return {
+    engineId,
+    taxYear: (typeof item.taxYear === 'number' ? item.taxYear : fallbackTaxYear) as TaxYear,
+    agiDollars: wholeDollars(Math.round(Number(item.agiDollars ?? 0))),
+    standardDeductionDollars: wholeDollars(Math.round(Number(item.standardDeductionDollars ?? 0))),
+    taxableIncomeDollars: wholeDollars(Math.round(Number(item.taxableIncomeDollars ?? 0))),
+    regularTaxDollars: wholeDollars(Math.round(Number(item.regularTaxDollars ?? 0))),
+    totalTaxDollars: wholeDollars(Math.round(Number(item.totalTaxDollars ?? 0))),
+    qbiDeductionDollars: optDollars('qbiDeductionDollars'),
+    amtDollars: optDollars('amtDollars'),
+    childTaxCreditDollars: optDollars('childTaxCreditDollars'),
+    refundableActcDollars: optDollars('refundableActcDollars'),
+    selfEmploymentTaxDollars: optDollars('selfEmploymentTaxDollars'),
+    additionalMedicareTaxDollars: optDollars('additionalMedicareTaxDollars'),
+    niitDollars: optDollars('niitDollars'),
+    rawMetadata,
+  };
+}
+
 /**
- * Optional local `policyengine-us` Python oracle adapter.
- * Auto-detects availability cleanly via `checkAvailability()` so offline CI never breaks.
+ * Local `policyengine-us` Python oracle adapter backed by the single-process batch runner
+ * (`scripts/oracle-runner.py`). Resolves Python via `resolveOraclePythonBin(options)` and
+ * auto-detects availability cleanly via `checkAvailability()`.
  */
 export function createPolicyEngineUsDriver(options: PythonOracleOptions = {}): OpenOracleDriver {
-  const pythonBin = options.pythonBin ?? 'python3';
-  const timeoutMs = options.timeoutMs ?? 20_000;
+  const pythonBin = resolveOraclePythonBin(options);
+  const timeoutMs = options.timeoutMs ?? 180_000;
+  const runnerScriptPath = options.runnerScriptPath ?? DEFAULT_ORACLE_RUNNER_SCRIPT;
+  let cachedAvailability: OracleAvailability | undefined;
+
+  const checkAvailability = async (): Promise<OracleAvailability> => {
+    if (cachedAvailability !== undefined) {
+      return cachedAvailability;
+    }
+    try {
+      const resp = await runOracleRunnerScript(
+        pythonBin,
+        runnerScriptPath,
+        { mode: 'probe', engine: 'policyengine_us' },
+        Math.min(timeoutMs, 15_000)
+      );
+      cachedAvailability = {
+        available: resp.available === true,
+        engineId: 'policyengine-us',
+        version: typeof resp.version === 'string' ? resp.version : undefined,
+        pythonVersion: typeof resp.pythonVersion === 'string' ? resp.pythonVersion : undefined,
+        reason: typeof resp.reason === 'string' ? resp.reason : undefined,
+      };
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException;
+      cachedAvailability = {
+        available: false,
+        engineId: 'policyengine-us',
+        reason:
+          err.code === 'ENOENT'
+            ? `Python binary "${pythonBin}" not found`
+            : `Failed to probe policyengine-us with "${pythonBin}": ${err.message}`,
+      };
+    }
+    return cachedAvailability;
+  };
+
+  const evaluateBatch = async (
+    inputs: readonly TaxIRReturnInput[]
+  ): Promise<readonly OracleEvaluationOutput[]> => {
+    const avail = await checkAvailability();
+    if (!avail.available) {
+      throw new OracleUnavailableError('policyengine-us', avail.reason ?? 'module missing');
+    }
+    if (inputs.length === 0) {
+      return [];
+    }
+
+    const cases = inputs.map((input, idx) => ({
+      id: `case_${idx + 1}`,
+      taxYear: input.taxYear,
+      situation: buildPolicyEngineSituation(input),
+    }));
+
+    const out = await runOracleRunnerScript(
+      pythonBin,
+      runnerScriptPath,
+      { mode: 'policyengine_us', cases },
+      timeoutMs
+    );
+    const rawResults = Array.isArray(out.results)
+      ? (out.results as Record<string, unknown>[])
+      : [];
+    if (rawResults.length !== inputs.length) {
+      throw new Error(
+        `policyengine-us batch runner returned ${rawResults.length} results for ${inputs.length} inputs`
+      );
+    }
+    return rawResults.map((item, idx) =>
+      parseRunnerOracleResult('policyengine-us', item, inputs[idx]!.taxYear)
+    );
+  };
 
   return {
     engineId: 'policyengine-us',
     supportedTaxYears: [2025],
-    async checkAvailability(): Promise<OracleAvailability> {
-      const probe = await probePythonModule(pythonBin, 'policyengine_us', Math.min(timeoutMs, 5_000));
-      if (!probe.ok) {
-        return {
-          available: false,
-          engineId: 'policyengine-us',
-          reason: probe.reason,
-        };
-      }
-      return {
-        available: true,
-        engineId: 'policyengine-us',
-        version: probe.version,
-      };
-    },
+    checkAvailability,
+    evaluateBatch,
     async evaluateReturn(input: TaxIRReturnInput): Promise<OracleEvaluationOutput> {
-      const avail = await this.checkAvailability();
-      if (!avail.available) {
-        throw new OracleUnavailableError('policyengine-us', avail.reason ?? 'module missing');
+      const [first] = await evaluateBatch([input]);
+      if (!first) {
+        throw new Error('policyengine-us batch runner returned empty output');
       }
-      const script = [
-        'import json, sys',
-        'from policyengine_us import Simulation',
-        'req = json.load(sys.stdin)',
-        'yr = str(req["taxYear"])',
-        'sim = Simulation(situation=req["situation"])',
-        'def val(var): return int(round(float(sim.calculate(var, yr)[0])))',
-        'print(json.dumps({',
-        '  "agiDollars": val("adjusted_gross_income"),',
-        '  "standardDeductionDollars": val("standard_deduction"),',
-        '  "taxableIncomeDollars": val("taxable_income"),',
-        '  "regularTaxDollars": val("income_tax_before_credits"),',
-        '  "totalTaxDollars": val("income_tax")',
-        '}))',
-      ].join('\n');
-
-      const out = await runPythonJsonScript(
-        pythonBin,
-        script,
-        { taxYear: input.taxYear, situation: buildPolicyEngineSituation(input) },
-        timeoutMs
-      );
-
-      return {
-        engineId: 'policyengine-us',
-        taxYear: input.taxYear,
-        agiDollars: wholeDollars(Number(out.agiDollars ?? 0)),
-        standardDeductionDollars: wholeDollars(Number(out.standardDeductionDollars ?? 0)),
-        taxableIncomeDollars: wholeDollars(Number(out.taxableIncomeDollars ?? 0)),
-        regularTaxDollars: wholeDollars(Number(out.regularTaxDollars ?? 0)),
-        totalTaxDollars: wholeDollars(Number(out.totalTaxDollars ?? 0)),
-      };
+      return first;
     },
   };
 }
 
-function toTaxsimMstat(status: FilingStatus): number {
+function toTaxsimMstat(input: TaxIRReturnInput): number {
+  const status = input.header.filingStatus;
   switch (status) {
     case 'MFJ':
     case 'QSS':
       return 2;
     case 'MFS':
-      return 3;
+      return 6;
     case 'HOH':
-      return 4;
+      return 1; // TAXSIM-35 grants HOH automatically when mstat=1 and depx >= 1
     case 'SINGLE':
     default:
-      return 1;
+      return input.header.canBeClaimedAsDependent ? 8 : 1;
   }
 }
 
 /**
- * Optional local `policyengine-taxsim` Python oracle adapter.
- * Auto-detects availability cleanly via `checkAvailability()` so offline CI never breaks.
+ * Builds an NBER TAXSIM-35 input row (`idtl=2`, `state=0`, `mstat` 1/2/6/8) from a
+ * Tier 0–2 `TaxIRReturnInput`. Maps qualified dividends exclusively to `dividends` and
+ * ordinary non-qualified dividends + taxable interest to `intrec`.
+ */
+export function buildTaxsimRow(
+  input: TaxIRReturnInput,
+  taxsimId = 1
+): Record<string, number> {
+  const status = input.header.filingStatus;
+  const hasSpouse = status === 'MFJ';
+  const { taxpayer: tpInc, spouse: spInc } = aggregateIncomeByOwner(input);
+
+  const row: Record<string, number> = {
+    taxsimid: taxsimId,
+    year: input.taxYear,
+    state: 0,
+    idtl: 2,
+    mstat: toTaxsimMstat(input),
+    page: ageFromBand(input.header.taxpayerAgeBand),
+    sage: hasSpouse ? ageFromBand(input.header.spouseAgeBand) : 0,
+    pwages: tpInc.wages,
+    swages: hasSpouse ? spInc.wages : 0,
+    dividends: tpInc.qualDividends + spInc.qualDividends,
+    intrec:
+      tpInc.taxableInterest +
+      spInc.taxableInterest +
+      tpInc.nonQualDividends +
+      spInc.nonQualDividends,
+    stcg: tpInc.stCapGains + spInc.stCapGains,
+    ltcg:
+      tpInc.ltCapGains +
+      spInc.ltCapGains +
+      tpInc.capGainDist +
+      spInc.capGainDist -
+      tpInc.priorLtLossCarryover,
+  };
+
+  if (tpInc.nonSstbSeIncome !== 0) row.psemp = tpInc.nonSstbSeIncome;
+  if (hasSpouse && spInc.nonSstbSeIncome !== 0) row.ssemp = spInc.nonSstbSeIncome;
+  if (tpInc.sstbSeIncome !== 0) row.pprofinc = tpInc.sstbSeIncome;
+  if (hasSpouse && spInc.sstbSeIncome !== 0) row.sprofinc = spInc.sstbSeIncome;
+
+  const totalPensions =
+    tpInc.taxableIra + spInc.taxableIra + tpInc.taxablePension + spInc.taxablePension;
+  if (totalPensions > 0) {
+    row.pensions = totalPensions;
+  }
+
+  const totalRental = tpInc.netRentalIncome + spInc.netRentalIncome;
+  if (totalRental !== 0) {
+    row.otherprop = totalRental;
+  }
+
+  // Dependents (TAXSIM-35 supports up to age1..age10)
+  const deps = input.dependents.slice(0, 10);
+  if (deps.length > 0) {
+    row.depx = deps.length;
+    deps.forEach((dep, idx) => {
+      row[`age${idx + 1}`] = ageFromDependent(dep);
+    });
+  } else if (status === 'HOH') {
+    row.depx = Math.max(1, input.header.qualifyingChildrenCount);
+    row.age1 = 10;
+  } else {
+    row.depx = 0;
+  }
+
+  // Schedule A itemized deductions (SALT -> proptax, mortgage -> mortgage, charity -> otheritem)
+  const item = input.deductions.itemized;
+  if (item !== undefined) {
+    const saltTotal = roundCentsToDollars(
+      addCents(
+        item.stateAndLocalIncomeOrSalesTaxCents,
+        item.stateAndLocalRealEstateTaxCents,
+        item.stateAndLocalPersonalPropertyTaxCents
+      )
+    );
+    const mortgageTotal = roundCentsToDollars(
+      addCents(
+        item.mortgageInterestLine8aCents,
+        item.mortgageInterestLine8bCents,
+        item.mortgagePointsCents
+      )
+    );
+    const charityTotal = roundCentsToDollars(
+      addCents(item.charitableCashCurrentYearCents, item.charitableNonCashCurrentYearCents)
+    );
+    if (saltTotal > 0) row.proptax = saltTotal;
+    if (mortgageTotal > 0) row.mortgage = mortgageTotal;
+    if (charityTotal > 0) row.otheritem = charityTotal;
+  }
+
+  return row;
+}
+
+/**
+ * Local `policyengine-taxsim` Python oracle adapter backed by the bundled NBER TAXSIM-35
+ * native Fortran executable (`TaxsimRunner`, default) or optional `PolicyEngineRunner`
+ * via the single-process batch runner (`scripts/oracle-runner.py`).
  */
 export function createPolicyEngineTaxsimDriver(options: PythonOracleOptions = {}): OpenOracleDriver {
-  const pythonBin = options.pythonBin ?? 'python3';
-  const timeoutMs = options.timeoutMs ?? 20_000;
+  const pythonBin = resolveOraclePythonBin(options);
+  const timeoutMs = options.timeoutMs ?? 60_000;
+  const runnerScriptPath = options.runnerScriptPath ?? DEFAULT_ORACLE_RUNNER_SCRIPT;
+  const taxsimBackend = options.taxsimBackend ?? 'taxsim';
+  let cachedAvailability: OracleAvailability | undefined;
+
+  const checkAvailability = async (): Promise<OracleAvailability> => {
+    if (cachedAvailability !== undefined) {
+      return cachedAvailability;
+    }
+    try {
+      const resp = await runOracleRunnerScript(
+        pythonBin,
+        runnerScriptPath,
+        { mode: 'probe', engine: 'policyengine_taxsim', taxsimBackend },
+        Math.min(timeoutMs, 15_000)
+      );
+      cachedAvailability = {
+        available: resp.available === true,
+        engineId: 'policyengine-taxsim',
+        version: typeof resp.version === 'string' ? resp.version : undefined,
+        pythonVersion: typeof resp.pythonVersion === 'string' ? resp.pythonVersion : undefined,
+        taxsimBinaryBuild:
+          typeof resp.taxsimBinaryBuild === 'string' ? resp.taxsimBinaryBuild : undefined,
+        reason: typeof resp.reason === 'string' ? resp.reason : undefined,
+      };
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException;
+      cachedAvailability = {
+        available: false,
+        engineId: 'policyengine-taxsim',
+        reason:
+          err.code === 'ENOENT'
+            ? `Python binary "${pythonBin}" not found`
+            : `Failed to probe policyengine-taxsim with "${pythonBin}": ${err.message}`,
+      };
+    }
+    return cachedAvailability;
+  };
+
+  const evaluateBatch = async (
+    inputs: readonly TaxIRReturnInput[]
+  ): Promise<readonly OracleEvaluationOutput[]> => {
+    const avail = await checkAvailability();
+    if (!avail.available) {
+      throw new OracleUnavailableError('policyengine-taxsim', avail.reason ?? 'module missing');
+    }
+    if (inputs.length === 0) {
+      return [];
+    }
+
+    const cases = inputs.map((input, idx) => ({
+      id: `case_${idx + 1}`,
+      taxYear: input.taxYear,
+      row: buildTaxsimRow(input, idx + 1),
+    }));
+
+    const out = await runOracleRunnerScript(
+      pythonBin,
+      runnerScriptPath,
+      { mode: 'policyengine_taxsim', taxsimBackend, cases },
+      timeoutMs
+    );
+    const rawResults = Array.isArray(out.results)
+      ? (out.results as Record<string, unknown>[])
+      : [];
+    if (rawResults.length !== inputs.length) {
+      throw new Error(
+        `policyengine-taxsim batch runner returned ${rawResults.length} results for ${inputs.length} inputs`
+      );
+    }
+    return rawResults.map((item, idx) =>
+      parseRunnerOracleResult('policyengine-taxsim', item, inputs[idx]!.taxYear)
+    );
+  };
 
   return {
     engineId: 'policyengine-taxsim',
     supportedTaxYears: [2025],
-    async checkAvailability(): Promise<OracleAvailability> {
-      const probe = await probePythonModule(
-        pythonBin,
-        'policyengine_taxsim',
-        Math.min(timeoutMs, 5_000)
-      );
-      if (!probe.ok) {
-        return {
-          available: false,
-          engineId: 'policyengine-taxsim',
-          reason: probe.reason,
-        };
-      }
-      return {
-        available: true,
-        engineId: 'policyengine-taxsim',
-        version: probe.version,
-      };
-    },
+    checkAvailability,
+    evaluateBatch,
     async evaluateReturn(input: TaxIRReturnInput): Promise<OracleEvaluationOutput> {
-      const avail = await this.checkAvailability();
-      if (!avail.available) {
-        throw new OracleUnavailableError('policyengine-taxsim', avail.reason ?? 'module missing');
+      const [first] = await evaluateBatch([input]);
+      if (!first) {
+        throw new Error('policyengine-taxsim batch runner returned empty output');
       }
-
-      const taxpayerWages = roundCentsToDollars(
-        sumCentsList(
-          input.income.w2.filter((w) => w.owner === 'TAXPAYER').map((w) => w.box1WagesCents)
-        )
-      );
-      const spouseWages = roundCentsToDollars(
-        sumCentsList(input.income.w2.filter((w) => w.owner === 'SPOUSE').map((w) => w.box1WagesCents))
-      );
-      const intDollars = roundCentsToDollars(
-        sumCentsList(input.income.interest1099.map((i) => i.box1InterestIncomeCents))
-      );
-      const ordDivDollars = roundCentsToDollars(
-        sumCentsList(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents))
-      );
-      const capGainDistDollars = roundCentsToDollars(
-        sumCentsList(
-          input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents)
-        )
-      );
-
-      const taxsimRow = {
-        taxsimid: 1,
-        year: input.taxYear,
-        state: 0,
-        mstat: toTaxsimMstat(input.header.filingStatus),
-        page: ageFromBand(input.header.taxpayerAgeBand),
-        sage: input.header.filingStatus === 'MFJ' ? ageFromBand(input.header.spouseAgeBand) : 0,
-        pwages: taxpayerWages,
-        swages: input.header.filingStatus === 'MFJ' ? spouseWages : 0,
-        intrec: intDollars,
-        dividends: ordDivDollars,
-        ltcg: capGainDistDollars,
-      };
-
-      const script = [
-        'import json, sys',
-        'import pandas as pd',
-        'from policyengine_taxsim import policyengine_taxsim',
-        'row = json.load(sys.stdin)',
-        'df = policyengine_taxsim(pd.DataFrame([row]))',
-        'rec = df.iloc[0].to_dict()',
-        'print(json.dumps({',
-        '  "agiDollars": int(round(float(rec.get("v10", 0)))),',
-        '  "standardDeductionDollars": int(round(float(rec.get("v13", 0)))),',
-        '  "taxableIncomeDollars": int(round(float(rec.get("v18", 0)))),',
-        '  "regularTaxDollars": int(round(float(rec.get("fiitax", 0)))),',
-        '  "totalTaxDollars": int(round(float(rec.get("fiitax", 0))))',
-        '}))',
-      ].join('\n');
-
-      const out = await runPythonJsonScript(pythonBin, script, taxsimRow, timeoutMs);
-
-      return {
-        engineId: 'policyengine-taxsim',
-        taxYear: input.taxYear,
-        agiDollars: wholeDollars(Number(out.agiDollars ?? 0)),
-        standardDeductionDollars: wholeDollars(Number(out.standardDeductionDollars ?? 0)),
-        taxableIncomeDollars: wholeDollars(Number(out.taxableIncomeDollars ?? 0)),
-        regularTaxDollars: wholeDollars(Number(out.regularTaxDollars ?? 0)),
-        totalTaxDollars: wholeDollars(Number(out.totalTaxDollars ?? 0)),
-      };
+      return first;
     },
   };
 }
@@ -726,9 +1371,110 @@ export async function detectAvailableOpenOracles(
   return Promise.all(drivers.map((driver) => driver.checkAvailability()));
 }
 
+function reconcileComputedAgainstOracleOutput(params: {
+  readonly input: TaxIRReturnInput;
+  readonly computed: ComputedFederalReturn;
+  readonly oracleOutput: OracleEvaluationOutput;
+  readonly registeredGaps?: Readonly<
+    Partial<Record<OracleReconciliationLineId, RegisteredUpstreamProvisionGap>>
+  >;
+}): DifferentialComparisonResult {
+  const { input, computed, oracleOutput, registeredGaps } = params;
+  const ruleset = getRuleset(input.taxYear);
+  const f1040 = computed.forms.f1040;
+  const status = input.header.filingStatus;
+
+  // Match `packages/calc/src/forms/f1040.ts` QDCGTW preferential-income derivation:
+  // when Schedule D is attached, ONLY net long-term capital gain (bounded by combined net)
+  // is preferential — short-term capital gains are taxed at ordinary rates!
+  const schD = computed.forms.scheduleD;
+  const qdcgtwCapGain = schD?.isAttached
+    ? Math.min(
+        Math.max(0, schD.netLongTermGainOrLossDollars),
+        Math.max(0, schD.combinedNetGainOrLossDollars)
+      )
+    : Math.max(0, f1040.line7aCapitalGainDistributions);
+  const prefIncome = wholeDollars(f1040.line3aQualifiedDividends + qdcgtwCapGain);
+
+  // Exact closed-form midpoint delta on Form 1040 Line 16 and exact propagation through
+  // BOTH Form 6251 AMT (Line 17) AND Schedule 8812 nonrefundable CTC/ODC (Line 19) to Line 24.
+  const regularMidpointDelta =
+    prefIncome > 0
+      ? qdcgtwMidpointDelta(f1040.line15TaxableIncome, prefIncome, status, ruleset)
+      : taxTableMidpointDelta(f1040.line15TaxableIncome, status, ruleset);
+
+  let amtMidpointDelta = 0;
+  const form6251 = computed.forms.form6251;
+  const ftc = f1040.line20Schedule3NonrefundableCredits ?? 0;
+  if (regularMidpointDelta !== 0) {
+    if (form6251 !== undefined) {
+      const tmt = form6251.tentativeMinimumTaxDollars;
+      const taxirAmt = Math.max(0, tmt - Math.max(0, f1040.line16Tax - ftc));
+      const contAmt = Math.max(0, tmt - Math.max(0, f1040.line16Tax - regularMidpointDelta - ftc));
+      amtMidpointDelta = taxirAmt - contAmt;
+    } else if ((f1040.line17Schedule2PartITax ?? 0) > 0) {
+      amtMidpointDelta = -regularMidpointDelta;
+    }
+  }
+
+  let ctcMidpointDelta = 0;
+  const sch8812 = computed.forms.schedule8812;
+  if (regularMidpointDelta !== 0 && sch8812 !== undefined) {
+    const creditAfterPhaseout = sch8812.creditAfterPhaseoutDollars;
+    const line18 =
+      f1040.line18TaxPlusSchedule2 ?? f1040.line16Tax + (f1040.line17Schedule2PartITax ?? 0);
+    const taxirCap = Math.max(0, line18 - ftc);
+    const contCap = Math.max(0, line18 - regularMidpointDelta - amtMidpointDelta - ftc);
+    ctcMidpointDelta =
+      Math.min(creditAfterPhaseout, taxirCap) - Math.min(creditAfterPhaseout, contCap);
+  }
+
+  const totalTaxMidpointDelta = wholeDollars(
+    regularMidpointDelta + amtMidpointDelta - ctcMidpointDelta
+  );
+
+  const pairs: ReadonlyArray<
+    readonly [OracleReconciliationLineId, WholeDollars, WholeDollars, WholeDollars | undefined]
+  > = [
+    ['agi', f1040.line11AdjustedGrossIncome, oracleOutput.agiDollars, undefined],
+    [
+      'standardDeduction',
+      f1040.line14TotalDeductions,
+      oracleOutput.standardDeductionDollars,
+      undefined,
+    ],
+    ['taxableIncome', f1040.line15TaxableIncome, oracleOutput.taxableIncomeDollars, undefined],
+    ['regularTax', f1040.line16Tax, oracleOutput.regularTaxDollars, regularMidpointDelta],
+    ['totalTax', f1040.line24TotalTax, oracleOutput.totalTaxDollars, totalTaxMidpointDelta],
+  ];
+
+  const reconciliations = pairs.map(([lineId, actualDollars, oracleDollars, midpointOverride]) =>
+    reconcileOracleDelta({
+      lineId,
+      actualDollars,
+      oracleDollars,
+      taxableIncomeDollars: f1040.line15TaxableIncome,
+      filingStatus: status,
+      ruleset,
+      preferentialIncomeDollars: prefIncome,
+      midpointDeltaOverride: midpointOverride,
+      registeredGap: registeredGaps?.[lineId],
+    })
+  );
+
+  return {
+    engineId: oracleOutput.engineId,
+    skipped: false,
+    oracleOutput,
+    reconciliations,
+    allReconciled: reconciliations.every((r) => r.reconciled),
+  };
+}
+
 /**
  * Compares a `@taxir/calc` output against an `OpenOracleDriver` and runs
- * `reconcileOracleDelta` across AGI, Deductions, Taxable Income, Regular Tax, and Total Tax.
+ * `reconcileOracleDelta` across AGI, Deductions (Line 14), Taxable Income (Line 15),
+ * Regular Tax (Line 16), and Total Tax (Line 24).
  * Skips cleanly when the driver is unavailable or does not support `input.taxYear`.
  */
 export async function runDifferentialOracleComparison(params: {
@@ -763,45 +1509,101 @@ export async function runDifferentialOracleComparison(params: {
   }
 
   const oracleOutput = await driver.evaluateReturn(input);
-  const ruleset = getRuleset(input.taxYear);
-  const f1040 = computed.forms.f1040;
-  const prefIncome = wholeDollars(
-    f1040.line3aQualifiedDividends + Math.max(0, f1040.line7aCapitalGainDistributions)
-  );
+  return reconcileComputedAgainstOracleOutput({
+    input,
+    computed,
+    oracleOutput,
+    registeredGaps,
+  });
+}
 
-  const pairs: ReadonlyArray<
-    readonly [OracleReconciliationLineId, WholeDollars, WholeDollars]
-  > = [
-    ['agi', f1040.line11AdjustedGrossIncome, oracleOutput.agiDollars],
-    ['standardDeduction', f1040.line14TotalDeductions, oracleOutput.standardDeductionDollars],
-    ['taxableIncome', f1040.line15TaxableIncome, oracleOutput.taxableIncomeDollars],
-    ['regularTax', f1040.line16Tax, oracleOutput.regularTaxDollars],
-    ['totalTax', f1040.line24TotalTax, oracleOutput.totalTaxDollars],
-  ];
+/**
+ * Evaluates a batch of returns against an `OpenOracleDriver` in a SINGLE subprocess
+ * invocation (when `driver.evaluateBatch` is implemented) and reconciles every case
+ * via the Explainable Delta Registry.
+ */
+export async function runDifferentialOracleBatchComparison(params: {
+  readonly cases: readonly DifferentialBatchCaseInput[];
+  readonly driver: OpenOracleDriver;
+}): Promise<DifferentialBatchComparisonResult> {
+  const { cases, driver } = params;
+  const availability = await driver.checkAvailability();
 
-  const amtAbsorbsMidpointDelta = (f1040.line17Schedule2PartITax ?? 0) > 0;
-  const reconciliations = pairs.map(([lineId, actualDollars, oracleDollars]) =>
-    reconcileOracleDelta({
-      lineId,
-      actualDollars,
-      oracleDollars,
-      taxableIncomeDollars:
-        lineId === 'totalTax' && amtAbsorbsMidpointDelta
-          ? wholeDollars(0)
-          : f1040.line15TaxableIncome,
-      filingStatus: input.header.filingStatus,
-      ruleset,
-      preferentialIncomeDollars:
-        lineId === 'totalTax' && amtAbsorbsMidpointDelta ? wholeDollars(0) : prefIncome,
-      registeredGap: registeredGaps?.[lineId],
-    })
-  );
+  if (!availability.available) {
+    return {
+      engineId: driver.engineId,
+      availability,
+      skipped: true,
+      skipReason: availability.reason ?? 'Driver unavailable',
+      results: cases.map((c) => ({
+        id: c.id,
+        engineId: driver.engineId,
+        skipped: true,
+        skipReason: availability.reason ?? 'Driver unavailable',
+        reconciliations: [],
+        allReconciled: true,
+      })),
+      allReconciled: true,
+    };
+  }
+
+  const eligibleIndices: number[] = [];
+  const eligibleInputs: TaxIRReturnInput[] = [];
+  cases.forEach((c, idx) => {
+    if (driver.supportedTaxYears.includes(c.input.taxYear)) {
+      eligibleIndices.push(idx);
+      eligibleInputs.push(c.input);
+    }
+  });
+
+  const batchOutputs: readonly OracleEvaluationOutput[] =
+    eligibleInputs.length === 0
+      ? []
+      : driver.evaluateBatch !== undefined
+        ? await driver.evaluateBatch(eligibleInputs)
+        : await Promise.all(eligibleInputs.map((inp) => driver.evaluateReturn(inp)));
+
+  const outputByIndex = new Map<number, OracleEvaluationOutput>();
+  eligibleIndices.forEach((caseIdx, batchIdx) => {
+    const out = batchOutputs[batchIdx];
+    if (out !== undefined) {
+      outputByIndex.set(caseIdx, out);
+    }
+  });
+
+  const results: DifferentialBatchCaseResult[] = cases.map((c, idx) => {
+    if (!driver.supportedTaxYears.includes(c.input.taxYear)) {
+      return {
+        id: c.id,
+        engineId: driver.engineId,
+        skipped: true,
+        skipReason: `Driver "${driver.engineId}" supports [${driver.supportedTaxYears.join(', ')}], skipping TY ${c.input.taxYear}`,
+        reconciliations: [],
+        allReconciled: true,
+      };
+    }
+
+    const oracleOutput = outputByIndex.get(idx);
+    if (!oracleOutput) {
+      throw new Error(`Missing batch oracle output for case "${c.id}"`);
+    }
+
+    return {
+      id: c.id,
+      ...reconcileComputedAgainstOracleOutput({
+        input: c.input,
+        computed: c.computed,
+        oracleOutput,
+        registeredGaps: c.registeredGaps,
+      }),
+    };
+  });
 
   return {
     engineId: driver.engineId,
+    availability,
     skipped: false,
-    oracleOutput,
-    reconciliations,
-    allReconciled: reconciliations.every((r) => r.reconciled),
+    results,
+    allReconciled: results.every((r) => r.allReconciled),
   };
 }

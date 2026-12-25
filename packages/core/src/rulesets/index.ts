@@ -120,6 +120,7 @@ export function collectAuthorityRefs(ruleset: TaxYearRuleset): AuthorityRef[] {
     ruleset.capitalGains.form8949DirectRowLimit.authority,
     ruleset.passiveRental.phaseoutRateBps.authority,
     ruleset.passiveRental.scheduleEDirectPropertyLimit.authority,
+    ruleset.passiveRental.excludeHalfSeTaxFromPalMagi.authority,
     ruleset.additionalMedicareTax.rateBps.authority,
     ruleset.additionalMedicareTax.employerWithholdingThresholdDollars.authority,
     ruleset.niit.rateBps.authority,

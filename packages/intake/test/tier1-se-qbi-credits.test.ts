@@ -147,5 +147,209 @@ describe('Wave 2A Form 1099-R Box Catalog & Tier 1 Triggers', () => {
     const pruned = getTier1SeQbiCreditsMissingInputs({ taxYear: 2025 });
     expect(pruned.missingInputs).toHaveLength(0);
     expect(pruned.prunedBranches.length).toBe(4);
+
+    // F2: ERR_1099R_TAXABLE_NOT_DETERMINED suppressed in intake when same-owner Form 8606 covers Trad IRA gross
+    const coveredBackdoor = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_conv'),
+            payer_ref: payerRef('p_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(coveredBackdoor.activeLintCodes).not.toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    const uncoveredPension = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_pen'),
+            payer_ref: payerRef('p_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(0),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '7',
+            iraSepSimpleInd: false,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(uncoveredPension.activeLintCodes).toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    // BUG-F2-1: Roth IRA Code T with box2a > 0 and taxableAmountNotDeterminedInd = true STILL triggers ERR_1099R_TAXABLE_NOT_DETERMINED
+    const codeTNotDet = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_roth_t'),
+            payer_ref: payerRef('p_roth'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(500_000),
+            box2aTaxableAmountCents: cents(100_000),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: 'T',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(codeTNotDet.activeLintCodes).toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    // BUG-F2-1: Roth Code T with box2a > 0 (determined) does NOT inflate Trad IRA gross to block Backdoor Roth suppression
+    const codeTPlusBackdoor = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_roth_t'),
+            payer_ref: payerRef('p_roth'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(1_000_000),
+            box2aTaxableAmountCents: cents(200_000),
+            taxableAmountNotDeterminedInd: false,
+            box7DistributionCodeTxt: 'T',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_conv'),
+            payer_ref: payerRef('p_trad'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          nondeductibleContributionsCents: cents(750_000),
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(codeTPlusBackdoor.activeLintCodes).not.toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    // BUG-F2-2 Repro A ($100.50 + $100.50 -> $202 covers $202) & Repro B ($100.40 + $100.40 -> $200 < $201)
+    const halfCentCovered = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_202'),
+            payer_ref: payerRef('p_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(20_200),
+            box2aTaxableAmountCents: cents(20_200),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalNonConversionDistributionsCents: cents(10_050),
+          totalRothConversionsCents: cents(10_050),
+        },
+      ],
+    });
+    expect(halfCentCovered.activeLintCodes).not.toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    const halfCentUncovered = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_201'),
+            payer_ref: payerRef('p_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(20_100),
+            box2aTaxableAmountCents: cents(0),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalNonConversionDistributionsCents: cents(10_040),
+          totalRothConversionsCents: cents(10_040),
+        },
+      ],
+    });
+    expect(halfCentUncovered.activeLintCodes).toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
+
+    // BUG-F2-3: Mixed determined ($7,500) + uncovered not-determined ($5,000) Trad IRA slips with $7,500 Form 8606
+    const mixedUncovered = getTier1SeQbiCreditsMissingInputs({
+      taxYear: 2026,
+      income: {
+        retirement1099R: [
+          {
+            f1099r_ref: f1099rRef('r_det'),
+            payer_ref: payerRef('p_1'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(750_000),
+            box2aTaxableAmountCents: cents(750_000),
+            taxableAmountNotDeterminedInd: false,
+            box7DistributionCodeTxt: '2',
+            iraSepSimpleInd: true,
+          },
+          {
+            f1099r_ref: f1099rRef('r_uncov'),
+            payer_ref: payerRef('p_2'),
+            owner: 'TAXPAYER',
+            box1GrossDistributionCents: cents(500_000),
+            box2aTaxableAmountCents: cents(0),
+            taxableAmountNotDeterminedInd: true,
+            box7DistributionCodeTxt: '7',
+            iraSepSimpleInd: true,
+          },
+        ],
+      },
+      form8606: [
+        {
+          owner: 'TAXPAYER',
+          totalRothConversionsCents: cents(750_000),
+        },
+      ],
+    });
+    expect(mixedUncovered.activeLintCodes).toContain('ERR_1099R_TAXABLE_NOT_DETERMINED');
   });
 });

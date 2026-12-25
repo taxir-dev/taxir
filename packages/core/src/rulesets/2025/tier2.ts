@@ -83,6 +83,13 @@ export const PASSIVE_RENTAL_2025: PassiveRentalRules = {
     'Schedule E Part I Columns A–C',
     'IRS_FINAL'
   ),
+  excludeHalfSeTaxFromPalMagi: val2025(
+    true,
+    'Form 8582 (2025) Instructions Line 6 MAGI & Pub. 925 (2025) (deductible half of SE tax excluded from PAL MAGI through TY 2025)',
+    'irs-f1040-2025-inst',
+    'Form 8582 Line 6',
+    'IRS_FINAL'
+  ),
 };
 
 export const ADDITIONAL_MEDICARE_TAX_2025: AdditionalMedicareTaxRules = {
@@ -159,7 +166,7 @@ export const AMT_2025: AmtRules = {
       MFS: 68_500,
       HOH: 88_100,
     },
-    'Rev. Proc. 2024-40 § 2.09; IRC § 55(d)(1)',
+    'Rev. Proc. 2024-40 § 2.11; IRC § 55(d)(1)',
     'rev-proc-2024-40',
     'Form 6251 Line 5'
   ),
@@ -171,7 +178,7 @@ export const AMT_2025: AmtRules = {
       MFS: 626_350,
       HOH: 626_350,
     },
-    'Rev. Proc. 2024-40 § 2.09; IRC § 55(d)(2)',
+    'Rev. Proc. 2024-40 § 2.11; IRC § 55(d)(2)',
     'rev-proc-2024-40',
     'Form 6251 Exemption Worksheet'
   ),
@@ -189,7 +196,7 @@ export const AMT_2025: AmtRules = {
       MFS: 119_550,
       HOH: 239_100,
     },
-    'Rev. Proc. 2024-40 § 2.09; IRC § 55(b)(1)(A)(ii)',
+    'Rev. Proc. 2024-40 § 2.11; IRC § 55(b)(1)(A)(ii)',
     'rev-proc-2024-40',
     'Form 6251 Line 7'
   ),

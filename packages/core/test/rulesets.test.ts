@@ -144,8 +144,12 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2025.scheduleA.charitableAgiFloorBps.value).toBe(0);
     expect(r2025.scheduleA.sec68Enabled.value).toBe(false);
     expect(r2025.selfEmployment.sepMaxContributionDollars.value).toBe(70_000);
+    expect(r2025.seniorDeduction.magiThresholdByStatus.QSS.value).toBe(75_000);
     expect(r2025.qbi.thresholdByStatus.SINGLE.value).toBe(197_300);
     expect(r2025.qbi.thresholdByStatus.MFJ.value).toBe(394_600);
+    expect(r2025.qbi.thresholdByStatus.QSS.value).toBe(197_300);
+    expect(r2025.qbi.phaseInRangeByStatus.QSS.value).toBe(50_000);
+    expect(r2025.foreignTaxCredit.sec904jDirectCreditCapByStatus.QSS.value).toBe(300);
     expect(r2025.hsa.selfLimitDollars.value).toBe(4_300);
     expect(r2025.hsa.familyLimitDollars.value).toBe(8_550);
     expect(r2025.hsa.acaBronzeCatastrophicEligible.value).toBe(false);
@@ -160,12 +164,26 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2026.amt.phaseoutRateBps.value).toBe(5_000);
     expect(r2026.passiveRental.specialAllowanceByStatus.SINGLE.value).toBe(25_000);
     expect(r2026.passiveRental.specialAllowanceByStatus.MFS.value).toBe(12_500);
+    expect(r2026.passiveRental.excludeHalfSeTaxFromPalMagi.value).toBe(false);
 
+    expect(r2025.passiveRental.excludeHalfSeTaxFromPalMagi.value).toBe(true);
     expect(r2025.amt.exemptionByStatus.SINGLE.value).toBe(88_100);
     expect(r2025.amt.exemptionByStatus.MFJ.value).toBe(137_000);
     expect(r2025.amt.phaseoutThresholdByStatus.SINGLE.value).toBe(626_350);
     expect(r2025.amt.phaseoutThresholdByStatus.MFJ.value).toBe(1_252_700);
     expect(r2025.amt.phaseoutRateBps.value).toBe(2_500);
+
+    // Verified Rev. Proc. citations (F1)
+    expect(r2026.standardDeduction.baseByStatus.SINGLE.authority.citation).toContain('Rev. Proc. 2025-32 § 4.14(1)');
+    expect(r2026.qbi.thresholdByStatus.SINGLE.authority.citation).toContain('Rev. Proc. 2025-32 § 4.26');
+    expect(r2026.hsa.selfLimitDollars.authority.citation).toContain('Rev. Proc. 2025-19 § 2.01(1)');
+    expect(r2026.amt.rate28ThresholdByStatus.SINGLE.authority.citation).toContain('Rev. Proc. 2025-32 § 4.10;');
+    expect(r2026.foreignEarnedIncome.maxExclusionDollars.authority.citation).toContain('Rev. Proc. 2025-32 § 4.39');
+    expect(r2026.foreignTaxCredit.topOrdinaryRateBps.authority.citation).toContain('Rev. Proc. 2025-32 § 4.01');
+    expect(r2025.qbi.thresholdByStatus.SINGLE.authority.citation).toContain('Rev. Proc. 2024-40 § 2.27');
+    expect(r2025.hsa.selfLimitDollars.authority.citation).toContain('Rev. Proc. 2024-25 § 2.01(1)');
+    expect(r2025.amt.exemptionByStatus.SINGLE.authority.citation).toContain('Rev. Proc. 2024-40 § 2.11');
+    expect(r2025.foreignEarnedIncome.maxExclusionDollars.authority.citation).toContain('Rev. Proc. 2024-40 § 2.39');
 
     // Tier 3: Cross-Border (Form 2555, Form 1116, Form 8938) & Form 8606
     expect(r2026.foreignEarnedIncome.maxExclusionDollars.value).toBe(132_900);
@@ -242,7 +260,7 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
       }
 
-      for (const gated of ['SCH_1A', 'F3921', 'F4562', 'SCH_K1'] as const) {
+      for (const gated of ['SCH_1A', 'F3921', 'F4562', 'F4952', 'SCH_K1'] as const) {
         expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
       }
     }

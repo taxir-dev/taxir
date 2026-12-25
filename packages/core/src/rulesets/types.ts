@@ -175,6 +175,7 @@ export interface PassiveRentalRules {
   readonly magiPhaseoutStartByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
   readonly phaseoutRateBps: AuthoritativeValue<RateBps>;
   readonly scheduleEDirectPropertyLimit: AuthoritativeValue<number>;
+  readonly excludeHalfSeTaxFromPalMagi: AuthoritativeValue<boolean>;
 }
 
 /** Form 8959 Additional Medicare Tax (0.9%) parameters. */

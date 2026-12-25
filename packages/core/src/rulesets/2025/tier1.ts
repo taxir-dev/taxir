@@ -86,7 +86,7 @@ export const SENIOR_DEDUCTION_2025: SeniorDeductionRules = {
     SINGLE: { value: wholeDollars(75_000), authority: senior2025Authority },
     HOH: { value: wholeDollars(75_000), authority: senior2025Authority },
     MFJ: { value: wholeDollars(150_000), authority: senior2025Authority },
-    QSS: { value: wholeDollars(150_000), authority: senior2025Authority },
+    QSS: { value: wholeDollars(75_000), authority: senior2025Authority },
     MFS: { value: null, authority: senior2025Authority },
   },
 };
@@ -143,7 +143,7 @@ export const SELF_EMPLOYMENT_2025: SelfEmploymentRules = {
 };
 
 const qbi2025Authority = auth2025({
-  citation: 'Rev. Proc. 2024-40 § 2.24; IRC § 199A(e)(2)',
+  citation: 'Rev. Proc. 2024-40 § 2.27; IRC § 199A(e)(2)',
   sourceId: 'rev-proc-2024-40',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 8995 / Form 8995-A',
@@ -156,14 +156,14 @@ export const QBI_2025: QbiRules = {
     HOH: { value: wholeDollars(197_300), authority: qbi2025Authority },
     MFS: { value: wholeDollars(197_300), authority: qbi2025Authority },
     MFJ: { value: wholeDollars(394_600), authority: qbi2025Authority },
-    QSS: { value: wholeDollars(394_600), authority: qbi2025Authority },
+    QSS: { value: wholeDollars(197_300), authority: qbi2025Authority },
   },
   phaseInRangeByStatus: {
     SINGLE: { value: wholeDollars(50_000), authority: qbi2025Authority },
     HOH: { value: wholeDollars(50_000), authority: qbi2025Authority },
     MFS: { value: wholeDollars(50_000), authority: qbi2025Authority },
     MFJ: { value: wholeDollars(100_000), authority: qbi2025Authority },
-    QSS: { value: wholeDollars(100_000), authority: qbi2025Authority },
+    QSS: { value: wholeDollars(50_000), authority: qbi2025Authority },
   },
   activeMinimumDeductionDollars: { value: wholeDollars(0), authority: qbi2025Authority },
   activeMinimumQbiThresholdDollars: { value: wholeDollars(0), authority: qbi2025Authority },
@@ -193,7 +193,7 @@ export const CHILD_TAX_CREDIT_2025: ChildTaxCreditRules = {
 };
 
 const hsa2025Authority = auth2025({
-  citation: 'Rev. Proc. 2024-25 § 3; IRC § 223(b)',
+  citation: 'Rev. Proc. 2024-25 § 2.01(1); IRC § 223(b)',
   sourceId: 'rev-proc-2024-25',
   status: 'STATUTORY_FINAL',
   irsFormLine: 'Form 8889 Line 3 & Line 7',

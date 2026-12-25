@@ -82,6 +82,13 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
     F3921: entry('F3921', 'HARD_BLOCK', 4, 'Incentive Stock Option transfer / AMT (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8801: entry('F8801', 'HARD_BLOCK', 4, 'Credit for prior year minimum tax (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F4562: entry('F4562', 'HARD_BLOCK', 4, 'Depreciation and amortization (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F4952: entry(
+      'F4952',
+      'HARD_BLOCK',
+      4,
+      'Investment interest expense deduction (out of scope when Form 4952 filing exception is unmet)',
+      'ERR_UNSUPPORTED_COMPLEX_FORM'
+    ),
     F8829: entry('F8829', 'HARD_BLOCK', 4, 'Expenses for business use of home (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F5329: entry('F5329', 'HARD_BLOCK', 4, 'Additional taxes on qualified plans / IRAs (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8833: entry('F8833', 'HARD_BLOCK', 4, 'Treaty-based return position disclosure (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),

@@ -60,6 +60,7 @@ export interface ComputedForm8960Tier2 {
 /** Form 6251 Core Alternative Minimum Tax (AMT) calculation output (Tier 2). */
 export interface ComputedForm6251Tier2 {
   readonly isAttached: boolean;
+  /** Form 6251 Line 1b unfloored taxable income (`AGI - (Line 14 - Sch 1-A Senior Deduction)`). */
   readonly regularTaxableIncomeUnflooredDollars: WholeDollars;
   readonly saltAddBackDollars: WholeDollars;
   readonly privateActivityBondInterestDollars: WholeDollars;
@@ -71,10 +72,19 @@ export interface ComputedForm6251Tier2 {
   readonly exemptionPhaseoutReductionDollars: WholeDollars;
   readonly allowableExemptionDollars: WholeDollars;
   readonly amtTaxableExcessDollars: WholeDollars;
+  /** Form 6251 Line 9 tentative minimum tax (`max(0, Line 7 - Line 8)`). */
   readonly tentativeMinimumTaxDollars: WholeDollars;
+  /** Form 6251 Line 10 regular tax for AMT comparison (`max(0, Form 1040 Line 16 - Sch 3 Line 1)`). */
   readonly regularTaxForAmtComparisonDollars: WholeDollars;
+  /** Form 6251 Line 11 Alternative Minimum Tax (`max(0, Line 9 - Line 10)`). */
   readonly amtTaxLine11Dollars: WholeDollars;
   readonly usedPartIIIPreferentialRates: boolean;
+  /** True when IRS Form 6251 Foreign Earned Income Tax Worksheet—Line 7 (`IRC § 911(f)`) was used. Omitted when false. */
+  readonly usedForeignEarnedIncomeTaxWorksheet?: boolean;
+  /** Schedule 1-A Part V Enhanced Senior Deduction added back via Form 6251 Lines 1a–1b (`IRC § 56(b)(1)(E); § 151(d)(5)(C)`). Omitted when $0. */
+  readonly seniorDeductionAddBackDollars?: WholeDollars;
+  /** Form 6251 Line 8 Alternative Minimum Tax Foreign Tax Credit (`IRC § 59(a)`). Omitted when $0. */
+  readonly amtForeignTaxCreditLine8Dollars?: WholeDollars;
 }
 
 /** Form 4868 Application for Automatic Extension calculation output (Tier 2). */

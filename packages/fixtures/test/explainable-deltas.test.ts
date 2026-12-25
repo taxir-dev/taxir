@@ -5,6 +5,9 @@ import {
   assertOracleReconciled,
   computeContinuousBracketTaxDollars,
   computeIrsTaxTableTaxDollars,
+  computeQdcgtwIntermediateRoundingDelta,
+  computeScheduleSeIntermediateRoundingDelta,
+  computeUnroundedSeQbiTiRoundingDelta,
   createPolicyEngineTaxsimDriver,
   createPolicyEngineUsDriver,
   createReferenceContinuousOracleDriver,
@@ -12,6 +15,7 @@ import {
   getTaxTableInterval,
   qdcgtwMidpointDelta,
   reconcileOracleDelta,
+  runDifferentialOracleBatchComparison,
   runDifferentialOracleComparison,
   taxTableMidpointDelta,
 } from '../src/index.js';
@@ -227,5 +231,146 @@ describe('Explainable Delta Registry (IRC § 3 Tax Table vs Continuous Algebra)'
       expect(diff.skipped).toBe(false);
       expect(diff.allReconciled, `${item.id} failed oracle reconciliation`).toBe(true);
     }
+
+    // Batch comparison matches sequential comparison across all Stratum 1 cases
+    const batch = await runDifferentialOracleBatchComparison({
+      cases: ALL_STRATUM_1_CASES.map((item) => ({
+        id: item.id,
+        input: item.input,
+        computed: {
+          schemaVersion: '2026.0',
+          calcVersion: 'test',
+          taxYear: item.taxYear,
+          filingStatus: item.input.header.filingStatus,
+          roundingMode: 'irs_whole_dollar' as const,
+          forms: {
+            f1040: item.expected.f1040,
+            scheduleB: item.expected.scheduleB,
+            schedule3: item.expected.schedule3,
+          },
+          attachedForms: item.expected.attachedForms,
+          excessSsDiagnostics: item.expected.excessSsDiagnostics ?? {},
+          stateHandoff: {
+            federalAgiDollars: item.expected.f1040.line11AdjustedGrossIncome,
+            federalTaxableIncomeDollars: item.expected.f1040.line15TaxableIncome,
+            byState: {},
+          },
+          auditTrace: [],
+          hashes: {
+            input_hash: '0'.repeat(64),
+            output_hash: '0'.repeat(64),
+            draft_hash: '0'.repeat(64),
+          },
+        },
+      })),
+      driver: refDriver,
+    });
+    expect(batch.skipped).toBe(false);
+    expect(batch.results).toHaveLength(ALL_STRATUM_1_CASES.length);
+    expect(batch.allReconciled).toBe(true);
+  });
+
+  it('computes exact closed-form intermediate rounding deltas (QDCGTW, Schedule SE, SE->QBI->TI) and midpointDeltaOverride', () => {
+    const r25 = getRuleset(2025);
+
+    // TY25-09: TI=$62,000, pref=$25,000, SINGLE -> L18=2047.50->2048, L22=4201.50->4202 -> 6250 vs unrounded 6249 (+$1)
+    expect(
+      computeQdcgtwIntermediateRoundingDelta({
+        taxableIncomeDollars: wholeDollars(62_000),
+        preferentialIncomeDollars: wholeDollars(25_000),
+        filingStatus: 'SINGLE',
+        ruleset: r25,
+      })
+    ).toBe(1);
+
+    // Non-tie QDCGTW case -> strictly $0
+    expect(
+      computeQdcgtwIntermediateRoundingDelta({
+        taxableIncomeDollars: wholeDollars(125_000),
+        preferentialIncomeDollars: wholeDollars(20_000),
+        filingStatus: 'SINGLE',
+        ruleset: r25,
+      })
+    ).toBe(0);
+
+    // TY25-13: $100,000 Sch C -> 11451.40 + 2678.15 = 14129.55 -> 14130 vs IRS 11451 + 2678 = 14129 (-$1)
+    expect(
+      computeScheduleSeIntermediateRoundingDelta({
+        owners: [{ netProfitDollars: wholeDollars(100_000), w2SsWagesDollars: wholeDollars(0) }],
+        ruleset: r25,
+      })
+    ).toBe(-1);
+
+    // TY25-14: W2 $150k + Sch C $60k -> 3236.40 + 1606.89 = 4843.29 -> 4843 vs IRS 3236 + 1607 = 4843 ($0)
+    expect(
+      computeScheduleSeIntermediateRoundingDelta({
+        owners: [
+          { netProfitDollars: wholeDollars(60_000), w2SsWagesDollars: wholeDollars(150_000) },
+        ],
+        ruleset: r25,
+      })
+    ).toBe(0);
+
+    // TY25-14 unrounded AGI->QBI->TI chain: 180,312.684 -> 180,313 vs IRS 180,312 (-$1)
+    expect(
+      computeUnroundedSeQbiTiRoundingDelta({
+        grossIncomeDollars: wholeDollars(210_000),
+        otherAdjustmentsDollars: wholeDollars(0),
+        nonQbiDeductionsDollars: wholeDollars(15_750),
+        owners: [
+          { netProfitDollars: wholeDollars(60_000), w2SsWagesDollars: wholeDollars(150_000) },
+        ],
+        qbiEnabledBelowPhaseIn: true,
+        irsTaxableIncomeDollars: wholeDollars(180_312),
+        ruleset: r25,
+      })
+    ).toBe(-1);
+
+    // TY25-13 unrounded AGI->QBI->TI chain: 61,748.180 -> 61,748 vs IRS 61,748 ($0)
+    expect(
+      computeUnroundedSeQbiTiRoundingDelta({
+        grossIncomeDollars: wholeDollars(100_000),
+        otherAdjustmentsDollars: wholeDollars(0),
+        nonQbiDeductionsDollars: wholeDollars(15_750),
+        owners: [{ netProfitDollars: wholeDollars(100_000), w2SsWagesDollars: wholeDollars(0) }],
+        qbiEnabledBelowPhaseIn: true,
+        irsTaxableIncomeDollars: wholeDollars(61_748),
+        ruleset: r25,
+      })
+    ).toBe(0);
+
+    // EXACT_INTERMEDIATE_ROUNDING classification & midpointDeltaOverride (CTC-absorbed totalTax)
+    const exactRoundRes = reconcileOracleDelta({
+      lineId: 'taxableIncome',
+      actualDollars: wholeDollars(180_312),
+      oracleDollars: wholeDollars(180_313),
+      taxableIncomeDollars: wholeDollars(180_312),
+      filingStatus: 'SINGLE',
+      ruleset: r25,
+      registeredGap: {
+        id: 'TEST-SE-TI',
+        category: 'EXACT_INTERMEDIATE_ROUNDING',
+        description: 'Exact unrounded SE->QBI->TI rounding crossing',
+        upstreamIssueRef: 'taxir/explainable-deltas#sch-se-qbi-ti-rounding',
+        expectedDeltaDollars: wholeDollars(-1),
+      },
+    });
+    expect(exactRoundRes.reconciled).toBe(true);
+    expect(exactRoundRes.category).toBe('EXACT_INTERMEDIATE_ROUNDING');
+    expect(exactRoundRes.unexplainedDeltaDollars).toBe(0);
+
+    // CTC-absorbed totalTax midpoint override (TY25-22: L16 has +$3 midpoint, L24 has $0 because CTC absorbs it)
+    const ctcAbsorbed = reconcileOracleDelta({
+      lineId: 'totalTax',
+      actualDollars: wholeDollars(0),
+      oracleDollars: wholeDollars(0),
+      taxableIncomeDollars: wholeDollars(38_500),
+      filingStatus: 'MFJ',
+      ruleset: r25,
+      midpointDeltaOverride: wholeDollars(0),
+    });
+    expect(ctcAbsorbed.reconciled).toBe(true);
+    expect(ctcAbsorbed.category).toBe('EXACT_MATCH');
+    expect(ctcAbsorbed.explainableDeltaDollars).toBe(0);
   });
 });

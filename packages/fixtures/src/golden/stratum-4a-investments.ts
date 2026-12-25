@@ -40,9 +40,9 @@ export interface Stratum4aGoldenCase {
   readonly expected: Stratum4aExpectedSnapshot;
 }
 
-function makeW2(wagesDollars: number, withheldDollars: number) {
+function makeW2(wagesDollars: number, withheldDollars: number, oasdiWageBaseDollars = 184_500) {
   const wagesCents = cents(wagesDollars * 100);
-  const ssWagesCents = cents(Math.min(wagesDollars, 184_500) * 100);
+  const ssWagesCents = cents(Math.min(wagesDollars, oasdiWageBaseDollars) * 100);
   return {
     w2_ref: w2Ref('w2_1'),
     employer_ref: employerRef('emp_1'),
@@ -835,6 +835,125 @@ export const STRATUM_4A_VARIANT_CASES: readonly Stratum4aGoldenCase[] = [
       },
       taxableIncomeDollars: wholeDollars(83_251),
       expectedCapitalAssetsLintCodes: [],
+      expectedRequiresException2Pdf: false,
+    },
+  },
+  {
+    id: 'S4A-06-LOSS-OFFSET-2025',
+    stratum: '4a',
+    isPrimary: false,
+    taxYear: 2025,
+    title:
+      'TY 2025 Schedule D loss offset ordering (ST loss + prior LT carryover -> 28% collectibles first, then 25% § 1250)',
+    description:
+      'Single filer with -$20,000 ST loss and $5,000 prior LT carryover ($25,000 offset pool) against +$20,000 28% collectibles, +$20,000 25% § 1250, and +$20,000 regular 15% LTCG zeroes collectibles ($0), reduces § 1250 to $15,000, and preserves $20,000 at 15% ($51,013 Schedule D Tax Worksheet vs $53,463 un-offset).',
+    authorityCitation:
+      'IRC § 1(h)(4), § 1(h)(6); Schedule D (2025) 28% Rate Gain & Unrecaptured § 1250 Gain Worksheets',
+    input: TaxIRReturnInputSchema.parse({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [makeW2(225_750, 51_000, 176_100)],
+        capitalAssets: {
+          priorLongTermLossCarryoverCents: cents(500_000),
+          lots: [
+            {
+              lot_ref: lotRef('lot_st_loss'),
+              payer_ref: payerRef('brok_1'),
+              boxCategory: 'A',
+              term: 'SHORT_TERM',
+              assetClass: 'equity',
+              securitySymbolOrDesc: 'ETF-ST-LOSS',
+              dateAcquired: '2025-02-10',
+              dateSold: '2025-07-15',
+              proceedsCents: cents(3_000_000),
+              costBasisCents: cents(5_000_000),
+            },
+            {
+              lot_ref: lotRef('lot_coll_28'),
+              payer_ref: payerRef('brok_1'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              assetClass: 'collectible',
+              securitySymbolOrDesc: 'GOLD-COIN-LOT',
+              dateAcquired: '2020-03-01',
+              dateSold: '2025-08-20',
+              proceedsCents: cents(6_000_000),
+              costBasisCents: cents(4_000_000),
+              collectibles28PctGainCents: cents(2_000_000),
+            },
+            {
+              lot_ref: lotRef('lot_1250'),
+              payer_ref: payerRef('brok_1'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              assetClass: 'real_estate',
+              securitySymbolOrDesc: 'RENTAL-1250-LOT',
+              dateAcquired: '2018-05-01',
+              dateSold: '2025-09-10',
+              proceedsCents: cents(12_000_000),
+              costBasisCents: cents(10_000_000),
+              unrecapturedSec1250GainCents: cents(2_000_000),
+            },
+            {
+              lot_ref: lotRef('lot_ltcg_15'),
+              payer_ref: payerRef('brok_1'),
+              boxCategory: 'D',
+              term: 'LONG_TERM',
+              assetClass: 'equity',
+              securitySymbolOrDesc: 'BROAD-MKT-ETF',
+              dateAcquired: '2021-01-15',
+              dateSold: '2025-10-05',
+              proceedsCents: cents(5_000_000),
+              costBasisCents: cents(3_000_000),
+            },
+          ],
+        },
+      },
+    }),
+    expected: {
+      form8949: {
+        isAttached: false,
+        requiresException2StatementPdf: false,
+        boxes: [
+          {
+            boxCategory: 'A',
+            routingMode: 'EXCEPTION_1_DIRECT_SCH_D',
+            lotCount: 1,
+            proceedsDollars: wholeDollars(30_000),
+            costBasisDollars: wholeDollars(50_000),
+            adjustmentDollars: wholeDollars(0),
+            gainOrLossDollars: wholeDollars(-20_000),
+          },
+          {
+            boxCategory: 'D',
+            routingMode: 'EXCEPTION_1_DIRECT_SCH_D',
+            lotCount: 3,
+            proceedsDollars: wholeDollars(230_000),
+            costBasisDollars: wholeDollars(170_000),
+            adjustmentDollars: wholeDollars(0),
+            gainOrLossDollars: wholeDollars(60_000),
+          },
+        ],
+      },
+      scheduleD: {
+        isAttached: true,
+        netShortTermGainOrLossDollars: wholeDollars(-20_000),
+        netLongTermGainOrLossDollars: wholeDollars(55_000),
+        combinedNetGainOrLossDollars: wholeDollars(35_000),
+        form1040Line7aCapitalGainOrLossDollars: wholeDollars(35_000),
+        unrecapturedSec1250GainDollars: wholeDollars(15_000),
+        collectibles28PctGainDollars: wholeDollars(0),
+        shortTermCarryoverOutDollars: wholeDollars(0),
+        longTermCarryoverOutDollars: wholeDollars(0),
+        requiresScheduleDTaxWorksheet: true,
+      },
+      taxableIncomeDollars: wholeDollars(245_000),
+      worksheetTaxDollars: wholeDollars(51_013),
+      expectedCapitalAssetsLintCodes: ['INFO_SCH_D_TAX_WORKSHEET_REQUIRED'],
       expectedRequiresException2Pdf: false,
     },
   },

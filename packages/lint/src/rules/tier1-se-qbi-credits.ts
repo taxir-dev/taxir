@@ -20,6 +20,7 @@ import {
   type TaxYearRuleset,
   type WholeDollars,
 } from '@taxir/core';
+import { isForm1099RIraExemptFromForm8606 } from '@taxir/calc';
 import { form1040Authority } from '../authorities.js';
 
 /** Optional precomputed Tier 1 outputs passed into `evaluateTier1SeQbiCreditsLint`. */
@@ -309,7 +310,10 @@ export function check1099RPenaltyForm5329(
 
 /**
  * Evaluates `ERR_1099R_TAXABLE_NOT_DETERMINED` when a non-rollover Form 1099-R
- * has `taxableAmountNotDeterminedInd === true`.
+ * has `taxableAmountNotDeterminedInd === true`, suppressing the error for non-exempt
+ * Traditional/SEP/SIMPLE IRA slips only when the same owner's Form 8606 Parts I–II
+ * distributions/conversions (rounding Lines 7 and 8 individually per Form 8606)
+ * fully cover the owner's total non-exempt Traditional/SEP/SIMPLE IRA gross distributions.
  */
 export function check1099RTaxableNotDetermined(
   input: TaxIRReturnInput,
@@ -317,8 +321,45 @@ export function check1099RTaxableNotDetermined(
 ): LintFinding[] {
   const findings: LintFinding[] = [];
 
+  const f8606DistAndConvDollarsByOwner: Record<OwnerRole, WholeDollars> = {
+    TAXPAYER: ZERO_DOLLARS,
+    SPOUSE: ZERO_DOLLARS,
+  };
+  for (const filing of input.form8606 ?? []) {
+    f8606DistAndConvDollarsByOwner[filing.owner] = addDollars(
+      f8606DistAndConvDollarsByOwner[filing.owner],
+      roundCentsToDollars(filing.totalNonConversionDistributionsCents),
+      roundCentsToDollars(filing.totalRothConversionsCents)
+    );
+  }
+
+  const totalNonExemptTradIraGrossCentsByOwner: Record<OwnerRole, Cents> = {
+    TAXPAYER: ZERO_CENTS,
+    SPOUSE: ZERO_CENTS,
+  };
+  for (const slip of input.income.retirement1099R) {
+    if (slip.iraSepSimpleInd && !isForm1099RIraExemptFromForm8606(slip)) {
+      totalNonExemptTradIraGrossCentsByOwner[slip.owner] = addCents(
+        totalNonExemptTradIraGrossCentsByOwner[slip.owner],
+        slip.box1GrossDistributionCents
+      );
+    }
+  }
+
+  const totalNonExemptTradIraGrossDollarsByOwner: Record<OwnerRole, WholeDollars> = {
+    TAXPAYER: roundCentsToDollars(totalNonExemptTradIraGrossCentsByOwner.TAXPAYER),
+    SPOUSE: roundCentsToDollars(totalNonExemptTradIraGrossCentsByOwner.SPOUSE),
+  };
+
   input.income.retirement1099R.forEach((slip, idx) => {
-    if (!slip.isRolloverInd && slip.taxableAmountNotDeterminedInd) {
+    const ownerF8606Covered =
+      slip.iraSepSimpleInd &&
+      !isForm1099RIraExemptFromForm8606(slip) &&
+      f8606DistAndConvDollarsByOwner[slip.owner] > 0 &&
+      f8606DistAndConvDollarsByOwner[slip.owner] >=
+        totalNonExemptTradIraGrossDollarsByOwner[slip.owner];
+
+    if (!slip.isRolloverInd && slip.taxableAmountNotDeterminedInd && !ownerF8606Covered) {
       findings.push({
         code: 'ERR_1099R_TAXABLE_NOT_DETERMINED',
         severity: 'ERROR',

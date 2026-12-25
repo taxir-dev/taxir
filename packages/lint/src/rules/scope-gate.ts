@@ -23,6 +23,7 @@ import {
   type TaxYearRuleset,
   type WholeDollars,
 } from '@taxir/core';
+import { computeBasicNetInvestmentIncomeDollars } from '@taxir/calc';
 import { form1040Authority, obbbaSch1AAuthority } from '../authorities.js';
 
 /** PFIC Form 8621 aggregate value threshold for MFJ ($50,000 in cents). */
@@ -154,6 +155,7 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'F3921',
       'F8801',
       'F4562',
+      'F4952',
       'F8829',
       'F5329',
       'F8833',
@@ -729,6 +731,32 @@ export function checkUnsupportedComplexFormsGate(
       blockedForms.push('F4562');
     }
   });
+
+  const rawInvestmentInterestCents =
+    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
+  if (rawInvestmentInterestCents > 0) {
+    const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
+    const basicNiiDollars = computeBasicNetInvestmentIncomeDollars(input);
+    const hasOtherInvestmentExpenses =
+      (input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS) > 0;
+    const hasPrivateActivityBondInterest = input.income.interest1099.some(
+      (slip) => slip.box9SpecifiedPrivateActivityBondInterestCents > 0
+    );
+    // IRS Form 4952 Page 2 "Who Must File — Exception" requires basic investment income
+    // (interest + non-qualified ordinary dividends) to be strictly "more than" investment
+    // interest expense (whereas Schedule A Line 9 Instructions say "not more than"). The
+    // closed-world gate conservatively blocks `>=` (plus other investment expenses or PAB
+    // interest requiring AMT Form 4952), while `sch-a.ts` caps via statutory `min(raw, basicNii)`
+    // per IRC § 163(d)(1).
+    if (
+      rawInvestmentInterestDollars >= basicNiiDollars ||
+      hasOtherInvestmentExpenses ||
+      hasPrivateActivityBondInterest
+    ) {
+      pointers.push('/deductions/itemized/investmentInterestCents');
+      blockedForms.push('F4952');
+    }
+  }
 
   const triggers = input.scopeTriggers;
   if (triggers !== undefined) {

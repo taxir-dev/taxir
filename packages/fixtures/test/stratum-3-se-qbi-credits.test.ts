@@ -21,13 +21,13 @@ import {
 } from '../src/golden/stratum-3-se-qbi-credits.js';
 
 describe('Stratum 3 Wave 2A Golden Matrix (SE, QBI, Credits, HSA & 1099-R)', () => {
-  it('contains exact 12 primary TY 2026 cases + 4 TY 2025 paired cases with unique IDs', () => {
+  it('contains exact 12 primary TY 2026 cases + 5 TY 2025 paired cases with unique IDs', () => {
     expect(STRATUM_3_GOLDEN_RETURNS).toHaveLength(12);
-    expect(STRATUM_3_TY2025_PAIRED_RETURNS).toHaveLength(4);
-    expect(ALL_STRATUM_3_CASES).toHaveLength(16);
+    expect(STRATUM_3_TY2025_PAIRED_RETURNS).toHaveLength(5);
+    expect(ALL_STRATUM_3_CASES).toHaveLength(17);
 
     const ids = new Set(ALL_STRATUM_3_CASES.map((c) => c.id));
-    expect(ids.size).toBe(16);
+    expect(ids.size).toBe(17);
   });
 
   it('validates every Stratum 3 input against TaxIRReturnInputSchema and zero-PII boundary', () => {
@@ -38,7 +38,7 @@ describe('Stratum 3 Wave 2A Golden Matrix (SE, QBI, Credits, HSA & 1099-R)', () 
     }
   });
 
-  it('matches $0 exact expected snapshots across all 16 Stratum 3 golden cases (TY 2026 & TY 2025)', () => {
+  it('matches $0 exact expected snapshots across all 17 Stratum 3 golden cases (TY 2026 & TY 2025)', () => {
     for (const item of ALL_STRATUM_3_CASES) {
       const ruleset = getRuleset(item.taxYear);
       const schC = computeScheduleCTier1(item.input, ruleset);

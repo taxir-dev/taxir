@@ -79,7 +79,7 @@ function buildHousingLimits2025(): Readonly<
 export const FOREIGN_EARNED_INCOME_2025: ForeignEarnedIncomeRules = {
   maxExclusionDollars: val2025(
     wholeDollars(130_000),
-    'Rev. Proc. 2024-40 § 2.38; IRC § 911(b)(2)(D) (TY 2025 FEIE max $130,000)',
+    'Rev. Proc. 2024-40 § 2.39; IRC § 911(b)(2)(D) (TY 2025 FEIE max $130,000)',
     'rev-proc-2024-40',
     'Form 2555 (2025) Line 37'
   ),
@@ -128,11 +128,11 @@ export const FOREIGN_TAX_CREDIT_2025: ForeignTaxCreditRules = {
     {
       SINGLE: 300,
       MFJ: 600,
-      QSS: 600,
+      QSS: 300,
       MFS: 300,
       HOH: 300,
     },
-    'IRC § 904(j)(2)(B); Form 1116 (2025) Instructions ($300 / $600 MFJ/QSS direct credit cap)',
+    'IRC § 904(j)(2)(B); Form 1116 (2025) Instructions ($300 / $600 MFJ direct credit cap)',
     'irs-f1040-2025-inst',
     'Schedule 3 (2025) Line 1',
     'IRS_FINAL'

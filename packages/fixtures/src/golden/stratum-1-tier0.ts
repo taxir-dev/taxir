@@ -494,7 +494,7 @@ export const STRATUM_1_GOLDEN_RETURNS: readonly Stratum1GoldenCase[] = [
     title: 'MFJ age 65+ and blind additional standard deduction (3 conditions)',
     description:
       'Both spouses 65+ plus primary blind: $32,200 + 3 * $1,650 = $37,150 standard deduction without DOB PII.',
-    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.15(1),(3)',
+    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.14(1),(3)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -558,7 +558,7 @@ export const STRATUM_1_GOLDEN_RETURNS: readonly Stratum1GoldenCase[] = [
     title: 'Dependent standard deduction max($1,350, earnedIncome + $450)',
     description:
       'Claimed dependent with $4,000 W-2 wages and $1,000 interest gets $4,450 standard deduction and $550 taxable income (no Kiddie Tax since age 19-23 non-student and unearned <= $2,700).',
-    authorityCitation: 'IRC § 63(c)(5); Rev. Proc. 2025-32 § 4.15(2)',
+    authorityCitation: 'IRC § 63(c)(5); Rev. Proc. 2025-32 § 4.14(2)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -1254,7 +1254,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     taxYear: 2026,
     title: 'Single age 65+ and blind additional standard deduction ($16,100 + 2*$2,050)',
     description: 'Single filer age 65+ and blind receives $20,200 standard deduction.',
-    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.15(3)',
+    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.14(3)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -1305,7 +1305,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     taxYear: 2026,
     title: 'MFJ both 65+ and both blind (4 conditions = $38,800)',
     description: 'Verifies maximum 4-condition MFJ standard deduction ($32,200 + 4 * $1,650 = $38,800).',
-    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.15(3)',
+    authorityCitation: 'IRC § 63(f); Rev. Proc. 2025-32 § 4.14(3)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -1359,7 +1359,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     title: 'Dependent standard deduction $1,350 minimum floor',
     description:
       'Claimed dependent with $0 earned income and $2,000 interest gets $1,350 floor deduction and triggers Schedule B (> $1,500).',
-    authorityCitation: 'IRC § 63(c)(5)(A); Rev. Proc. 2025-32 § 4.15(2)',
+    authorityCitation: 'IRC § 63(c)(5)(A); Rev. Proc. 2025-32 § 4.14(2)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -1410,7 +1410,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     title: 'Dependent standard deduction capped at Single base ($16,100)',
     description:
       'Claimed dependent with $20,000 W-2 wages has (earned + $450 = $20,450) capped at $16,100 Single standard deduction.',
-    authorityCitation: 'IRC § 63(c)(5); Rev. Proc. 2025-32 § 4.15(2)',
+    authorityCitation: 'IRC § 63(c)(5); Rev. Proc. 2025-32 § 4.14(2)',
     input: parseInput({
       taxYear: 2026,
       header: {
@@ -1462,7 +1462,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     title: 'HOH baseline ($24,150 standard deduction) + Schedule 3 Line 10 extension payment',
     description:
       'Head of Household with $75,000 wages, $24,150 standard deduction, and $500 Schedule 3 Line 10 extension payment.',
-    authorityCitation: 'Rev. Proc. 2025-32 § 4.01 Table 2, § 4.15(1); Schedule 3 Line 10',
+    authorityCitation: 'Rev. Proc. 2025-32 § 4.01 Table 2, § 4.14(1); Schedule 3 Line 10',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'HOH', taxpayerAgeBand: '24_to_54' },
@@ -1517,7 +1517,7 @@ export const STRATUM_1_BOUNDARY_VARIANTS: readonly Stratum1GoldenCase[] = [
     title: 'QSS baseline ($32,200 standard deduction) + prior overpayment & other withholding',
     description:
       'Qualifying Surviving Spouse with $95,000 wages, $32,200 standard deduction, $200 applied prior-year overpayment, and $100 other Federal withholding.',
-    authorityCitation: 'Rev. Proc. 2025-32 § 4.01 Table 1, § 4.15(1)',
+    authorityCitation: 'Rev. Proc. 2025-32 § 4.01 Table 1, § 4.14(1)',
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'QSS', taxpayerAgeBand: '24_to_54' },
@@ -2082,9 +2082,61 @@ export const STRATUM_1_TY2025_PAIRED_RETURNS: readonly Stratum1GoldenCase[] = [
       expectedLint: defaultCleanLint(),
     },
   },
+  {
+    id: 'S1-2025-07',
+    stratum: 1,
+    isPrimary: false,
+    taxYear: 2025,
+    title: 'TY 2025 Tax Table exact $3,000 step cliff ($25 vs $50 bracket step -> $303)',
+    description:
+      'MFJ with $34,500 wages minus $31,500 TY 2025 standard deduction yields exact $3,000 taxable income, crossing from $25 steps (< $3,000) into $50 steps ([3,000, 3,050) midpoint $3,025 @ 10% = $302.50 -> $303 HALF_UP).',
+    authorityCitation:
+      'IRC § 3(a); Form 1040 (2025) Tax Table; Rev. Proc. 2024-40 § 2.01 Table 1; Rev. Proc. 2025-32 § 3',
+    input: parseInput({
+      taxYear: 2025,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          makeConsistentW2({
+            w2_ref: 'w2_1',
+            employer_ref: 'emp_1',
+            wagesCents: 3_450_000,
+            fedWithheldCents: 50_000,
+          }),
+        ],
+      },
+    }),
+    expected: {
+      f1040: makeF1040({
+        line1aWages: 34_500,
+        line9TotalIncome: 34_500,
+        line11AdjustedGrossIncome: 34_500,
+        line12eStandardDeduction: 31_500,
+        line14TotalDeductions: 31_500,
+        line15TaxableIncome: 3_000,
+        line16Tax: 303,
+        line24TotalTax: 303,
+        line25aWithheldW2: 500,
+        line25dTotalWithheld: 500,
+        line33TotalPayments: 500,
+        line34Overpaid: 197,
+        line35aRefunded: 197,
+        line37AmountYouOwe: 0,
+        taxComputationMethod: 'TAX_TABLE',
+      }),
+      scheduleB: makeSchB({ isAttached: false }),
+      schedule3: makeSch3({ isAttached: false }),
+      attachedForms: ['F1040'],
+      expectedLint: defaultCleanLint(),
+    },
+  },
 ];
 
-/** Complete Stratum 1 corpus (12 primary TY 2026 + 14 TY 2026 variants + 6 paired TY 2025). */
+/** Complete Stratum 1 corpus (12 primary TY 2026 + 14 TY 2026 variants + 7 paired TY 2025). */
 export const ALL_STRATUM_1_CASES: readonly Stratum1GoldenCase[] = [
   ...STRATUM_1_GOLDEN_RETURNS,
   ...STRATUM_1_BOUNDARY_VARIANTS,

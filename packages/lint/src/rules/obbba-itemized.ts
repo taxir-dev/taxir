@@ -1,24 +1,18 @@
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
-  addCents,
   addDollars,
   getRuleset,
   maxDollars,
-  minDollars,
-  multiplyDollarsByRateBpsToDollars,
-  multiplyDollarsByRationalToDollars,
   roundCentsToDollars,
-  roundRationalHalfUp,
   subDollars,
-  wholeDollarsFromBigInt,
   type ComputedPass3DeductionsTier1,
-  type LintFinding,
   type LintCode,
+  type LintFinding,
   type TaxIRReturnInput,
   type TaxYearRuleset,
-  type WholeDollars,
 } from '@taxir/core';
+import { computeTier2BaselineIncomeSnapshot } from '@taxir/calc';
 import { form1040Authority } from '../authorities.js';
 
 /** Lint codes emitted by `evaluateObbbaItemizedLint`. */
@@ -29,260 +23,6 @@ export interface ObbbaItemizedLintFinding extends Omit<LintFinding, 'code'> {
   readonly code: ObbbaItemizedLintCode;
 }
 
-interface FallbackScheduleAEstimate {
-  readonly agiDollars: WholeDollars;
-  readonly totalSaltPaidDollars: WholeDollars;
-  readonly effectiveSaltCapDollars: WholeDollars;
-  readonly charitableFloorDollars: WholeDollars;
-  readonly charitableFloorAddBackTriggered: boolean;
-  readonly otherwiseAllowableItemizedDollars: WholeDollars;
-  readonly sec68ReductionDollars: WholeDollars;
-}
-
-function estimateAgiDollars(input: TaxIRReturnInput, ruleset: TaxYearRuleset): WholeDollars {
-  const wagesDollars = roundCentsToDollars(
-    addCents(...input.income.w2.map((slip) => slip.box1WagesCents))
-  );
-  const interestDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.interest1099.map((slip) =>
-        addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-      )
-    )
-  );
-  const dividendDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.dividends1099.map((slip) =>
-        addCents(slip.box1aOrdinaryDividendsCents, slip.box2aTotalCapitalGainDistributionsCents)
-      )
-    )
-  );
-  const retirementDollars = roundCentsToDollars(
-    addCents(
-      ...input.income.retirement1099R.map((slip) =>
-        slip.isRolloverInd ? ZERO_CENTS : slip.box2aTaxableAmountCents
-      )
-    )
-  );
-
-  let scheduleCNetBig = 0n;
-  const homeOfficeRateCents = BigInt(
-    ruleset.selfEmployment.simplifiedHomeOfficeRatePerSqFtDollars.value * 100
-  );
-  const homeOfficeMaxSqFt = ruleset.selfEmployment.simplifiedHomeOfficeMaxSqFt.value;
-
-  for (const biz of input.income.scheduleC) {
-    const grossCents =
-      BigInt(biz.grossReceiptsCents) -
-      BigInt(biz.returnsAndAllowancesCents) -
-      BigInt(biz.costOfGoodsSoldCents) +
-      BigInt(biz.otherIncomeCents);
-    const expensesCents =
-      BigInt(biz.advertisingExpensesCents) +
-      BigInt(biz.carAndTruckExpensesCents) +
-      BigInt(biz.contractLaborExpensesCents) +
-      BigInt(biz.insuranceExpensesCents) +
-      BigInt(biz.interestExpensesCents) +
-      BigInt(biz.legalAndProfessionalExpensesCents) +
-      BigInt(biz.officeExpensesCents) +
-      BigInt(biz.rentOrLeaseExpensesCents) +
-      BigInt(biz.repairsAndMaintenanceCents) +
-      BigInt(biz.suppliesExpensesCents) +
-      BigInt(biz.taxesAndLicensesExpensesCents) +
-      BigInt(biz.travelAndMealsDeductibleCents) +
-      BigInt(biz.utilitiesExpensesCents) +
-      BigInt(biz.wagesPaidExpenseCents) +
-      BigInt(biz.otherExpensesCents);
-    const sqFt = Math.min(biz.simplifiedHomeOfficeSqFt, homeOfficeMaxSqFt);
-    const homeOfficeCents = BigInt(sqFt) * homeOfficeRateCents;
-    scheduleCNetBig += grossCents - expensesCents - homeOfficeCents;
-  }
-
-  const scheduleCDollars = wholeDollarsFromBigInt(roundRationalHalfUp(scheduleCNetBig, 100n));
-  return maxDollars(
-    ZERO_DOLLARS,
-    addDollars(wagesDollars, interestDollars, dividendDollars, retirementDollars, scheduleCDollars)
-  );
-}
-
-function estimateSeniorDeductionDollars(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset,
-  magiDollars: WholeDollars
-): WholeDollars {
-  const seniorRules = ruleset.seniorDeduction;
-  const threshold = seniorRules.magiThresholdByStatus[input.header.filingStatus].value;
-  if (!seniorRules.enabled.value || threshold === null) {
-    return ZERO_DOLLARS;
-  }
-
-  const taxpayerValid = input.deductions.seniorDeduction?.hasValidSsnForSeniorDeduction ?? true;
-  const spouseValid = input.deductions.seniorDeduction?.spouseHasValidSsnForSeniorDeduction ?? true;
-  const count =
-    (input.header.taxpayerAgeBand === '65_or_older' && taxpayerValid ? 1 : 0) +
-    (input.header.filingStatus === 'MFJ' &&
-    input.header.spouseAgeBand === '65_or_older' &&
-    spouseValid
-      ? 1
-      : 0);
-
-  if (count === 0) {
-    return ZERO_DOLLARS;
-  }
-
-  const gross = wholeDollarsFromBigInt(
-    BigInt(count) * BigInt(seniorRules.amountPerQualifyingIndividualDollars.value)
-  );
-  const excess = maxDollars(ZERO_DOLLARS, subDollars(magiDollars, threshold));
-  if (excess === 0) {
-    return gross;
-  }
-
-  const rawPhaseout = wholeDollarsFromBigInt(
-    roundRationalHalfUp(
-      BigInt(excess) * BigInt(seniorRules.phaseoutRateBps.value) * BigInt(count),
-      10_000n
-    )
-  );
-  return maxDollars(ZERO_DOLLARS, subDollars(gross, minDollars(gross, rawPhaseout)));
-}
-
-function estimateScheduleAFromInput(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset
-): FallbackScheduleAEstimate {
-  const { filingStatus } = input.header;
-  const itemized = input.deductions.itemized;
-  const schARules = ruleset.scheduleA;
-  const agiDollars = estimateAgiDollars(input, ruleset);
-
-  const medicalDollars = roundCentsToDollars(itemized?.medicalAndDentalExpensesCents ?? ZERO_CENTS);
-  const medicalFloor = multiplyDollarsByRateBpsToDollars(agiDollars, schARules.medicalFloorBps.value);
-  const deductibleMedical = maxDollars(ZERO_DOLLARS, subDollars(medicalDollars, medicalFloor));
-
-  const totalSaltPaidDollars = roundCentsToDollars(
-    addCents(
-      itemized?.stateAndLocalIncomeOrSalesTaxCents ?? ZERO_CENTS,
-      itemized?.stateAndLocalRealEstateTaxCents ?? ZERO_CENTS,
-      itemized?.stateAndLocalPersonalPropertyTaxCents ?? ZERO_CENTS
-    )
-  );
-  const baseCap = schARules.saltBaseCapByStatus[filingStatus].value;
-  const saltFloor = schARules.saltFloorByStatus[filingStatus].value;
-  const magiThresh = schARules.saltMagiThresholdByStatus[filingStatus].value;
-  const magiExcess = maxDollars(ZERO_DOLLARS, subDollars(agiDollars, magiThresh));
-  const rawCapNum =
-    BigInt(baseCap) * 10_000n - BigInt(magiExcess) * BigInt(schARules.saltPhaseoutRateBps.value);
-  const floorScaled = BigInt(saltFloor) * 10_000n;
-  const clampedCapNum = rawCapNum > floorScaled ? rawCapNum : floorScaled;
-  const effectiveSaltCapDollars = wholeDollarsFromBigInt(roundRationalHalfUp(clampedCapNum, 10_000n));
-  const deductibleSalt = minDollars(totalSaltPaidDollars, effectiveSaltCapDollars);
-
-  const deductibleInterest = roundCentsToDollars(
-    addCents(
-      itemized?.mortgageInterestLine8aCents ?? ZERO_CENTS,
-      itemized?.mortgageInterestLine8bCents ?? ZERO_CENTS,
-      itemized?.mortgagePointsCents ?? ZERO_CENTS,
-      itemized?.investmentInterestCents ?? ZERO_CENTS
-    )
-  );
-
-  const cyCash = roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS);
-  const cyNonCash = roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS);
-  const cyTotal = addDollars(cyCash, cyNonCash);
-  const pre2026CashCo = roundCentsToDollars(
-    itemized?.charitableCashPre2026CarryoverCents ?? ZERO_CENTS
-  );
-  const pre2026NonCashCo = roundCentsToDollars(
-    itemized?.charitableNonCashPre2026CarryoverCents ?? ZERO_CENTS
-  );
-
-  const charitableFloorDollars =
-    cyTotal > 0
-      ? multiplyDollarsByRateBpsToDollars(agiDollars, schARules.charitableAgiFloorBps.value)
-      : ZERO_DOLLARS;
-
-  const floorDisallowedNonCash = minDollars(cyNonCash, charitableFloorDollars);
-  const remainingFloor = subDollars(charitableFloorDollars, floorDisallowedNonCash);
-  const floorDisallowedCash = minDollars(cyCash, remainingFloor);
-  const cyNonCashAfterFloor = subDollars(cyNonCash, floorDisallowedNonCash);
-  const cyCashAfterFloor = subDollars(cyCash, floorDisallowedCash);
-
-  const cashCeiling = multiplyDollarsByRateBpsToDollars(
-    agiDollars,
-    schARules.charitableCashAgiCeilingBps.value
-  );
-  const nonCashCeiling = multiplyDollarsByRateBpsToDollars(
-    agiDollars,
-    schARules.charitableNonCashAgiCeilingBps.value
-  );
-
-  const cyCashAllowed = minDollars(cyCashAfterFloor, cashCeiling);
-  const cyCashExcess = subDollars(cyCashAfterFloor, cyCashAllowed);
-  const remainingOverallAfterCyCash = maxDollars(ZERO_DOLLARS, subDollars(cashCeiling, cyCashAllowed));
-  const cyNonCashAllowed = minDollars(
-    cyNonCashAfterFloor,
-    minDollars(nonCashCeiling, remainingOverallAfterCyCash)
-  );
-  const cyNonCashExcess = subDollars(cyNonCashAfterFloor, cyNonCashAllowed);
-
-  const cyAllowed = addDollars(cyCashAllowed, cyNonCashAllowed);
-  const remainingOverallAfterCy = maxDollars(ZERO_DOLLARS, subDollars(cashCeiling, cyAllowed));
-  const pre2026CashUsed = minDollars(pre2026CashCo, remainingOverallAfterCy);
-  const remainingNonCashRoom = maxDollars(ZERO_DOLLARS, subDollars(nonCashCeiling, cyNonCashAllowed));
-  const remainingOverallAfterPre2026Cash = maxDollars(
-    ZERO_DOLLARS,
-    subDollars(remainingOverallAfterCy, pre2026CashUsed)
-  );
-  const pre2026NonCashUsed = minDollars(
-    pre2026NonCashCo,
-    minDollars(remainingNonCashRoom, remainingOverallAfterPre2026Cash)
-  );
-  const deductibleCharitable = addDollars(cyAllowed, pre2026CashUsed, pre2026NonCashUsed);
-
-  const charitableFloorAddBackTriggered =
-    charitableFloorDollars > 0 && (cyCashExcess > 0 || cyNonCashExcess > 0);
-
-  const otherItemized = roundCentsToDollars(itemized?.otherItemizedDeductionsCents ?? ZERO_CENTS);
-  const otherwiseAllowableItemizedDollars = addDollars(
-    deductibleMedical,
-    deductibleSalt,
-    deductibleInterest,
-    deductibleCharitable,
-    otherItemized
-  );
-
-  let sec68ReductionDollars = ZERO_DOLLARS;
-  if (
-    schARules.sec68Enabled.value &&
-    schARules.sec68ReductionNumerator.value > 0 &&
-    otherwiseAllowableItemizedDollars > 0
-  ) {
-    const seniorEst = estimateSeniorDeductionDollars(input, ruleset, agiDollars);
-    const taxableBeforeItemized = maxDollars(ZERO_DOLLARS, subDollars(agiDollars, seniorEst));
-    const bracket37 = schARules.sec68Bracket37ThresholdByStatus[filingStatus].value;
-    const excessOver37 = maxDollars(ZERO_DOLLARS, subDollars(taxableBeforeItemized, bracket37));
-    const cappedBase = minDollars(otherwiseAllowableItemizedDollars, excessOver37);
-    if (cappedBase > 0) {
-      sec68ReductionDollars = multiplyDollarsByRationalToDollars(
-        cappedBase,
-        BigInt(schARules.sec68ReductionNumerator.value),
-        BigInt(schARules.sec68ReductionDenominator.value)
-      );
-    }
-  }
-
-  return {
-    agiDollars,
-    totalSaltPaidDollars,
-    effectiveSaltCapDollars,
-    charitableFloorDollars,
-    charitableFloorAddBackTriggered,
-    otherwiseAllowableItemizedDollars,
-    sec68ReductionDollars,
-  };
-}
-
 /**
  * Emits `INFO_SALT_CAP_PHASEOUT_APPLIED` when the OBBBA SALT cap (`$40,400` / `$20,200` in 2026;
  * `$40,000` / `$20,000` in 2025) is reduced by the `30%` MAGI phaseout and constrains SALT paid.
@@ -290,20 +30,14 @@ function estimateScheduleAFromInput(
 export function checkSaltCapPhaseoutApplied(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  pass3?: ComputedPass3DeductionsTier1,
-  fallback?: FallbackScheduleAEstimate
+  pass3?: ComputedPass3DeductionsTier1
 ): ObbbaItemizedLintFinding | null {
   const { filingStatus } = input.header;
   const baseCap = ruleset.scheduleA.saltBaseCapByStatus[filingStatus].value;
+  const resolvedPass3 = pass3 ?? computeTier2BaselineIncomeSnapshot(input, ruleset).pass3;
 
-  const effectiveCap =
-    pass3 !== undefined
-      ? pass3.scheduleA.effectiveSaltCapDollars
-      : (fallback ?? estimateScheduleAFromInput(input, ruleset)).effectiveSaltCapDollars;
-  const totalSaltPaid =
-    pass3 !== undefined
-      ? pass3.scheduleA.totalSaltPaidDollars
-      : (fallback ?? estimateScheduleAFromInput(input, ruleset)).totalSaltPaidDollars;
+  const effectiveCap = resolvedPass3.scheduleA.effectiveSaltCapDollars;
+  const totalSaltPaid = resolvedPass3.scheduleA.totalSaltPaidDollars;
 
   if (effectiveCap < baseCap && totalSaltPaid > effectiveCap) {
     return {
@@ -329,17 +63,14 @@ export function checkSaltCapPhaseoutApplied(
 export function checkSec68ItemizedCapApplied(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  pass3?: ComputedPass3DeductionsTier1,
-  fallback?: FallbackScheduleAEstimate
+  pass3?: ComputedPass3DeductionsTier1
 ): ObbbaItemizedLintFinding | null {
   if (!ruleset.scheduleA.sec68Enabled.value) {
     return null;
   }
 
-  const reductionDollars =
-    pass3 !== undefined
-      ? pass3.scheduleA.sec68ReductionDollars
-      : (fallback ?? estimateScheduleAFromInput(input, ruleset)).sec68ReductionDollars;
+  const resolvedPass3 = pass3 ?? computeTier2BaselineIncomeSnapshot(input, ruleset).pass3;
+  const reductionDollars = resolvedPass3.scheduleA.sec68ReductionDollars;
 
   if (reductionDollars > 0) {
     return {
@@ -362,31 +93,22 @@ export function checkSec68ItemizedCapApplied(
 export function checkCharitableFloorCarryoverAddBack(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  pass3?: ComputedPass3DeductionsTier1,
-  fallback?: FallbackScheduleAEstimate
+  pass3?: ComputedPass3DeductionsTier1
 ): ObbbaItemizedLintFinding | null {
   if (ruleset.scheduleA.charitableAgiFloorBps.value <= 0) {
     return null;
   }
 
-  let triggered = false;
-  let floorDollars = ZERO_DOLLARS;
-
-  if (pass3 !== undefined) {
-    const itemized = input.deductions.itemized;
-    const cyTotalDollars = addDollars(
-      roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS),
-      roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS)
-    );
-    floorDollars = pass3.scheduleA.charitableFloorDollars;
-    const cyAfterFloor = maxDollars(ZERO_DOLLARS, subDollars(cyTotalDollars, floorDollars));
-    triggered =
-      floorDollars > 0 && cyAfterFloor > pass3.scheduleA.charitableCurrentYearAllowedDollars;
-  } else {
-    const est = fallback ?? estimateScheduleAFromInput(input, ruleset);
-    floorDollars = est.charitableFloorDollars;
-    triggered = est.charitableFloorAddBackTriggered;
-  }
+  const resolvedPass3 = pass3 ?? computeTier2BaselineIncomeSnapshot(input, ruleset).pass3;
+  const itemized = input.deductions.itemized;
+  const cyTotalDollars = addDollars(
+    roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS),
+    roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS)
+  );
+  const floorDollars = resolvedPass3.scheduleA.charitableFloorDollars;
+  const cyAfterFloor = maxDollars(ZERO_DOLLARS, subDollars(cyTotalDollars, floorDollars));
+  const triggered =
+    floorDollars > 0 && cyAfterFloor > resolvedPass3.scheduleA.charitableCurrentYearAllowedDollars;
 
   if (!triggered) {
     return null;
@@ -480,13 +202,13 @@ export function evaluateObbbaItemizedLint(
   ruleset: TaxYearRuleset = getRuleset(input.taxYear),
   pass3?: ComputedPass3DeductionsTier1
 ): ObbbaItemizedLintFinding[] {
-  const fallback = pass3 === undefined ? estimateScheduleAFromInput(input, ruleset) : undefined;
+  const resolvedPass3 = pass3 ?? computeTier2BaselineIncomeSnapshot(input, ruleset).pass3;
 
   const candidates: Array<ObbbaItemizedLintFinding | null> = [
-    checkSaltCapPhaseoutApplied(input, ruleset, pass3, fallback),
-    checkSec68ItemizedCapApplied(input, ruleset, pass3, fallback),
-    checkCharitableFloorCarryoverAddBack(input, ruleset, pass3, fallback),
-    checkMfsSpouseItemizesValidation(input, ruleset, pass3),
+    checkSaltCapPhaseoutApplied(input, ruleset, resolvedPass3),
+    checkSec68ItemizedCapApplied(input, ruleset, resolvedPass3),
+    checkCharitableFloorCarryoverAddBack(input, ruleset, resolvedPass3),
+    checkMfsSpouseItemizesValidation(input, ruleset, resolvedPass3),
     checkScheduleALine8bLenderRef(input, ruleset),
   ];
 

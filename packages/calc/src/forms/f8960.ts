@@ -1,7 +1,9 @@
 import type {
-  Cents,
   Computed1099RSummaryTier1,
+  ComputedEsppSummaryTier1,
+  ComputedForm2555Tier3,
   ComputedForm8582Tier2,
+  ComputedForm8606Tier3,
   ComputedForm8889Tier1,
   ComputedForm8949Tier1,
   ComputedForm8960Tier2,
@@ -12,7 +14,6 @@ import type {
   ComputedScheduleETier2,
   ComputedScheduleSETier1,
   RoundingMode,
-  ScheduleERentalProperty,
   TaxIRReturnInput,
   TaxYearRuleset,
   WholeDollars,
@@ -20,7 +21,6 @@ import type {
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
-  addCents,
   addDollars,
   getRuleset,
   maxDollars,
@@ -28,20 +28,21 @@ import {
   multiplyDollarsByRateBpsToDollars,
   roundCentsToDollars,
   subDollars,
-  wholeDollarsFromBigInt,
 } from '@taxir/core';
 import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
-import { compute1099RTier1 } from './f1099-r.js';
-import { computeEsppTier1 } from './espp.js';
-import { computeForm8889Tier1 } from './f8889.js';
-import { computeForm8949Tier1 } from './f8949.js';
+import {
+  computeForm2555NiitMagiAddBackDollars,
+  computeForm2555Tier3,
+} from './f2555.js';
+import { computeForm8582Tier2, type Form8582Tier2Result } from './f8582.js';
 import { computeForm8995Tier1 } from './f8995.js';
+import { computePass1Baseline, type ComputedPass1Baseline } from './pass1-baseline.js';
 import { computePass3DeductionsTier1 } from './pass3-deductions.js';
-import { computeScheduleCTier1 } from './sch-c.js';
+import { computeBasicNetInvestmentIncomeDollars } from './sch-a.js';
 import { computeScheduleDTier1 } from './sch-d.js';
-import { computeScheduleSETier1 } from './sch-se.js';
+import { computeScheduleETier2 } from './sch-e.js';
 
 /** Input parameters for `computeForm8960Tier2`. */
 export interface Form8960Tier2Params {
@@ -54,7 +55,7 @@ export interface Form8960Tier2Params {
   readonly capitalGainDistributionsDollars?: WholeDollars;
   readonly scheduleD?: ComputedScheduleDTier1;
   readonly scheduleE?: ComputedScheduleETier2;
-  readonly form8582?: ComputedForm8582Tier2;
+  readonly form8582?: ComputedForm8582Tier2 | Form8582Tier2Result;
   readonly netPassiveRentalAndRoyaltiesDollars?: WholeDollars;
   readonly scheduleA?: ComputedScheduleATier1;
   readonly form2555ExcludedDollars?: WholeDollars;
@@ -67,96 +68,27 @@ export interface Tier2BaselineIncomeSnapshot {
   readonly line2bTaxableInterestDollars: WholeDollars;
   readonly line3aQualifiedDividendsDollars: WholeDollars;
   readonly line3bOrdinaryDividendsDollars: WholeDollars;
+  readonly line4aIraDistributionsDollars: WholeDollars;
+  readonly line4bTaxableIraDistributionsDollars: WholeDollars;
   readonly line7aCapitalGainOrLossDollars: WholeDollars;
   readonly line7aDivOnlyDistributionsDollars: WholeDollars;
   readonly netScheduleELine5Dollars: WholeDollars;
+  readonly netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
   readonly agiDollars: WholeDollars;
+  readonly magiWithForm2555AddBackDollars: WholeDollars;
   readonly scheduleC: ComputedScheduleCTier1;
   readonly scheduleSE: ComputedScheduleSETier1;
   readonly form8889: ComputedForm8889Tier1;
   readonly form1099R: Computed1099RSummaryTier1;
+  readonly form8606: ComputedForm8606Tier3;
+  readonly form2555: ComputedForm2555Tier3;
+  readonly espp: ComputedEsppSummaryTier1;
   readonly form8949: ComputedForm8949Tier1;
   readonly scheduleD: ComputedScheduleDTier1;
+  readonly scheduleE: ComputedScheduleETier2;
+  readonly form8582: ComputedForm8582Tier2;
+  readonly pass1: ComputedPass1Baseline;
   readonly pass3: ComputedPass3DeductionsTier1;
-}
-
-function sumRentalPropertyExpensesCents(prop: ScheduleERentalProperty): Cents {
-  return addCents(
-    prop.advertisingCents,
-    prop.autoAndTravelCents,
-    prop.cleaningAndMaintenanceCents,
-    prop.commissionsCents,
-    prop.insuranceCents,
-    prop.legalAndProfessionalCents,
-    prop.managementFeesCents,
-    prop.mortgageInterestPaidBanksCents,
-    prop.otherInterestCents,
-    prop.repairsCents,
-    prop.suppliesCents,
-    prop.taxesCents,
-    prop.utilitiesCents,
-    prop.priorYearContinuingDepreciationCents,
-    prop.otherExpensesCents
-  );
-}
-
-function computeFallbackScheduleENetDollars(
-  input: TaxIRReturnInput,
-  ruleset: TaxYearRuleset,
-  magiBeforeScheduleEDollars: WholeDollars,
-  roundingMode: RoundingMode
-): WholeDollars {
-  const properties = input.income.scheduleERentals;
-  if (properties.length === 0) {
-    return ZERO_DOLLARS;
-  }
-
-  let totalNetBeforePalBig = 0n;
-  let totalPriorUnallowedBig = BigInt(
-    roundCentsToDollars(input.passiveActivity?.priorYearUnallowedPassiveLossCents ?? ZERO_CENTS)
-  );
-  let hasActiveParticipationLoss = false;
-
-  for (const prop of properties) {
-    const rentsDollars = aggregateCentsForLine([prop.rentsReceivedCents], roundingMode).outputDollars;
-    const expensesDollars = aggregateCentsForLine(
-      [sumRentalPropertyExpensesCents(prop)],
-      roundingMode
-    ).outputDollars;
-    const propNet = subDollars(rentsDollars, expensesDollars);
-    totalNetBeforePalBig += BigInt(propNet);
-    totalPriorUnallowedBig += BigInt(roundCentsToDollars(prop.priorYearUnallowedLossCents));
-    if (prop.activeParticipationInd && propNet < 0) {
-      hasActiveParticipationLoss = true;
-    }
-  }
-
-  const netAfterPrior = wholeDollarsFromBigInt(totalNetBeforePalBig - totalPriorUnallowedBig);
-  if (netAfterPrior >= 0) {
-    return netAfterPrior;
-  }
-
-  const { filingStatus } = input.header;
-  if (
-    !hasActiveParticipationLoss ||
-    (filingStatus === 'MFS' && !(input.passiveActivity?.mfsLivedApartAllYearInd ?? false))
-  ) {
-    return ZERO_DOLLARS;
-  }
-
-  const palRules = ruleset.passiveRental;
-  const maxAllowance = palRules.specialAllowanceByStatus[filingStatus].value;
-  const magiStart = palRules.magiPhaseoutStartByStatus[filingStatus].value;
-  const phaseoutExcess = maxDollars(ZERO_DOLLARS, subDollars(magiBeforeScheduleEDollars, magiStart));
-  const phaseoutReduction = multiplyDollarsByRateBpsToDollars(
-    phaseoutExcess,
-    palRules.phaseoutRateBps.value
-  );
-  const allowedAllowance = maxDollars(ZERO_DOLLARS, subDollars(maxAllowance, phaseoutReduction));
-  const absLoss = wholeDollarsFromBigInt(-BigInt(netAfterPrior));
-  const allowedLoss = minDollars(absLoss, allowedAllowance);
-
-  return wholeDollarsFromBigInt(-BigInt(allowedLoss));
 }
 
 /**
@@ -169,139 +101,78 @@ export function computeTier2BaselineIncomeSnapshot(
   roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE,
   overrideNetScheduleEDollars?: WholeDollars
 ): Tier2BaselineIncomeSnapshot {
-  const line1zTotalWagesDollars = aggregateCentsForLine(
-    input.income.w2.map((slip) => slip.box1WagesCents),
-    roundingMode
-  ).outputDollars;
-
-  const line2bTaxableInterestDollars = aggregateCentsForLine(
-    input.income.interest1099.map((slip) =>
-      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-    ),
-    roundingMode
-  ).outputDollars;
-
-  const earlyWithdrawalPenaltyDollars = aggregateCentsForLine(
-    input.income.interest1099.map((slip) => slip.box2EarlyWithdrawalPenaltyCents),
-    roundingMode
-  ).outputDollars;
-
-  const line3aQualifiedDividendsDollars = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
-    roundingMode
-  ).outputDollars;
-
-  const line3bOrdinaryDividendsDollars = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
-    roundingMode
-  ).outputDollars;
-
-  const line7aDivOnlyDistributionsDollars = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box2aTotalCapitalGainDistributionsCents),
-    roundingMode
-  ).outputDollars;
-
-  const form1099R = compute1099RTier1(input, roundingMode);
-  const espp = computeEsppTier1(input, ruleset, roundingMode);
-  const form8949 = computeForm8949Tier1(input, ruleset, espp.syntheticForm8949Lots);
-  const initialSchD = computeScheduleDTier1(input, ruleset, form8949.summary);
-  const line7aBeforeCarryover = initialSchD.isAttached
-    ? initialSchD.form1040Line7aCapitalGainOrLossDollars
-    : line7aDivOnlyDistributionsDollars;
-
-  const scheduleC = computeScheduleCTier1(input, ruleset);
-  const scheduleSE = computeScheduleSETier1(input, ruleset, scheduleC);
-  const form8889 = computeForm8889Tier1(input, ruleset);
-
-  const totalAdjustmentsDollars = addDollars(
-    form8889.deductibleHsaContributionDollars,
-    scheduleSE.halfSeDeductionDollars,
-    scheduleSE.sepContributionDeductionDollars,
-    scheduleSE.seHealthInsuranceDeductionDollars,
-    earlyWithdrawalPenaltyDollars
-  );
-
-  const agiBeforeScheduleEDollars = subDollars(
-    addDollars(
-      line1zTotalWagesDollars,
-      line2bTaxableInterestDollars,
-      line3bOrdinaryDividendsDollars,
-      form1099R.line4bTaxableIraDistributionsDollars,
-      form1099R.line5bTaxablePensionsAnnuitiesDollars,
-      line7aBeforeCarryover,
-      scheduleC.totalNetProfitOrLossDollars,
-      form8889.taxableDistributionsDollars,
-      espp.schedule1Line8kStockOptionsDollars
-    ),
-    totalAdjustmentsDollars
-  );
+  const pass1 = computePass1Baseline({ input, ruleset, roundingMode });
+  const scheduleE = computeScheduleETier2(input, ruleset);
+  const form8582 = computeForm8582Tier2(input, ruleset, scheduleE, {
+    roundingMode,
+    pass1Baseline: pass1,
+  });
 
   const netScheduleELine5Dollars =
-    overrideNetScheduleEDollars ??
-    computeFallbackScheduleENetDollars(input, ruleset, agiBeforeScheduleEDollars, roundingMode);
+    overrideNetScheduleEDollars ?? form8582.netScheduleEToSchedule1Line5Dollars;
+  const netPassiveRentalAndRoyaltiesForNiitDollars =
+    overrideNetScheduleEDollars !== undefined &&
+    overrideNetScheduleEDollars !== form8582.netScheduleEToSchedule1Line5Dollars
+      ? overrideNetScheduleEDollars
+      : form8582.netPassiveRentalAndRoyaltiesForNiitDollars;
 
-  const agiDollars = addDollars(agiBeforeScheduleEDollars, netScheduleELine5Dollars);
-
-  const dependentEarnedIncome = addDollars(
-    line1zTotalWagesDollars,
-    espp.schedule1Line8kStockOptionsDollars,
-    maxDollars(
-      ZERO_DOLLARS,
-      subDollars(scheduleC.totalNetProfitOrLossDollars, scheduleSE.halfSeDeductionDollars)
-    )
-  );
-
-  const qbiNetCapitalGainDollars = addDollars(
-    line3aQualifiedDividendsDollars,
-    initialSchD.isAttached
-      ? minDollars(
-          maxDollars(ZERO_DOLLARS, initialSchD.netLongTermGainOrLossDollars),
-          maxDollars(ZERO_DOLLARS, initialSchD.combinedNetGainOrLossDollars)
-        )
-      : maxDollars(ZERO_DOLLARS, line7aBeforeCarryover)
-  );
+  const agiDollars = addDollars(pass1.preScheduleEAgiDollars, netScheduleELine5Dollars);
+  const form2555ExcludedDollars = pass1.form2555.totalNetExcludedForMagiAndFeitwDollars;
+  const magiWithForm2555AddBackDollars = addDollars(agiDollars, form2555ExcludedDollars);
 
   const pass3 = computePass3DeductionsTier1({
     input,
     ruleset,
     agiDollars,
-    magiDollars: agiDollars,
-    earnedIncomeDollars: dependentEarnedIncome,
+    magiDollars: magiWithForm2555AddBackDollars,
+    form2555ExcludedDollars,
+    earnedIncomeDollars: pass1.dependentEarnedIncomeDollars,
+    roundingMode,
     computeQbiDeduction: (tiBeforeQbi) =>
       computeForm8995Tier1(
         input,
         ruleset,
-        scheduleC,
-        scheduleSE,
+        pass1.scheduleC,
+        pass1.scheduleSE,
         tiBeforeQbi,
-        qbiNetCapitalGainDollars
+        pass1.qbiNetCapitalGainDollars
       ).qbiDeductionDollars,
   });
 
   const unflooredTaxableIncomeDollars = subDollars(agiDollars, pass3.line14TotalDeductionsDollars);
-  const scheduleD = computeScheduleDTier1(input, ruleset, form8949.summary, {
+  const scheduleD = computeScheduleDTier1(input, ruleset, pass1.form8949, {
     unflooredTaxableIncomeDollars,
   });
 
   const line7aCapitalGainOrLossDollars = scheduleD.isAttached
     ? scheduleD.form1040Line7aCapitalGainOrLossDollars
-    : line7aDivOnlyDistributionsDollars;
+    : pass1.line7aDivOnlyDistributionsDollars;
 
   return Object.freeze({
-    line1zTotalWagesDollars,
-    line2bTaxableInterestDollars,
-    line3aQualifiedDividendsDollars,
-    line3bOrdinaryDividendsDollars,
+    line1zTotalWagesDollars: pass1.line1zTotalWagesDollars,
+    line2bTaxableInterestDollars: pass1.line2bTaxableInterestDollars,
+    line3aQualifiedDividendsDollars: pass1.line3aQualifiedDividendsDollars,
+    line3bOrdinaryDividendsDollars: pass1.line3bOrdinaryDividendsDollars,
+    line4aIraDistributionsDollars: pass1.line4aIraDistributionsDollars,
+    line4bTaxableIraDistributionsDollars: pass1.line4bTaxableIraDistributionsDollars,
     line7aCapitalGainOrLossDollars,
-    line7aDivOnlyDistributionsDollars,
+    line7aDivOnlyDistributionsDollars: pass1.line7aDivOnlyDistributionsDollars,
     netScheduleELine5Dollars,
+    netPassiveRentalAndRoyaltiesForNiitDollars,
     agiDollars,
-    scheduleC,
-    scheduleSE,
-    form8889,
-    form1099R,
-    form8949: form8949.summary,
+    magiWithForm2555AddBackDollars,
+    scheduleC: pass1.scheduleC,
+    scheduleSE: pass1.scheduleSE,
+    form8889: pass1.form8889,
+    form1099R: pass1.form1099R,
+    form8606: pass1.form8606,
+    form2555: pass1.form2555,
+    espp: pass1.espp,
+    form8949: pass1.form8949,
     scheduleD: scheduleD.summary,
+    scheduleE: scheduleE.summary,
+    form8582: form8582.summary,
+    pass1,
     pass3,
   });
 }
@@ -361,14 +232,38 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
           ).outputDollars)
       : (params.capitalGainDistributionsDollars ?? snapshot!.line7aCapitalGainOrLossDollars);
 
-  const netPassiveRentalDollars =
-    params.netPassiveRentalAndRoyaltiesDollars !== undefined
-      ? params.netPassiveRentalAndRoyaltiesDollars
-      : params.form8582 !== undefined
-        ? params.form8582.netScheduleEToSchedule1Line5Dollars
-        : params.scheduleE !== undefined
-          ? maxDollars(ZERO_DOLLARS, params.scheduleE.totalRentalNetBeforePalDollars)
-          : (snapshot?.netScheduleELine5Dollars ?? ZERO_DOLLARS);
+  let netPassiveRentalDollars: WholeDollars;
+  if (params.netPassiveRentalAndRoyaltiesDollars !== undefined) {
+    netPassiveRentalDollars = params.netPassiveRentalAndRoyaltiesDollars;
+  } else if (params.form8582 !== undefined) {
+    if ('netPassiveRentalAndRoyaltiesForNiitDollars' in params.form8582) {
+      netPassiveRentalDollars = params.form8582.netPassiveRentalAndRoyaltiesForNiitDollars;
+    } else if (
+      snapshot !== undefined &&
+      snapshot.form8582.netScheduleEToSchedule1Line5Dollars ===
+        params.form8582.netScheduleEToSchedule1Line5Dollars
+    ) {
+      netPassiveRentalDollars = snapshot.netPassiveRentalAndRoyaltiesForNiitDollars;
+    } else if (
+      snapshot === undefined &&
+      input.income.scheduleERentals.some(
+        (p) => p.propertyType !== 'ROYALTIES' && p.realEstateProfessionalInd
+      )
+    ) {
+      const derived8582 = computeForm8582Tier2(input, ruleset, undefined, { roundingMode });
+      netPassiveRentalDollars =
+        derived8582.netScheduleEToSchedule1Line5Dollars ===
+        params.form8582.netScheduleEToSchedule1Line5Dollars
+          ? derived8582.netPassiveRentalAndRoyaltiesForNiitDollars
+          : params.form8582.netScheduleEToSchedule1Line5Dollars;
+    } else {
+      netPassiveRentalDollars = params.form8582.netScheduleEToSchedule1Line5Dollars;
+    }
+  } else if (params.scheduleE !== undefined) {
+    netPassiveRentalDollars = maxDollars(ZERO_DOLLARS, params.scheduleE.totalRentalNetBeforePalDollars);
+  } else {
+    netPassiveRentalDollars = snapshot?.netPassiveRentalAndRoyaltiesForNiitDollars ?? ZERO_DOLLARS;
+  }
 
   const grossInvestmentIncomeDollars = addDollars(
     taxableInterestDollars,
@@ -384,9 +279,17 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
         ? snapshot.pass3.selectedMethod === 'ITEMIZED'
         : input.deductions.method === 'ITEMIZED';
 
-  const itemizedInvestmentInterestDollars = isItemizing
-    ? roundCentsToDollars(input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS)
-    : ZERO_DOLLARS;
+  const rawInvestmentInterestCents =
+    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
+  const itemizedInvestmentInterestDollars =
+    isItemizing && rawInvestmentInterestCents > 0
+      ? (params.scheduleA?.deductibleInvestmentInterestDollars ??
+        snapshot?.pass3.scheduleA.deductibleInvestmentInterestDollars ??
+        minDollars(
+          roundCentsToDollars(rawInvestmentInterestCents),
+          computeBasicNetInvestmentIncomeDollars(input, roundingMode)
+        ))
+      : ZERO_DOLLARS;
 
   const allocableNiiExpensesDollars = roundCentsToDollars(
     input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS
@@ -402,11 +305,25 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
   );
 
   const agiDollars = params.agiDollars ?? snapshot!.agiDollars;
+  const hasStructuredForm2555 = (input.form2555?.length ?? 0) > 0;
   const input2555Dollars = roundCentsToDollars(
     input.niit?.form2555ExcludedForeignIncomeCents ?? ZERO_CENTS
   );
   const param2555Dollars = maxDollars(ZERO_DOLLARS, params.form2555ExcludedDollars ?? ZERO_DOLLARS);
-  const effectiveForm2555AddBackDollars = maxDollars(input2555Dollars, param2555Dollars);
+  const computedForm2555Dollars =
+    params.form2555ExcludedDollars === undefined && hasStructuredForm2555
+      ? computeForm2555NiitMagiAddBackDollars(
+          snapshot?.form2555 ?? computeForm2555Tier3(input, ruleset, roundingMode)
+        )
+      : ZERO_DOLLARS;
+  // When structured input.form2555 filings exist, they are the authoritative IRC § 1411(d)(1)–(2)
+  // source (ignoring legacy input.niit.form2555ExcludedForeignIncomeCents so housing exclusions and
+  // disqualified filings are never re-injected or double-counted).
+  const effectiveForm2555AddBackDollars = hasStructuredForm2555
+    ? params.form2555ExcludedDollars !== undefined
+      ? param2555Dollars
+      : computedForm2555Dollars
+    : maxDollars(input2555Dollars, param2555Dollars);
 
   const magiWithForm2555AddBackDollars = addDollars(agiDollars, effectiveForm2555AddBackDollars);
   const excessMagiOverThresholdDollars = maxDollars(

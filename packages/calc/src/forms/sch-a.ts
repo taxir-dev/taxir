@@ -2,6 +2,7 @@ import type {
   AuthorityRef,
   Cents,
   ComputedScheduleATier1,
+  RoundingMode,
   TaxIRReturnInput,
   TaxYearRuleset,
   WholeDollars,
@@ -28,6 +29,37 @@ import {
   withAuthorityLine,
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
+import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
+
+/**
+ * Computes basic non-election net investment income for IRC § 163(d) / Form 4952 Exception:
+ * taxable interest (Form 1099-INT Boxes 1 + 3) plus non-qualified ordinary dividends
+ * (`max(0, 1099-DIV Box 1a - Box 1b)`), excluding tax-exempt and PAB interest.
+ */
+export function computeBasicNetInvestmentIncomeDollars(
+  input: TaxIRReturnInput,
+  roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE
+): WholeDollars {
+  const taxableInterestDollars = aggregateCentsForLine(
+    input.income.interest1099.map((slip) =>
+      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
+    ),
+    roundingMode
+  ).outputDollars;
+  const ordinaryDividendsDollars = aggregateCentsForLine(
+    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+    roundingMode
+  ).outputDollars;
+  const qualifiedDividendsDollars = aggregateCentsForLine(
+    input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+    roundingMode
+  ).outputDollars;
+  const nonQualifiedOrdinaryDividendsDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(ordinaryDividendsDollars, qualifiedDividendsDollars)
+  );
+  return addDollars(taxableInterestDollars, nonQualifiedOrdinaryDividendsDollars);
+}
 
 /**
  * Returns the Tier-1 `AuthorityRef` governing `IRC § 68` itemized deduction capping
@@ -55,7 +87,8 @@ export function computeScheduleATier1(
   magiSaltDollars: WholeDollars,
   taxableIncomeBeforeItemizedDollars: WholeDollars,
   form2555ExcludedDollars: WholeDollars = ZERO_DOLLARS,
-  record?: AuditTraceRecorder
+  record?: AuditTraceRecorder,
+  roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE
 ): ComputedScheduleATier1 {
   const { filingStatus } = input.header;
   const itemized = input.deductions.itemized;
@@ -101,14 +134,33 @@ export function computeScheduleATier1(
   );
   const deductibleSaltDollars = minDollars(totalSaltPaidDollars, effectiveSaltCapDollars);
 
-  // 3. Interest you paid (Schedule A Lines 8a, 8b, 8c, 9, 10)
-  const deductibleInterestCents = addCents(
+  // 3. Interest you paid (Schedule A Lines 8a, 8b, 8c, 9, 10; IRC § 163(d))
+  const mortgageAndPointsCents = addCents(
     itemized?.mortgageInterestLine8aCents ?? ZERO_CENTS,
     itemized?.mortgageInterestLine8bCents ?? ZERO_CENTS,
-    itemized?.mortgagePointsCents ?? ZERO_CENTS,
-    itemized?.investmentInterestCents ?? ZERO_CENTS
+    itemized?.mortgagePointsCents ?? ZERO_CENTS
   );
-  const deductibleInterestDollars = roundCentsToDollars(deductibleInterestCents);
+  const rawInvestmentInterestCents = itemized?.investmentInterestCents ?? ZERO_CENTS;
+  const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
+  const basicNiiDollars =
+    rawInvestmentInterestCents > 0
+      ? computeBasicNetInvestmentIncomeDollars(input, roundingMode)
+      : ZERO_DOLLARS;
+  const deductibleInvestmentInterestDollars =
+    rawInvestmentInterestCents > 0
+      ? minDollars(rawInvestmentInterestDollars, basicNiiDollars)
+      : ZERO_DOLLARS;
+  const deductibleInterestCents =
+    rawInvestmentInterestCents > 0
+      ? addCents(mortgageAndPointsCents, dollarsToCents(deductibleInvestmentInterestDollars))
+      : mortgageAndPointsCents;
+  const deductibleInterestDollars =
+    rawInvestmentInterestCents > 0
+      ? addDollars(
+          roundCentsToDollars(mortgageAndPointsCents),
+          deductibleInvestmentInterestDollars
+        )
+      : roundCentsToDollars(mortgageAndPointsCents);
 
   // 4. Gifts to charity (Schedule A Lines 11-14; IRC § 170(b)(1)(I) & § 170(d)(1)(C))
   const cyCash = roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS);
@@ -274,6 +326,23 @@ export function computeScheduleATier1(
         ),
       })
     );
+    if (rawInvestmentInterestCents > 0) {
+      record(
+        createDollarLineTrace({
+          lineId: 'schA.line9InvestmentInterest',
+          outputDollars: deductibleInvestmentInterestDollars,
+          inputs: [
+            'deductions.itemized.investmentInterestCents',
+            'income.interest1099[*].box1InterestIncomeCents',
+            'income.interest1099[*].box3UsSavingsBondsTreasuryCents',
+            'income.dividends1099[*].box1aOrdinaryDividendsCents',
+            'income.dividends1099[*].box1bQualifiedDividendsCents',
+          ],
+          formulaId: 'irc_163d_basic_nii_cap',
+          authorityRef: withAuthorityLine(schAAuth, 'Schedule A Line 9'),
+        })
+      );
+    }
     record(
       createRoundedLineTrace({
         lineId: 'schA.line10Interest',
@@ -373,6 +442,7 @@ export function computeScheduleATier1(
     effectiveSaltCapDollars,
     deductibleSaltDollars,
     deductibleInterestDollars,
+    ...(rawInvestmentInterestCents > 0 ? { deductibleInvestmentInterestDollars } : {}),
     charitableFloorDollars,
     charitableCurrentYearAllowedDollars,
     charitableCarryoverPre2026UsedDollars,

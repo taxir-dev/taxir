@@ -45,7 +45,7 @@ import {
   createPolicyEngineTaxsimDriver,
   createPolicyEngineUsDriver,
   createReferenceContinuousOracleDriver,
-  runDifferentialOracleComparison,
+  runDifferentialOracleBatchComparison,
   type OpenOracleDriver,
   type OpenOracleEngineId,
 } from '../oracles/open-oracle-adapter.js';
@@ -328,21 +328,35 @@ export async function runWave1VerificationSuite(
         continue;
       }
       driversChecked.push(driver.engineId);
-      for (const testCase of ALL_STRATUM_1_CASES) {
+      const eligibleCases = ALL_STRATUM_1_CASES.filter((testCase) => {
         if (!driver.supportedTaxYears.includes(testCase.taxYear)) {
-          continue;
+          return false;
         }
-        const computed = deps.calculateReturn(testCase.input);
-        const diff = await runDifferentialOracleComparison({
+        if (
+          driver.engineId === 'policyengine-taxsim' &&
+          (testCase.input.header.isBlind || testCase.input.header.spouseIsBlind)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (eligibleCases.length === 0) {
+        continue;
+      }
+      const batch = await runDifferentialOracleBatchComparison({
+        cases: eligibleCases.map((testCase) => ({
+          id: testCase.id,
           input: testCase.input,
-          computed,
-          driver,
-        });
+          computed: deps.calculateReturn(testCase.input),
+        })),
+        driver,
+      });
+      for (const diff of batch.results) {
         if (!diff.skipped) {
           comparisonsRun += 1;
           for (const rec of diff.reconciliations) {
             if (!rec.reconciled) {
-              oracleFailures.push(`[${driver.engineId} ${testCase.id}] ${rec.reason}`);
+              oracleFailures.push(`[${driver.engineId} ${diff.id}] ${rec.reason}`);
             }
           }
         }

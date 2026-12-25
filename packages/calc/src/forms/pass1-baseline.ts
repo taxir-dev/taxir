@@ -1,0 +1,315 @@
+import type {
+  Computed1099RSummaryTier1,
+  ComputedEsppSummaryTier1,
+  ComputedForm2555Tier3,
+  ComputedForm8606Tier3,
+  ComputedForm8889Tier1,
+  ComputedForm8949Tier1,
+  ComputedScheduleCTier1,
+  ComputedScheduleDTier1,
+  ComputedScheduleSETier1,
+  RoundingMode,
+  TaxIRReturnInput,
+  TaxYearRuleset,
+  WholeDollars,
+} from '@taxir/core';
+import {
+  ZERO_DOLLARS,
+  addCents,
+  addDollars,
+  getRuleset,
+  maxDollars,
+  minDollars,
+  subDollars,
+} from '@taxir/core';
+import type { AuditTraceRecorder } from '../engine/dag.js';
+import {
+  DEFAULT_ROUNDING_MODE,
+  aggregateCentsForLine,
+  type LineRoundingResult,
+} from '../engine/rounding.js';
+import { computeEsppTier1 } from './espp.js';
+import { compute1099RTier1, reconcileIraLine4WithForm8606 } from './f1099-r.js';
+import { computeForm2555Tier3 } from './f2555.js';
+import { computeForm8606Tier3 } from './f8606.js';
+import { computeForm8889Tier1 } from './f8889.js';
+import { computeForm8949Tier1 } from './f8949.js';
+import { computeScheduleCTier1 } from './sch-c.js';
+import { computeScheduleDTier1 } from './sch-d.js';
+import { computeScheduleSETier1 } from './sch-se.js';
+
+/** Input parameters for `computePass1Baseline`. */
+export interface Pass1BaselineParams {
+  readonly input: TaxIRReturnInput;
+  readonly ruleset?: TaxYearRuleset;
+  readonly roundingMode?: RoundingMode;
+  readonly record?: AuditTraceRecorder;
+}
+
+/**
+ * Single-source Pass 1 pre-Schedule-E income, adjustments, and MAGI baseline shared
+ * across Form 1040, Form 8582, Form 8960, and `@taxir/lint`.
+ */
+export interface ComputedPass1Baseline {
+  // Raw line aggregations (preserves rawValueCents for f1040.ts DAG audit traces)
+  readonly line1aWagesAgg: LineRoundingResult;
+  readonly line2aTaxExemptInterestAgg: LineRoundingResult;
+  readonly line2bTaxableInterestAgg: LineRoundingResult;
+  readonly earlyWithdrawalPenaltyAgg: LineRoundingResult;
+  readonly line3aQualifiedDividendsAgg: LineRoundingResult;
+  readonly line3bOrdinaryDividendsAgg: LineRoundingResult;
+  readonly line7aDivOnlyAgg: LineRoundingResult;
+
+  // Form 1040 pre-Schedule-E dollar lines
+  readonly line1aWagesDollars: WholeDollars;
+  readonly line1zTotalWagesDollars: WholeDollars;
+  readonly line2aTaxExemptInterestDollars: WholeDollars;
+  readonly line2bTaxableInterestDollars: WholeDollars;
+  readonly line3aQualifiedDividendsDollars: WholeDollars;
+  readonly line3bOrdinaryDividendsDollars: WholeDollars;
+  readonly line4aIraDistributionsDollars: WholeDollars;
+  readonly line4bTaxableIraDistributionsDollars: WholeDollars;
+  readonly line5aPensionsAnnuitiesDollars: WholeDollars;
+  readonly line5bTaxablePensionsAnnuitiesDollars: WholeDollars;
+  readonly line7aDivOnlyDistributionsDollars: WholeDollars;
+  readonly line7aCapitalGainOrLossDollars: WholeDollars;
+
+  // Pre-Schedule-E sub-forms
+  readonly form1099R: Computed1099RSummaryTier1;
+  readonly form8606: ComputedForm8606Tier3;
+  readonly espp: ComputedEsppSummaryTier1;
+  readonly form8949: ComputedForm8949Tier1;
+  readonly initialScheduleD: ComputedScheduleDTier1;
+  readonly scheduleC: ComputedScheduleCTier1;
+  readonly scheduleSE: ComputedScheduleSETier1;
+  readonly form8889: ComputedForm8889Tier1;
+  readonly form2555: ComputedForm2555Tier3;
+
+  // Schedule 1 pre-Schedule-E lines
+  readonly schedule1Line3BusinessIncomeDollars: WholeDollars;
+  readonly schedule1Line8dForeignExclusionDollars: WholeDollars;
+  readonly schedule1Line8fTaxableHsaDollars: WholeDollars;
+  readonly schedule1Line8kStockOptionsDollars: WholeDollars;
+  readonly schedule1Line13HsaDeductionDollars: WholeDollars;
+  readonly schedule1Line15HalfSeDeductionDollars: WholeDollars;
+  readonly schedule1Line16SepDeductionDollars: WholeDollars;
+  readonly schedule1Line17SehiDeductionDollars: WholeDollars;
+  readonly schedule1Line18EarlyWithdrawalPenaltyDollars: WholeDollars;
+  readonly schedule1Line24jForeignHousingDeductionDollars: WholeDollars;
+  readonly schedule1Line26TotalAdjustmentsDollars: WholeDollars;
+
+  // Aggregate pre-Schedule-E bases (not floored at $0)
+  readonly totalIncomeBeforeScheduleEDollars: WholeDollars;
+  readonly preScheduleEAgiDollars: WholeDollars;
+  readonly preScheduleEMagiForPalDollars: WholeDollars;
+  readonly dependentEarnedIncomeDollars: WholeDollars;
+  readonly qbiNetCapitalGainDollars: WholeDollars;
+}
+
+/**
+ * Computes the single-source Pass 1 pre-Schedule-E income and adjustments baseline using exact
+ * integer arithmetic:
+ * - Reconciles Form 1099-R with Form 8606 Parts I–II per owner (`Line 4a` / `Line 4b`)
+ * - Includes ESPP (`Schedule 1 Line 8k`), Form 8949 / initial Schedule D, Schedule C/SE,
+ *   Form 8889 (`Line 8f` / `Line 13`), and Form 2555 (`Line 8d` / `Line 24j`)
+ * - Computes Form 8582 pre-Schedule-E MAGI per `IRC § 469(i)(3)(F)` (Form 2555 reduces MAGI
+ *   and is NOT added back; Schedule 1 Line 15 half-SE tax is governed by
+ *   `ruleset.passiveRental.excludeHalfSeTaxFromPalMagi` — excluded in TY 2025, deducted in TY 2026+).
+ */
+export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1Baseline {
+  const { input, record } = params;
+  const ruleset = params.ruleset ?? getRuleset(input.taxYear);
+  const roundingMode = params.roundingMode ?? DEFAULT_ROUNDING_MODE;
+
+  const line1aWagesAgg = aggregateCentsForLine(
+    input.income.w2.map((slip) => slip.box1WagesCents),
+    roundingMode
+  );
+  const line1aWagesDollars = line1aWagesAgg.outputDollars;
+  const line1zTotalWagesDollars = line1aWagesAgg.outputDollars;
+
+  const line2aTaxExemptInterestAgg = aggregateCentsForLine(
+    [
+      ...input.income.interest1099.map((slip) => slip.box8TaxExemptInterestCents),
+      ...input.income.dividends1099.map((slip) => slip.box12ExemptInterestDividendsCents),
+    ],
+    roundingMode
+  );
+  const line2aTaxExemptInterestDollars = line2aTaxExemptInterestAgg.outputDollars;
+
+  const line2bTaxableInterestAgg = aggregateCentsForLine(
+    input.income.interest1099.map((slip) =>
+      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
+    ),
+    roundingMode
+  );
+  const line2bTaxableInterestDollars = line2bTaxableInterestAgg.outputDollars;
+
+  const earlyWithdrawalPenaltyAgg = aggregateCentsForLine(
+    input.income.interest1099.map((slip) => slip.box2EarlyWithdrawalPenaltyCents),
+    roundingMode
+  );
+
+  const line3aQualifiedDividendsAgg = aggregateCentsForLine(
+    input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+    roundingMode
+  );
+  const line3aQualifiedDividendsDollars = line3aQualifiedDividendsAgg.outputDollars;
+
+  const line3bOrdinaryDividendsAgg = aggregateCentsForLine(
+    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+    roundingMode
+  );
+  const line3bOrdinaryDividendsDollars = line3bOrdinaryDividendsAgg.outputDollars;
+
+  const form1099R = compute1099RTier1(input, roundingMode, record, { omitLine4Traces: true });
+  const form8606 = computeForm8606Tier3({ input, ruleset, record });
+  const reconciledIra = reconcileIraLine4WithForm8606(
+    input,
+    form1099R,
+    form8606,
+    roundingMode,
+    record
+  );
+  const line4aIraDistributionsDollars = reconciledIra.line4aIraDistributionsDollars;
+  const line4bTaxableIraDistributionsDollars = reconciledIra.line4bTaxableIraDistributionsDollars;
+  const line5aPensionsAnnuitiesDollars = form1099R.line5aPensionsAnnuitiesDollars;
+  const line5bTaxablePensionsAnnuitiesDollars = form1099R.line5bTaxablePensionsAnnuitiesDollars;
+
+  const line7aDivOnlyAgg = aggregateCentsForLine(
+    input.income.dividends1099.map((slip) => slip.box2aTotalCapitalGainDistributionsCents),
+    roundingMode
+  );
+  const line7aDivOnlyDistributionsDollars = line7aDivOnlyAgg.outputDollars;
+
+  const esppResult = computeEsppTier1(input, ruleset, roundingMode, record);
+  const form8949Result = computeForm8949Tier1(input, ruleset, esppResult.syntheticForm8949Lots);
+  if (record !== undefined && (form8949Result.isAttached || form8949Result.boxes.length > 0)) {
+    for (const entry of form8949Result.auditTrace) {
+      record(entry);
+    }
+  }
+
+  const initialScheduleDResult = computeScheduleDTier1(input, ruleset, form8949Result.summary);
+  const line7aCapitalGainOrLossDollars = initialScheduleDResult.isAttached
+    ? initialScheduleDResult.form1040Line7aCapitalGainOrLossDollars
+    : line7aDivOnlyDistributionsDollars;
+
+  const scheduleC = computeScheduleCTier1(input, ruleset, record);
+  const scheduleSE = computeScheduleSETier1(input, ruleset, scheduleC, record);
+  const form8889 = computeForm8889Tier1(input, ruleset, record);
+  const form2555 = computeForm2555Tier3(input, ruleset, roundingMode, record);
+
+  const schedule1Line3BusinessIncomeDollars = scheduleC.totalNetProfitOrLossDollars;
+  const schedule1Line8dForeignExclusionDollars = form2555.schedule1Line8dExclusionDollars;
+  const schedule1Line8fTaxableHsaDollars = form8889.taxableDistributionsDollars;
+  const schedule1Line8kStockOptionsDollars = esppResult.schedule1Line8kStockOptionsDollars;
+
+  const schedule1Line13HsaDeductionDollars = form8889.deductibleHsaContributionDollars;
+  const schedule1Line15HalfSeDeductionDollars = scheduleSE.halfSeDeductionDollars;
+  const schedule1Line16SepDeductionDollars = scheduleSE.sepContributionDeductionDollars;
+  const schedule1Line17SehiDeductionDollars = scheduleSE.seHealthInsuranceDeductionDollars;
+  const schedule1Line18EarlyWithdrawalPenaltyDollars = earlyWithdrawalPenaltyAgg.outputDollars;
+  const schedule1Line24jForeignHousingDeductionDollars =
+    form2555.schedule1Line24jHousingDeductionDollars;
+
+  const schedule1Line26TotalAdjustmentsDollars = addDollars(
+    schedule1Line13HsaDeductionDollars,
+    schedule1Line15HalfSeDeductionDollars,
+    schedule1Line16SepDeductionDollars,
+    schedule1Line17SehiDeductionDollars,
+    schedule1Line18EarlyWithdrawalPenaltyDollars,
+    schedule1Line24jForeignHousingDeductionDollars
+  );
+
+  const totalIncomeBeforeScheduleEDollars = addDollars(
+    line1zTotalWagesDollars,
+    line2bTaxableInterestDollars,
+    line3bOrdinaryDividendsDollars,
+    line4bTaxableIraDistributionsDollars,
+    line5bTaxablePensionsAnnuitiesDollars,
+    line7aCapitalGainOrLossDollars,
+    schedule1Line3BusinessIncomeDollars,
+    schedule1Line8dForeignExclusionDollars,
+    schedule1Line8fTaxableHsaDollars,
+    schedule1Line8kStockOptionsDollars
+  );
+
+  const preScheduleEAgiDollars = subDollars(
+    totalIncomeBeforeScheduleEDollars,
+    schedule1Line26TotalAdjustmentsDollars
+  );
+
+  // IRC § 469(i)(3)(F) does NOT list IRC § 911, so Form 2555 (Line 8d & Line 24j) remains
+  // subtracted in Form 8582 MAGI. Schedule 1 Line 15 half-SE tax is excluded through TY 2025
+  // per IRS Form 8582 Instructions / Pub. 925 and deducted starting TY 2026 per 2026 What's New.
+  const preScheduleEMagiForPalDollars = ruleset.passiveRental.excludeHalfSeTaxFromPalMagi.value
+    ? addDollars(preScheduleEAgiDollars, schedule1Line15HalfSeDeductionDollars)
+    : preScheduleEAgiDollars;
+
+  const dependentEarnedIncomeDollars = addDollars(
+    line1zTotalWagesDollars,
+    schedule1Line8kStockOptionsDollars,
+    maxDollars(
+      ZERO_DOLLARS,
+      subDollars(schedule1Line3BusinessIncomeDollars, schedule1Line15HalfSeDeductionDollars)
+    )
+  );
+
+  const qbiNetCapitalGainDollars = addDollars(
+    line3aQualifiedDividendsDollars,
+    initialScheduleDResult.isAttached
+      ? minDollars(
+          maxDollars(ZERO_DOLLARS, initialScheduleDResult.netLongTermGainOrLossDollars),
+          maxDollars(ZERO_DOLLARS, initialScheduleDResult.combinedNetGainOrLossDollars)
+        )
+      : maxDollars(ZERO_DOLLARS, line7aCapitalGainOrLossDollars)
+  );
+
+  return Object.freeze({
+    line1aWagesAgg,
+    line2aTaxExemptInterestAgg,
+    line2bTaxableInterestAgg,
+    earlyWithdrawalPenaltyAgg,
+    line3aQualifiedDividendsAgg,
+    line3bOrdinaryDividendsAgg,
+    line7aDivOnlyAgg,
+    line1aWagesDollars,
+    line1zTotalWagesDollars,
+    line2aTaxExemptInterestDollars,
+    line2bTaxableInterestDollars,
+    line3aQualifiedDividendsDollars,
+    line3bOrdinaryDividendsDollars,
+    line4aIraDistributionsDollars,
+    line4bTaxableIraDistributionsDollars,
+    line5aPensionsAnnuitiesDollars,
+    line5bTaxablePensionsAnnuitiesDollars,
+    line7aDivOnlyDistributionsDollars,
+    line7aCapitalGainOrLossDollars,
+    form1099R,
+    form8606,
+    espp: esppResult.summary,
+    form8949: form8949Result.summary,
+    initialScheduleD: initialScheduleDResult.summary,
+    scheduleC,
+    scheduleSE,
+    form8889,
+    form2555,
+    schedule1Line3BusinessIncomeDollars,
+    schedule1Line8dForeignExclusionDollars,
+    schedule1Line8fTaxableHsaDollars,
+    schedule1Line8kStockOptionsDollars,
+    schedule1Line13HsaDeductionDollars,
+    schedule1Line15HalfSeDeductionDollars,
+    schedule1Line16SepDeductionDollars,
+    schedule1Line17SehiDeductionDollars,
+    schedule1Line18EarlyWithdrawalPenaltyDollars,
+    schedule1Line24jForeignHousingDeductionDollars,
+    schedule1Line26TotalAdjustmentsDollars,
+    totalIncomeBeforeScheduleEDollars,
+    preScheduleEAgiDollars,
+    preScheduleEMagiForPalDollars,
+    dependentEarnedIncomeDollars,
+    qbiNetCapitalGainDollars,
+  });
+}

@@ -2,6 +2,7 @@ import type {
   ComputedPass3DeductionsTier1,
   ComputedScheduleATier1,
   FixedPointConvergenceResult,
+  RoundingMode,
   TaxIRReturnInput,
   TaxYearRuleset,
   WholeDollars,
@@ -24,7 +25,7 @@ import {
   withAuthorityLine,
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
-import { sumCentsArray } from '../engine/rounding.js';
+import { DEFAULT_ROUNDING_MODE, sumCentsArray } from '../engine/rounding.js';
 import { computeSchedule1APartVTier1 } from './sch-1a-part5.js';
 import { computeScheduleATier1, getScheduleASec68Authority } from './sch-a.js';
 
@@ -42,6 +43,7 @@ export interface Pass3DeductionsTier1Params {
   readonly magiDollars: WholeDollars;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly earnedIncomeDollars?: WholeDollars;
+  readonly roundingMode?: RoundingMode;
   readonly maxIterations?: number;
   readonly computeQbiDeduction?: QbiDeductionCallback;
   readonly record?: AuditTraceRecorder;
@@ -127,6 +129,7 @@ export function computePass3DeductionsTier1(
     magiDollars,
     form2555ExcludedDollars = ZERO_DOLLARS,
     earnedIncomeDollars,
+    roundingMode = DEFAULT_ROUNDING_MODE,
     maxIterations = PASS3_DEFAULT_MAX_ITERATIONS,
     computeQbiDeduction,
     record,
@@ -190,7 +193,9 @@ export function computePass3DeductionsTier1(
       agiDollars,
       magiDollars,
       taxableIncomeBeforeItemized,
-      form2555ExcludedDollars
+      form2555ExcludedDollars,
+      undefined,
+      roundingMode
     );
 
     const standardTotal = addDollars(standardDeductionDollars, nonItemizerCharitableIfStandard);
@@ -256,7 +261,8 @@ export function computePass3DeductionsTier1(
       magiDollars,
       finalTaxableIncomeBeforeItemized,
       form2555ExcludedDollars,
-      record
+      record,
+      roundingMode
     );
 
     const line12eAuthority =

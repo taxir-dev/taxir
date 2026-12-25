@@ -36,6 +36,10 @@ export interface TextFieldOptions {
   readonly allowUncombOnOverflow?: boolean;
 }
 
+export interface CheckboxFieldOptions {
+  readonly onValue?: string;
+}
+
 export interface TextWidthOverflowCheckOptions {
   readonly defaultFontSize?: number;
   readonly horizontalPaddingPt?: number;
@@ -196,12 +200,60 @@ export function setTextFieldValue(
 
 /**
  * Deterministically toggles an AcroForm checkbox via `.check()` or `.uncheck()`.
+ * When `options.onValue` is supplied, validates at runtime that the checkbox exposes
+ * the expected `/AP /N` on-state name and safely handles multi-widget checkboxes
+ * (bypassing `pdf-lib`'s `widgets[0]`-only `PDFAcroCheckBox.setValue` constraint
+ * without clobbering already-selected sibling widgets).
  */
-export function setCheckboxValue(form: PDFForm, fieldName: string, checked: boolean): void {
+export function setCheckboxValue(
+  form: PDFForm,
+  fieldName: string,
+  checked: boolean,
+  options?: CheckboxFieldOptions,
+): void {
   const checkBox = form.getCheckBox(fieldName);
+  const expectedOnValue = options?.onValue;
+
+  if (expectedOnValue === undefined) {
+    if (checked) {
+      checkBox.check();
+    } else {
+      checkBox.uncheck();
+    }
+    return;
+  }
+
+  const targetName = PDFName.of(expectedOnValue);
+  const widgets = checkBox.acroField.getWidgets();
+  const hasMatchingWidget = widgets.some((widget) => widget.getOnValue() === targetName);
+  if (!hasMatchingWidget) {
+    const discovered = widgets
+      .map((widget) => widget.getOnValue()?.decodeText() ?? '(none)')
+      .join(', ');
+    throw new Error(
+      `Checkbox "${fieldName}" does not expose expected onValue "${expectedOnValue}" (found: [${discovered}])`,
+    );
+  }
+
+  if (widgets.length <= 1) {
+    if (checked) {
+      checkBox.check();
+    } else {
+      checkBox.uncheck();
+    }
+    return;
+  }
+
+  // Multi-widget checkbox: manage `/V` and per-widget `/AS` directly so non-first
+  // widgets can be selected and unchecking a sibling never clears an active sibling.
+  const offName = PDFName.of('Off');
   if (checked) {
-    checkBox.check();
-  } else {
+    checkBox.acroField.dict.set(PDFName.of('V'), targetName);
+    for (const widget of widgets) {
+      widget.setAppearanceState(widget.getOnValue() === targetName ? targetName : offName);
+    }
+    form.markFieldAsDirty(checkBox.ref);
+  } else if (checkBox.acroField.getValue() === targetName) {
     checkBox.uncheck();
   }
 }

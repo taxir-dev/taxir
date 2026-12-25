@@ -1,20 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   SUPPORTED_TAX_YEARS,
   TaxIRReturnInputSchema,
+  bizRef,
   cents,
   employerRef,
+  f1099rRef,
   getRuleset,
+  payerRef,
   rentalRef,
   w2Ref,
   wholeDollars,
   type AuditTraceEntry,
 } from '@taxir/core';
+import { calculateReturn } from '../src/forms/f1040.js';
 import { computeForm8582Tier2 } from '../src/forms/f8582.js';
 import {
   SCHEDULE_E_DIRECT_PROPERTY_LIMIT,
   computeScheduleETier2,
 } from '../src/forms/sch-e.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 function makeBaseInput(overrides: Record<string, unknown>, taxYear: 2025 | 2026 = 2026) {
   return TaxIRReturnInputSchema.parse({
@@ -629,5 +639,219 @@ describe('Tier 2 Schedule E Part I & Form 8582 Passive Activity Loss Limitations
     expect(f8582.specialAllowanceAllowedDollars).toBe(0);
     expect(f8582.suspendedPassiveLossCarryforwardOutDollars).toBe(12_000);
     expect(f8582.netScheduleEToSchedule1Line5Dollars).toBe(8_000);
+  });
+
+  it('maintains Form 8582 MAGI parity across Form 8606 conversions, reconciled Backdoor Roth, TY 2025 vs TY 2026 half-SE tax, and Form 2555 reduction', () => {
+    const r25 = getRuleset(2025);
+    const r26 = getRuleset(2026);
+
+    // 1. Form 8606 taxable Roth conversion ($30k) + $90k W-2 + -$25k active rental loss -> MAGI = $120k, allowed = $15k, suspended = $10k
+    const f8606OnlyInput = makeBaseInput(
+      {
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1'),
+              employer_ref: employerRef('emp_1'),
+              box1WagesCents: cents(9_000_000),
+            },
+          ],
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('rent_1'),
+              activeParticipationInd: true,
+              rentsReceivedCents: cents(1_000_000),
+              repairsCents: cents(3_500_000), // -$25,000
+            },
+          ],
+        },
+        form8606: [
+          {
+            owner: 'TAXPAYER',
+            totalRothConversionsCents: cents(3_000_000), // $30,000 taxable (0 basis)
+          },
+        ],
+      },
+      2025
+    );
+    const standalone8606 = computeForm8582Tier2(f8606OnlyInput, r25);
+    const full8606 = calculateReturn(f8606OnlyInput);
+    expect(standalone8606.modifiedAgiForPalDollars).toBe(120_000);
+    expect(standalone8606.specialAllowanceAllowedDollars).toBe(15_000);
+    expect(standalone8606.suspendedPassiveLossCarryforwardOutDollars).toBe(10_000);
+    expect(full8606.forms.form8582).toEqual(standalone8606.summary);
+
+    // Same conversion WITH matching custodian 1099-R Box 1 = Box 2a = $30k -> reconciled (no double-count to $150k!)
+    const f8606With1099R = makeBaseInput(
+      {
+        ...f8606OnlyInput,
+        income: {
+          ...f8606OnlyInput.income,
+          retirement1099R: [
+            {
+              f1099r_ref: f1099rRef('r_conv'),
+              payer_ref: payerRef('cust_1'),
+              owner: 'TAXPAYER',
+              box1GrossDistributionCents: cents(3_000_000),
+              box2aTaxableAmountCents: cents(3_000_000),
+              taxableAmountNotDeterminedInd: true,
+              box7DistributionCodeTxt: '2',
+              iraSepSimpleInd: true,
+            },
+          ],
+        },
+      },
+      2025
+    );
+    const standaloneReconciled = computeForm8582Tier2(f8606With1099R, r25);
+    const fullReconciled = calculateReturn(f8606With1099R);
+    expect(standaloneReconciled.modifiedAgiForPalDollars).toBe(120_000);
+    expect(standaloneReconciled.specialAllowanceAllowedDollars).toBe(15_000);
+    expect(fullReconciled.forms.form8582).toEqual(standaloneReconciled.summary);
+
+    // 2. Clean Backdoor Roth ($0 taxable) with custodian Box 2a = $7,000 must NOT inflate Form 8582 MAGI
+    const cleanBackdoorRental = makeBaseInput(
+      {
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_1'),
+              employer_ref: employerRef('emp_1'),
+              box1WagesCents: cents(10_000_000),
+            },
+          ],
+          retirement1099R: [
+            {
+              f1099r_ref: f1099rRef('r_bd'),
+              payer_ref: payerRef('cust_1'),
+              owner: 'TAXPAYER',
+              box1GrossDistributionCents: cents(700_000),
+              box2aTaxableAmountCents: cents(700_000),
+              taxableAmountNotDeterminedInd: true,
+              box7DistributionCodeTxt: '2',
+              iraSepSimpleInd: true,
+            },
+          ],
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('rent_1'),
+              activeParticipationInd: true,
+              rentsReceivedCents: cents(1_000_000),
+              repairsCents: cents(3_500_000),
+            },
+          ],
+        },
+        form8606: [
+          {
+            owner: 'TAXPAYER',
+            nondeductibleContributionsCents: cents(700_000),
+            totalRothConversionsCents: cents(700_000),
+          },
+        ],
+      },
+      2025
+    );
+    const bd8582 = computeForm8582Tier2(cleanBackdoorRental, r25);
+    expect(bd8582.modifiedAgiForPalDollars).toBe(100_000);
+    expect(bd8582.specialAllowanceAllowedDollars).toBe(25_000);
+    expect(bd8582.suspendedPassiveLossCarryforwardOutDollars).toBe(0);
+    expect(calculateReturn(cleanBackdoorRental).forms.form8582).toEqual(bd8582.summary);
+
+    // 3. TY 2025 vs TY 2026 Half-SE-Tax rule ($120k Sch C profit, halfSeDeduction = $8,478, -$25k active rental loss)
+    const seRental2025 = makeBaseInput(
+      {
+        income: {
+          scheduleC: [
+            {
+              biz_ref: bizRef('biz_1'),
+              principalBusinessActivityCd: '541511',
+              grossReceiptsCents: cents(12_000_000),
+            },
+          ],
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('rent_se'),
+              activeParticipationInd: true,
+              rentsReceivedCents: cents(1_000_000),
+              repairsCents: cents(3_500_000),
+            },
+          ],
+        },
+      },
+      2025
+    );
+    const se8582_2025 = computeForm8582Tier2(seRental2025, r25);
+    expect(se8582_2025.modifiedAgiForPalDollars).toBe(120_000); // half-SE tax excluded in TY 2025
+    expect(se8582_2025.specialAllowanceAllowedDollars).toBe(15_000);
+    expect(se8582_2025.suspendedPassiveLossCarryforwardOutDollars).toBe(10_000);
+    expect(calculateReturn(seRental2025).forms.form8582).toEqual(se8582_2025.summary);
+
+    const seRental2026 = makeBaseInput(
+      {
+        income: seRental2025.income,
+      },
+      2026
+    );
+    const se8582_2026 = computeForm8582Tier2(seRental2026, r26);
+    expect(se8582_2026.modifiedAgiForPalDollars).toBe(111_522); // half-SE ($8,478) deducted starting TY 2026
+    expect(se8582_2026.specialAllowanceAllowedDollars).toBe(19_239);
+    expect(se8582_2026.suspendedPassiveLossCarryforwardOutDollars).toBe(5_761);
+    expect(calculateReturn(seRental2026).forms.form8582).toEqual(se8582_2026.summary);
+
+    // 4. Form 2555 reduces Form 8582 MAGI per IRC § 469(i)(3)(F) ($200k foreign wages - $130k FEIE = $70k <= $100k)
+    const expatRental2025 = makeBaseInput(
+      {
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', residesAbroadInd: true },
+        income: {
+          w2: [
+            {
+              w2_ref: w2Ref('w2_f'),
+              employer_ref: employerRef('emp_f'),
+              box1WagesCents: cents(20_000_000),
+            },
+          ],
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('rent_expat'),
+              activeParticipationInd: true,
+              rentsReceivedCents: cents(1_000_000),
+              repairsCents: cents(3_500_000), // -$25,000
+            },
+          ],
+        },
+        form2555: [
+          {
+            owner: 'TAXPAYER',
+            employer_ref: employerRef('emp_f'),
+            employerTypeCd: 'FOREIGN_ENTITY',
+            taxHomeCountryCd: 'GB',
+            taxHomeEstablishedDt: '2023-01-01',
+            qualificationTest: 'BONA_FIDE_RESIDENCE',
+            bonaFideResidenceStartDt: '2023-01-01',
+            qualifyingDaysInTaxYear: 365,
+            foreignEmployerWagesCents: cents(20_000_000),
+            claimsHousingExclusionOrDeductionInd: false,
+          },
+        ],
+      },
+      2025
+    );
+    const expat8582 = computeForm8582Tier2(expatRental2025, r25);
+    expect(expat8582.modifiedAgiForPalDollars).toBe(70_000);
+    expect(expat8582.specialAllowanceAllowedDollars).toBe(25_000);
+    expect(expat8582.suspendedPassiveLossCarryforwardOutDollars).toBe(0);
+    expect(calculateReturn(expatRental2025).forms.form8582).toEqual(expat8582.summary);
+  });
+
+  it('contains zero floating-point literals in pass1-baseline.ts, sch-a.ts, f8582.ts, and f8960.ts', () => {
+    for (const name of ['pass1-baseline.ts', 'sch-a.ts', 'f8582.ts', 'f8960.ts']) {
+      const src = readFileSync(resolve(__dirname, '../src/forms', name), 'utf8');
+      const stripped = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/[^\n]*/g, '')
+        .replace(/'[^']*'/g, "''")
+        .replace(/`[^`]*`/g, '``');
+      expect(stripped, `${name} must contain zero float literals`).not.toMatch(/\b\d+\.\d+\b/);
+    }
   });
 });

@@ -97,7 +97,8 @@ export function get1099RBoxCatalog(
         {
           lintCode: 'ERR_1099R_TAXABLE_NOT_DETERMINED',
           severity: 'ERROR',
-          condition: 'taxableAmountNotDeterminedInd === true && !isRolloverInd',
+          condition:
+            'taxableAmountNotDeterminedInd === true && !isRolloverInd (suppressed for non-exempt Traditional/SEP/SIMPLE IRA slips fully covered by same-owner Form 8606 Parts I–II)',
         },
       ],
       authorityRef: f1040Auth('Form 1040 Lines 4b / 5b', 'Form 1099-R Box 2b Instructions; IRC § 72'),
