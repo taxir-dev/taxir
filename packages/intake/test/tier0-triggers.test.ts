@@ -146,8 +146,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
         signals: {
           filingStatus: 'SINGLE',
           ageBand: '24_to_54',
-          earnedIncomeUsd: 15_000,
-          investmentIncomeUsd: 500,
+          hasPriorEitcDisallowanceForm8862: true,
         },
       },
       {
@@ -316,15 +315,40 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       )
     ).toBe(true);
 
+    const promotedSch1Cases = [
+      [{ hasStudentLoanInterest1098E: true }, '1098_E'],
+      [{ hasUnemployment1099G: true }, '1099_G'],
+      [{ hasEducatorExpenses: true }, null],
+      [{ hasDeductibleTraditionalIra: true }, null],
+      [{ hasStateTaxRefund1099G: true }, '1099_G'],
+      [{ hasGamblingW2G: true }, 'W2_G'],
+      [{ hasOtherIncomeSch1Line8z: true }, null],
+    ] as const;
+
+    for (const [signals, expectedDoc] of promotedSch1Cases) {
+      const res = assessIntake(signals);
+      expect(res.supported, `Expected ${JSON.stringify(signals)} supported`).toBe(true);
+      expect(res.requiredForms.some((f) => f.formId === 'SCH_1')).toBe(true);
+      if (expectedDoc !== null) {
+        expect(res.requiredDocuments.some((d) => d.docType === expectedDoc && d.required)).toBe(true);
+      }
+    }
+
+    const savers = assessIntake({ claimsSaversCredit8880: true });
+    expect(savers.supported).toBe(true);
+    expect(savers.requiredForms.some((f) => f.formId === 'F8880')).toBe(true);
+    expect(savers.requiredForms.some((f) => f.formId === 'SCH_3')).toBe(true);
+
+    const eicEligible = assessIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      earnedIncomeUsd: 15_000,
+      investmentIncomeUsd: 500,
+    });
+    expect(eicEligible.supported).toBe(true);
+    expect(eicEligible.requiredForms.some((f) => f.formId === 'SCH_EIC')).toBe(true);
+
     const wave0Cases = [
-      [{ hasStudentLoanInterest1098E: true }, 'SCH_1'],
-      [{ hasUnemployment1099G: true }, 'SCH_1'],
-      [{ hasEducatorExpenses: true }, 'SCH_1'],
-      [{ hasDeductibleTraditionalIra: true }, 'SCH_1'],
-      [{ hasStateTaxRefund1099G: true }, 'SCH_1'],
-      [{ hasGamblingW2G: true }, 'SCH_1'],
-      [{ hasOtherIncomeSch1Line8z: true }, 'SCH_1'],
-      [{ claimsSaversCredit8880: true }, 'F8880'],
       [{ hasForm4797BusinessPropertySale: true }, 'F4797'],
       [{ hasNoncashCharityOver500Form8283: true }, 'F8283'],
       [{ hasForm3800GeneralBusinessCredit: true }, 'F3800'],

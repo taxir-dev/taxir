@@ -28,9 +28,9 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
   taxYear: 2025,
   schemaVersion: SCHEMA_VERSION,
   forms: {
-    F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, SSA-1099 Lines 6a/6b, Std Ded)'),
+    F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, Lines 1b/1c/1h, 1099-INT/DIV, SSA-1099 Lines 6a/6b, Line 27 EIC, Std Ded)'),
     SCH_B: entry('SCH_B', 'SUPPORTED', 0, 'Interest & ordinary dividends > $1,500 and Part III flags'),
-    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist, Line 8k stock options / ESPP) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
+    SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Line 1 refunds, Sch C, Sch E Part I/Line 5, Line 7 unemployment, Line 8b gambling, Form 2555 Line 8d, HSA dist, Line 8k ESPP, Line 8z other) and adjustments (Line 11 educator, HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Line 20 Trad IRA, Line 21 SLI, Form 2555 Line 24j)'),
     SCH_1A: {
       formId: 'SCH_1A',
       status: 'SUPPORTED',
@@ -48,9 +48,9 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
       'SCH_3',
       'SUPPORTED',
       0,
-      'Part I Line 1 (Form 1116 / § 904(j) Foreign Tax Credit) and Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported'
+      "Part I Line 1 (Form 1116 / § 904(j) Foreign Tax Credit), Line 4 (Form 8880 Saver's Credit), and Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported"
     ),
-    SCH_A: entry('SCH_A', 'SUPPORTED', 1, 'Itemized deductions ($40,000 SALT cap/phaseout, 60%/30% charitable, sec68 disabled)'),
+    SCH_A: entry('SCH_A', 'SUPPORTED', 1, 'Itemized deductions ($40,000 SALT cap/phaseout, 60%/30% charitable, sec68 disabled, 100% gambling loss cap)'),
     SCH_C: entry('SCH_C', 'SUPPORTED', 1, 'Profit or loss from business (gross income, expenses, simplified home office, QBI metadata)'),
     SCH_D: entry('SCH_D', 'SUPPORTED', 1, 'Capital gains and losses, Carryover Worksheet, and 25%/28% Schedule D Tax Worksheet'),
     SCH_SE: entry('SCH_SE', 'SUPPORTED', 1, 'Self-employment tax, OASDI coordination, 1/2 SE deduction, and SEHI/SEP fixed-point'),
@@ -88,7 +88,7 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
     F3520: entry('F3520', 'HARD_BLOCK', 4, 'Foreign trust / large foreign gift reporting (out of scope)', 'ERR_INTL_ENTITY_OR_GIFT'),
     F8615: entry('F8615', 'HARD_BLOCK', 4, 'Tax for certain children who have unearned income (out of scope)', 'ERR_KIDDIE_TAX_UNSUPPORTED'),
     F8814: entry('F8814', 'HARD_BLOCK', 4, 'Parent election to report child interest and dividends (out of scope)', 'ERR_KIDDIE_TAX_UNSUPPORTED'),
-    SCH_EIC: entry('SCH_EIC', 'HARD_BLOCK', 4, 'Earned Income Credit (out of scope)', 'ERR_EIC_ELIGIBLE_UNSUPPORTED'),
+    SCH_EIC: entry('SCH_EIC', 'SUPPORTED', 1, 'Earned Income Credit (Rev. Proc. 2024-40 § 2.06, $50 table, § 32(d) separated spouse); prior disallowance Form 8862 and combat pay election remain gated'),
     F8962: entry('F8962', 'HARD_BLOCK', 4, 'Premium Tax Credit / Form 1095-A (out of scope)', 'ERR_ACA_8962_UNSUPPORTED'),
     F3921: entry('F3921', 'HARD_BLOCK', 4, 'Incentive Stock Option transfer / AMT (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8801: entry('F8801', 'HARD_BLOCK', 4, 'Credit for prior year minimum tax (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
@@ -108,7 +108,7 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
     SCH_F: entry('SCH_F', 'HARD_BLOCK', 4, 'Profit or loss from farming (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_H: entry('SCH_H', 'HARD_BLOCK', 4, 'Household employment taxes (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_K1: entry('SCH_K1', 'HARD_BLOCK', 4, 'Partner / S-Corp / Estate K-1 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F8880: entry('F8880', 'HARD_BLOCK', 4, "Saver's Credit / Retirement Savings Contributions Credit (out of scope)", 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F8880: entry('F8880', 'SUPPORTED', 1, "Saver's Credit / Retirement Savings Contributions Credit (IRC § 25B, Notice 2024-80, 50%/20%/10% nonrefundable)"),
     F4797: entry('F4797', 'HARD_BLOCK', 4, 'Sales of business property (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8283: entry('F8283', 'HARD_BLOCK', 4, 'Noncash charitable contributions > $500 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F3800: entry('F3800', 'HARD_BLOCK', 4, 'General business credit (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),

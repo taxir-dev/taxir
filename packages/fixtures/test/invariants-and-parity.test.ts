@@ -444,24 +444,15 @@ function referenceTier0LintReturn(
     ]);
   }
 
-  const invIncome = unearnedDollars + computed.forms.f1040.line2aTaxExemptInterest;
-  const eitcBucket = Math.min(3, input.header.qualifyingChildrenCount) as 0 | 1 | 2 | 3;
-  const eitcMaxAgi =
-    input.header.filingStatus === 'MFJ'
-      ? ruleset.scopeGates.eitc.maxAgiMfjDollars.value[eitcBucket]
-      : ruleset.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.value[eitcBucket];
   if (
-    !triggers?.claimsForm2555Feie &&
-    input.header.filingStatus !== 'MFS' &&
-    !input.header.canBeClaimedAsDependent &&
-    (input.header.qualifyingChildrenCount > 0 ||
-      (input.header.taxpayerAgeBand === '24_to_54' ||
-        input.header.taxpayerAgeBand === '55_to_64')) &&
-    computed.forms.f1040.line1aWages > 0 &&
-    invIncome <= ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value &&
-    computed.forms.f1040.line11AdjustedGrossIncome <= eitcMaxAgi
+    triggers?.hasPriorEitcDisallowanceForm8862 ||
+    triggers?.electsCombatPayForEitc
   ) {
-    pushHardStop('ERR_EIC_ELIGIBLE_UNSUPPORTED', 'EIC-eligible return blocked', ['/header']);
+    pushHardStop(
+      'ERR_EIC_ELIGIBLE_UNSUPPORTED',
+      'Prior EITC disallowance requiring Form 8862 or combat-pay election unsupported',
+      ['/scopeTriggers']
+    );
   }
 
   if (
@@ -577,7 +568,7 @@ function referenceAssessIntake(
   if (signals.kiddieTaxApplies || signals.electsForm8814) {
     blocked.push({ formId: 'F8615', lintCode: 'ERR_KIDDIE_TAX_UNSUPPORTED' });
   }
-  if (signals.eligibleForEic) {
+  if (signals.hasPriorEitcDisallowanceForm8862 || signals.electsCombatPayForEitc) {
     blocked.push({ formId: 'SCH_EIC', lintCode: 'ERR_EIC_ELIGIBLE_UNSUPPORTED' });
   }
   if (signals.hasMarketplaceCoverage1095A) {
@@ -719,12 +710,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(404);
+    expect(leaves.length).toBe(451);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(404);
-    expect(report.classifiedCount).toBe(404);
+    expect(report.totalSchemaLeaves).toBe(451);
+    expect(report.classifiedCount).toBe(451);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

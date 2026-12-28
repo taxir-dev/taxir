@@ -26,7 +26,13 @@ import {
   FOREIGN_TAX_CREDIT_2025,
   FORM_8606_2025,
 } from './tier3.js';
-import { SCHEDULE_1A_PARTS_2_TO_4_2025, SOCIAL_SECURITY_2025 } from './tier4.js';
+import {
+  EITC_SCHEDULE_2025,
+  SAVERS_CREDIT_8880_2025,
+  SCHEDULE_1A_PARTS_2_TO_4_2025,
+  SCHEDULE_1_COMMON_2025,
+  SOCIAL_SECURITY_2025,
+} from './tier4.js';
 
 export const RULESET_2025: TaxYearRuleset = {
   taxYear: 2025,
@@ -40,6 +46,9 @@ export const RULESET_2025: TaxYearRuleset = {
   scheduleA: SCHEDULE_A_2025,
   seniorDeduction: SENIOR_DEDUCTION_2025,
   schedule1A: SCHEDULE_1A_PARTS_2_TO_4_2025,
+  schedule1Common: SCHEDULE_1_COMMON_2025,
+  saversCredit8880: SAVERS_CREDIT_8880_2025,
+  eitcSchedule: EITC_SCHEDULE_2025,
   selfEmployment: SELF_EMPLOYMENT_2025,
   qbi: QBI_2025,
   childTaxCredit: CHILD_TAX_CREDIT_2025,

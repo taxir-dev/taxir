@@ -148,6 +148,18 @@ import {
   type Tier0IncomeDollarsSummary,
 } from './rules/scope-gate.js';
 import {
+  WAVE3_LINT_CODES,
+  checkEitcForm8867DueDiligence,
+  checkForm8880Disqualified,
+  checkScheduleAGamblingLossCapped,
+  checkStudentLoanInterestMfsDisqualified,
+  checkTraditionalIraExcessContribution,
+  checkTraditionalIraPhaseoutApplied,
+  checkWave3WithholdingPayerHydration,
+  evaluateWave3Lint,
+  type Wave3LintCode,
+} from './rules/wave3-sch1-f8880-eic.js';
+import {
   explainIrsReject,
   IRS_REJECT_CATALOG,
   IRS_REJECT_CODES,
@@ -160,7 +172,8 @@ function appendFindingWithMerge(findings: LintFinding[], incoming: LintFinding):
   if (
     incoming.code === 'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED' ||
     incoming.code === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED' ||
-    incoming.code === 'WARN_FBAR_REQUIRED'
+    incoming.code === 'WARN_FBAR_REQUIRED' ||
+    incoming.code === 'WARN_FORM_8867_DUE_DILIGENCE_REQUIRED'
   ) {
     const existingIdx = findings.findIndex((item) => item.code === incoming.code);
     if (existingIdx !== -1) {
@@ -223,6 +236,7 @@ export function lintReturn(
     form8606: computed?.forms.form8606,
     form2555Attached: computed?.forms.form2555?.isAttached,
   });
+  const wave3Findings = evaluateWave3Lint(input, ruleset, computed);
 
   const findings: LintFinding[] = [...scopeFindings, ...anomalyFindings];
   for (const finding of [
@@ -235,6 +249,7 @@ export function lintReturn(
     ...tier3Feie2555Findings,
     ...tier3Ftc1116Findings,
     ...tier3Form8938And8606Findings,
+    ...wave3Findings,
   ]) {
     appendFindingWithMerge(findings, finding);
   }
@@ -356,6 +371,15 @@ export {
   checkForm8606ProRataTaxableConversion,
   checkForm8606ExcessIraContribution,
   checkForm86061099RReconciliation,
+  WAVE3_LINT_CODES,
+  evaluateWave3Lint,
+  checkTraditionalIraExcessContribution,
+  checkTraditionalIraPhaseoutApplied,
+  checkStudentLoanInterestMfsDisqualified,
+  checkScheduleAGamblingLossCapped,
+  checkForm8880Disqualified,
+  checkWave3WithholdingPayerHydration,
+  checkEitcForm8867DueDiligence,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,
@@ -390,5 +414,6 @@ export type {
   Tier3Ftc1116LintContext,
   Tier3Form8938And8606LintCode,
   Tier3Form8938And8606LintContext,
+  Wave3LintCode,
   IrsRejectCode,
 };

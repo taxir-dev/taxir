@@ -797,28 +797,21 @@ export function getMissingInputs(
     capitalGainDistributionsCents;
 
   if (
-    effectiveFilingStatus !== 'MFS' &&
-    !canBeClaimed &&
-    !claims2555 &&
-    totalW2WagesCents > 0
+    scopeTriggers?.hasPriorEitcDisallowanceForm8862 === true ||
+    scopeTriggers?.electsCombatPayForEitc === true ||
+    signals?.hasPriorEitcDisallowanceForm8862 === true ||
+    signals?.electsCombatPayForEitc === true
   ) {
-    const childCount = isNonNegativeInt(header?.qualifyingChildrenCount)
-      ? header.qualifyingChildrenCount
-      : (signals?.qualifyingChildrenCount ?? 0);
-    const bucket = Math.min(3, Math.max(0, childCount)) as 0 | 1 | 2 | 3;
-    const maxAgiCents =
-      (effectiveFilingStatus === 'MFJ'
-        ? ruleset.scopeGates.eitc.maxAgiMfjDollars.value[bucket]
-        : ruleset.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.value[bucket]) * 100;
-    const maxInvCents = ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value * 100;
-    const ageOk =
-      bucket > 0 ||
-      isEitcChildlessAgeEligible(effectiveAgeBand, effectiveSpouseAgeBand, effectiveFilingStatus);
-
-    if (ageOk && investmentIncomeCents <= maxInvCents && agiApproxCents <= maxAgiCents) {
-      blockedSet.add('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-    }
+    blockedSet.add('ERR_EIC_ELIGIBLE_UNSUPPORTED');
   }
+  void effectiveFilingStatus;
+  void effectiveAgeBand;
+  void effectiveSpouseAgeBand;
+  void canBeClaimed;
+  void claims2555;
+  void agiApproxCents;
+  void investmentIncomeCents;
+  void totalW2WagesCents;
 
   if (
     scopeTriggers?.hasForm1095A === true ||
@@ -846,14 +839,6 @@ export function getMissingInputs(
     'hasForm8863EducationCredits',
     'hasForm2441ChildCareCredit',
     'hasScheduleFOrH',
-    'hasStudentLoanInterest1098E',
-    'hasUnemployment1099G',
-    'hasEducatorExpenses',
-    'hasDeductibleTraditionalIra',
-    'hasStateTaxRefund1099G',
-    'hasGamblingW2G',
-    'hasOtherIncomeSch1Line8z',
-    'claimsSaversCredit8880',
     'hasForm4797BusinessPropertySale',
     'hasNoncashCharityOver500Form8283',
     'hasForm3800GeneralBusinessCredit',
@@ -865,6 +850,65 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+
+  // Wave 3: 1099-G, W-2G, 1098-E, and Traditional IRA missing-input checks
+  asArray(income?.form1099G).forEach((rawSlip, i) => {
+    const slip = asRecord(rawSlip);
+    if (!isOpaqueRef(slip?.payer_ref)) {
+      missingInputs.push({
+        pointer: `/income/form1099G/${i}/payer_ref`,
+        required: true,
+        formId: 'SCH_1',
+        sourceDocType: '1099_G',
+        boxRef: '1099-G Payer Ref',
+        reason: 'Opaque payer_ref is required for each Form 1099-G statement.',
+        authorityRef: f1040Auth,
+      });
+    }
+  });
+  asArray(income?.gamblingW2G).forEach((rawSlip, i) => {
+    const slip = asRecord(rawSlip);
+    if (!isOpaqueRef(slip?.payer_ref)) {
+      missingInputs.push({
+        pointer: `/income/gamblingW2G/${i}/payer_ref`,
+        required: true,
+        formId: 'SCH_1',
+        sourceDocType: 'W2_G',
+        boxRef: 'W-2G Payer Ref',
+        reason: 'Opaque payer_ref is required for each Form W-2G statement.',
+        authorityRef: f1040Auth,
+      });
+    }
+  });
+  const wave3Adjustments = asRecord(partialReturn.adjustments);
+  asArray(wave3Adjustments?.studentLoanInterest1098E).forEach((rawSlip, i) => {
+    const slip = asRecord(rawSlip);
+    if (!isOpaqueRef(slip?.lender_ref)) {
+      missingInputs.push({
+        pointer: `/adjustments/studentLoanInterest1098E/${i}/lender_ref`,
+        required: true,
+        formId: 'SCH_1',
+        sourceDocType: '1098_E',
+        boxRef: '1098-E Lender Ref',
+        reason: 'Opaque lender_ref is required for each Form 1098-E statement.',
+        authorityRef: ruleset.schedule1Common.studentLoanInterest.maxDeductionDollars.authority,
+      });
+    }
+  });
+  const tradIraList = asArray(wave3Adjustments?.traditionalIra);
+  if (
+    effectiveFilingStatus === 'MFJ' &&
+    tradIraList.some((raw) => asRecord(raw)?.owner === 'SPOUSE') &&
+    !header?.spouseAgeBand
+  ) {
+    missingInputs.push({
+      pointer: '/header/spouseAgeBand',
+      required: true,
+      formId: 'SCH_1',
+      reason: 'Spouse age band is required to determine the Traditional IRA age-50+ catch-up limit.',
+      authorityRef: ruleset.schedule1Common.traditionalIra.singleOrHohOrMfsApartStartDollars.authority,
+    });
   }
 
   // Wave 1: SSA-1099 / RRB-1099 validation & lump-sum election hard-stop

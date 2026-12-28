@@ -257,6 +257,8 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         'F8938',
         'F8606',
         'SCH_1A',
+        'F8880',
+        'SCH_EIC',
       ] as const) {
         expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
       }
@@ -265,6 +267,19 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
       }
     }
+
+    const r2025 = getRuleset(2025);
+    const r2026 = getRuleset(2026);
+    expect(r2025.scheduleA.gamblingLossCapRateBps.value).toBe(10_000);
+    expect(r2026.scheduleA.gamblingLossCapRateBps.value).toBe(9_000);
+    expect(r2025.schedule1Common.educatorExpenseMaxPerPersonDollars.value).toBe(300);
+    expect(r2026.schedule1Common.educatorExpenseMaxPerPersonDollars.value).toBe(350);
+    expect(r2025.schedule1Common.studentLoanInterest.phaseoutStartByStatus.MFJ.value).toBe(170_000);
+    expect(r2026.schedule1Common.studentLoanInterest.phaseoutStartByStatus.MFJ.value).toBe(175_000);
+    expect(r2025.saversCredit8880.agiThresholdsByStatus.MFJ.value.rate50MaxDollars).toBe(47_500);
+    expect(r2026.saversCredit8880.agiThresholdsByStatus.MFJ.value.rate50MaxDollars).toBe(48_500);
+    expect(r2025.eitcSchedule.byQualifyingChildren[3].value.maxCreditDollars).toBe(8_046);
+    expect(r2026.eitcSchedule.byQualifyingChildren[3].value.maxCreditDollars).toBe(8_231);
 
     expect(() => getRuleset(2024 as 2025)).toThrow(RangeError);
   });

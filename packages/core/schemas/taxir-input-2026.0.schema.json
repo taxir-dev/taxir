@@ -195,6 +195,8 @@
         "dividends1099": [],
         "retirement1099R": [],
         "ssa1099": [],
+        "form1099G": [],
+        "gamblingW2G": [],
         "scheduleC": [],
         "scheduleERentals": [],
         "esppDispositions": []
@@ -715,6 +717,157 @@
             ],
             "additionalProperties": false
           }
+        },
+        "form1099G": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "f1099g_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "payer_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "box1UnemploymentCompensationCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "repaidUnemploymentCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box2StateOrLocalTaxRefundCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearItemizedDeductionsInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "taxableStateRefundOverrideCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box4FedTaxWithheldCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "f1099g_ref",
+              "payer_ref"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "gamblingW2G": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "w2g_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "payer_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "box1GrossWinningsCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "box4FedTaxWithheldCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "w2g_ref",
+              "payer_ref",
+              "box1GrossWinningsCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "otherIncome": {
+          "type": "object",
+          "properties": {
+            "householdEmployeeWagesLine1bCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "unreportedTipIncomeLine1cCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherEarnedIncomeLine1hCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "nonW2GGamblingWinningsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherIncomeLine8zCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "otherIncomeLine8zCategoryCd": {
+              "type": "string",
+              "enum": [
+                "PRIZES_AWARDS",
+                "JURY_DUTY",
+                "HOBBY",
+                "CANCELED_DEBT_MISC",
+                "OTHER"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
         "scheduleC": {
           "default": [],
@@ -1472,6 +1625,93 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 10000
+        },
+        "educatorExpenses": {
+          "type": "object",
+          "properties": {
+            "taxpayerEducatorExpensesCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "taxpayerIsEligibleEducatorInd": {
+              "default": true,
+              "type": "boolean"
+            },
+            "spouseEducatorExpensesCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "spouseIsEligibleEducatorInd": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "traditionalIra": {
+          "default": [],
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "contributionCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "coveredByWorkplacePlanInd": {
+                "type": "boolean"
+              },
+              "age50OrOlderInd": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "contributionCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "studentLoanInterest1098E": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "f1098e_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "lender_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "box1InterestPaidCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "f1098e_ref",
+              "lender_ref",
+              "box1InterestPaidCents"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false
@@ -1576,6 +1816,12 @@
               "maximum": 9007199254740991
             },
             "charitableNonCashPre2026CarryoverCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "gamblingLossesCents": {
               "default": 0,
               "type": "integer",
               "minimum": 0,
@@ -1752,6 +1998,82 @@
                 ],
                 "additionalProperties": false
               }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "credits": {
+      "type": "object",
+      "properties": {
+        "saversCredit8880": {
+          "type": "object",
+          "properties": {
+            "taxpayerAge18OrOlderInd": {
+              "type": "boolean"
+            },
+            "spouseAge18OrOlderInd": {
+              "type": "boolean"
+            },
+            "taxpayerElectiveDeferralsOverrideCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "spouseElectiveDeferralsOverrideCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "taxpayerRothIraAndAbleContributionsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "spouseRothIraAndAbleContributionsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "taxpayerTestingPeriodDistributionsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "spouseTestingPeriodDistributionsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "eitc": {
+          "type": "object",
+          "properties": {
+            "electsNotToClaimInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "taxpayerAtLeast25Ind": {
+              "type": "boolean"
+            },
+            "spouseAtLeast25Ind": {
+              "type": "boolean"
+            },
+            "mfsSeparatedSpouseQualifiesInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "usMainHomeMoreThanHalfYearInd": {
+              "default": true,
+              "type": "boolean"
             }
           },
           "additionalProperties": false
@@ -2605,6 +2927,14 @@
           "type": "boolean"
         },
         "hasSchedule1APossessionExclusion": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasPriorEitcDisallowanceForm8862": {
+          "default": false,
+          "type": "boolean"
+        },
+        "electsCombatPayForEitc": {
           "default": false,
           "type": "boolean"
         }

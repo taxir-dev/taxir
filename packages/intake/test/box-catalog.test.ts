@@ -15,13 +15,16 @@ import {
 } from '@taxir/core';
 import {
   F1098_BOX_CATALOG,
+  F1098_E_BOX_CATALOG,
   F1098_VLI_BOX_CATALOG,
   F1099_B_BOX_CATALOG,
   F1099_DIV_BOX_CATALOG,
+  F1099_G_BOX_CATALOG,
   F1099_INT_BOX_CATALOG,
   F1099_R_BOX_CATALOG,
   F3922_BOX_CATALOG,
   SSA_1099_BOX_CATALOG,
+  W2_G_BOX_CATALOG,
   getBoxByPointerPattern,
   getBoxCatalog,
   getBoxesForDocument,
@@ -187,6 +190,9 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('1099_B')).toHaveLength(F1099_B_BOX_CATALOG.length);
     expect(getBoxesForDocument('FORM_3922')).toHaveLength(F3922_BOX_CATALOG.length);
     expect(getBoxesForDocument('1098_VLI')).toHaveLength(F1098_VLI_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1099_G')).toHaveLength(F1099_G_BOX_CATALOG.length);
+    expect(getBoxesForDocument('W2_G')).toHaveLength(W2_G_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1098_E')).toHaveLength(F1098_E_BOX_CATALOG.length);
     expect(TIER1_BOX_CATALOG).toHaveLength(
       F1099_R_BOX_CATALOG.length +
         F1098_BOX_CATALOG.length +
@@ -194,7 +200,11 @@ describe('Tier 0 authoritative box catalog', () => {
         F3922_BOX_CATALOG.length
     );
     expect(TIER4_BOX_CATALOG).toHaveLength(
-      SSA_1099_BOX_CATALOG.length + F1098_VLI_BOX_CATALOG.length
+      SSA_1099_BOX_CATALOG.length +
+        F1098_VLI_BOX_CATALOG.length +
+        F1099_G_BOX_CATALOG.length +
+        W2_G_BOX_CATALOG.length +
+        F1098_E_BOX_CATALOG.length
     );
 
     for (const year of [2025, 2026] as const) {

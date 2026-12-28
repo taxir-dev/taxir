@@ -231,8 +231,8 @@ function buildAllRuleFacts(taxYear: TaxYear): RuleFactCard[] {
         maxAgiMfj2ChildrenDollars: ruleset.scopeGates.eitc.maxAgiMfjDollars.value[2],
         maxAgiMfj3PlusChildrenDollars: ruleset.scopeGates.eitc.maxAgiMfjDollars.value[3],
       },
-      summary: `EITC eligibility gate: investment income <= $${ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value.toLocaleString('en-US')} and AGI within qualifying-children ceilings triggers ERR_EIC_ELIGIBLE_UNSUPPORTED.`,
-      authorityRef: ruleset.scopeGates.eitc.investmentIncomeLimitDollars.authority,
+      summary: `Schedule EIC (IRC § 32) is supported (investment income limit $${ruleset.eitcSchedule.investmentIncomeLimitDollars.value.toLocaleString('en-US')}); only prior disallowance requiring Form 8862 or combat-pay election triggers ERR_EIC_ELIGIBLE_UNSUPPORTED.`,
+      authorityRef: ruleset.eitcSchedule.investmentIncomeLimitDollars.authority,
     }
   );
 

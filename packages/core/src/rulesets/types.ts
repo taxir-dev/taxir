@@ -106,6 +106,7 @@ export interface ScheduleARules {
   readonly sec68Bracket37ThresholdByStatus: Readonly<
     Record<FilingStatus, AuthoritativeValue<WholeDollars>>
   >;
+  readonly gamblingLossCapRateBps: AuthoritativeValue<RateBps>;
 }
 
 /** Schedule 1-A Part V additional $6,000 Senior Deduction parameters (TY 2025–2028). */
@@ -285,6 +286,71 @@ export interface Schedule1AParts2To4Rules {
   readonly vehicleLoanInterest: Schedule1APartPhaseoutRules;
 }
 
+/** Common Schedule 1 Part II rules (Educator Expenses, Deductible Traditional IRA, Student Loan Interest). */
+export interface Schedule1CommonRules {
+  readonly educatorExpenseMaxPerPersonDollars: AuthoritativeValue<WholeDollars>;
+  readonly traditionalIra: {
+    readonly singleOrHohOrMfsApartStartDollars: AuthoritativeValue<WholeDollars>;
+    readonly singleOrHohOrMfsApartEndDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfjOrQssCoveredStartDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfjOrQssCoveredEndDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfjNonCoveredWithCoveredSpouseStartDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfjNonCoveredWithCoveredSpouseEndDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfsLivedTogetherStartDollars: AuthoritativeValue<WholeDollars>;
+    readonly mfsLivedTogetherEndDollars: AuthoritativeValue<WholeDollars>;
+    readonly partialPhaseoutRoundingStepDollars: AuthoritativeValue<WholeDollars>;
+    readonly partialPhaseoutMinimumDollars: AuthoritativeValue<WholeDollars>;
+  };
+  readonly studentLoanInterest: {
+    readonly maxDeductionDollars: AuthoritativeValue<WholeDollars>;
+    readonly phaseoutStartByStatus: Readonly<
+      Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>
+    >;
+    readonly phaseoutWidthByStatus: Readonly<
+      Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>
+    >;
+  };
+}
+
+/** Form 8880 Saver's Credit (IRC § 25B) thresholds and rates. */
+export interface SaversCredit8880Rules {
+  readonly maxEligibleContributionPerPersonDollars: AuthoritativeValue<WholeDollars>;
+  readonly rate50Bps: AuthoritativeValue<RateBps>;
+  readonly rate20Bps: AuthoritativeValue<RateBps>;
+  readonly rate10Bps: AuthoritativeValue<RateBps>;
+  readonly agiThresholdsByStatus: Readonly<
+    Record<
+      FilingStatus,
+      AuthoritativeValue<{
+        readonly rate50MaxDollars: WholeDollars;
+        readonly rate20MaxDollars: WholeDollars;
+        readonly rate10MaxDollars: WholeDollars;
+      }>
+    >
+  >;
+}
+
+/** Per-bucket Schedule EIC statutory formula and Rev. Proc. inflation-adjusted parameters. */
+export interface EitcBucketScheduleParams {
+  readonly phaseInRateBps: RateBps;
+  readonly phaseOutRateBps: RateBps;
+  readonly earnedIncomeAmountDollars: WholeDollars;
+  readonly maxCreditDollars: WholeDollars;
+  readonly phaseoutStartSingleOrHohOrQssDollars: WholeDollars;
+  readonly phaseoutStartMfjDollars: WholeDollars;
+  readonly completedPhaseoutSingleOrHohOrQssDollars: WholeDollars;
+  readonly completedPhaseoutMfjDollars: WholeDollars;
+}
+
+/** Complete Schedule EIC (IRC § 32) calculation parameters. */
+export interface EitcScheduleRules {
+  readonly tableBracketStepDollars: AuthoritativeValue<WholeDollars>;
+  readonly investmentIncomeLimitDollars: AuthoritativeValue<WholeDollars>;
+  readonly byQualifyingChildren: Readonly<
+    Record<EitcQualifyingChildrenBucket, AuthoritativeValue<EitcBucketScheduleParams>>
+  >;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -298,6 +364,9 @@ export interface TaxYearRuleset {
   readonly scheduleA: ScheduleARules;
   readonly seniorDeduction: SeniorDeductionRules;
   readonly schedule1A: Schedule1AParts2To4Rules;
+  readonly schedule1Common: Schedule1CommonRules;
+  readonly saversCredit8880: SaversCredit8880Rules;
+  readonly eitcSchedule: EitcScheduleRules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

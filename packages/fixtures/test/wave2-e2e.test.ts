@@ -133,11 +133,9 @@ describe('Wave 2 end-to-end cross-package convergence verification (50/80 primar
       for (const expectedErr of item.expected.expectedLint.expectedErrorCodes) {
         expect(actualErrorCodes, `${item.id} live lint expected ${expectedErr}`).toContain(expectedErr);
       }
-      if (!fullLint.blockedCodes.includes('ERR_EIC_ELIGIBLE_UNSUPPORTED')) {
-        expect(fullLint.passed, `${item.id} fullLint.passed`).toBe(
-          item.expected.expectedLint.expectedPassed
-        );
-      }
+      expect(fullLint.passed, `${item.id} fullLint.passed`).toBe(
+        item.expected.expectedLint.expectedPassed
+      );
 
       const missing = getMissingInputs(item.input as unknown as Record<string, unknown>);
       if (!fullLint.hardBlocked) {

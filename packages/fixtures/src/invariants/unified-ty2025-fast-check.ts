@@ -2651,6 +2651,8 @@ export function assertUnifiedTy2025AccountingConservation(
   if (scheduleE.isAttached) expectedAttached.push('SCH_E');
   if (scheduleSE.isAttached) expectedAttached.push('SCH_SE');
   if (schedule8812.isAttached) expectedAttached.push('SCH_8812');
+  if (computed.forms.form8880?.isAttached) expectedAttached.push('F8880');
+  if (computed.forms.scheduleEic?.isAttached) expectedAttached.push('SCH_EIC');
   if (form8949.isAttached) expectedAttached.push('F8949');
   if (form8995.isAttached) {
     expectedAttached.push(form8995.formUsed === 'F8995A' ? 'F8995A' : 'F8995');
@@ -2689,8 +2691,13 @@ export function assertUnifiedTy2025AccountingConservation(
 
   // Group B: Lines 1a-3b (including box3UsSavingsBondsTreasuryCents on Line 2b!)
   const expected1a = roundCentsToDollars(sumCentsList(input.income.w2.map((w) => w.box1WagesCents)));
-  if (f1040.line1aWages !== expected1a || f1040.line1zTotalWages !== expected1a) {
-    failUnified(`Line 1a/1z wages mismatch: ${f1040.line1aWages}/${f1040.line1zTotalWages} vs ${expected1a}`);
+  const expected1z =
+    f1040.line1aWages +
+    (f1040.line1bHouseholdWages ?? 0) +
+    (f1040.line1cTipIncome ?? 0) +
+    (f1040.line1hOtherEarnedIncome ?? 0);
+  if (f1040.line1aWages !== expected1a || f1040.line1zTotalWages !== expected1z) {
+    failUnified(`Line 1a/1z wages mismatch: ${f1040.line1aWages}/${f1040.line1zTotalWages} vs ${expected1a}/${expected1z}`);
   }
 
   const expected2a = roundCentsToDollars(
@@ -2791,11 +2798,15 @@ export function assertUnifiedTy2025AccountingConservation(
     failUnified('Schedule 1 Line 8k must be omitted when 0');
   }
   const expectedSch1Line10 =
+    (schedule1.line1TaxableRefundsDollars ?? 0) +
     schedule1.line3BusinessIncomeOrLossDollars +
     (schedule1.line5RentalRealEstateRoyaltiesDollars ?? 0) +
+    (schedule1.line7UnemploymentCompensationDollars ?? 0) +
+    (schedule1.line8bGamblingIncomeDollars ?? 0) +
     (schedule1.line8dForeignEarnedIncomeExclusionDollars ?? 0) +
     schedule1.line8fTaxableHsaDistributionsDollars +
-    (schedule1.line8kStockOptionsDollars ?? 0);
+    (schedule1.line8kStockOptionsDollars ?? 0) +
+    (schedule1.line8zOtherIncomeDollars ?? 0);
   if (
     schedule1.line10TotalAdditionalIncomeDollars !== expectedSch1Line10 ||
     (f1040.line8AdditionalIncome ?? 0) !== expectedSch1Line10
@@ -2834,11 +2845,14 @@ export function assertUnifiedTy2025AccountingConservation(
     failUnified('Schedule 1 Part II line component mismatch');
   }
   const expectedSch1Line26 =
+    (schedule1.line11EducatorExpensesDollars ?? 0) +
     schedule1.line13HsaDeductionDollars +
     schedule1.line15DeductiblePartOfSeTaxDollars +
     schedule1.line16SepSimpleQualifiedPlansDollars +
     schedule1.line17SelfEmployedHealthInsuranceDollars +
     schedule1.line18EarlyWithdrawalPenaltyDollars +
+    (schedule1.line20IraDeductionDollars ?? 0) +
+    (schedule1.line21StudentLoanInterestDollars ?? 0) +
     (schedule1.line24jForeignHousingDeductionDollars ?? 0);
   if (
     schedule1.line26TotalAdjustmentsDollars !== expectedSch1Line26 ||
@@ -2949,10 +2963,11 @@ export function assertUnifiedTy2025AccountingConservation(
     (schedule3.line1ForeignTaxCreditDollars ?? 0) !==
       form1116.schedule3Line1ForeignTaxCreditDollars ||
     (schedule3.line8TotalNonrefundableCreditsDollars ?? 0) !==
-      (schedule3.line1ForeignTaxCreditDollars ?? 0) ||
+      (schedule3.line1ForeignTaxCreditDollars ?? 0) +
+        (schedule3.line4SaversCreditDollars ?? 0) ||
     line20 !== (schedule3.line8TotalNonrefundableCreditsDollars ?? 0)
   ) {
-    failUnified('Schedule 3 Part I / Line 20 FTC mismatch');
+    failUnified('Schedule 3 Part I / Line 20 FTC + Saver Credit mismatch');
   }
   if (line21 !== line19 + line20) {
     failUnified('Line 21 !== Line 19 + Line 20');
@@ -2989,6 +3004,9 @@ export function assertUnifiedTy2025AccountingConservation(
       ...input.income.interest1099.map((i) => i.box4FedTaxWithheldCents),
       ...input.income.dividends1099.map((d) => d.box4FedTaxWithheldCents),
       ...input.income.retirement1099R.map((r) => r.box4FedTaxWithheldCents),
+      ...input.income.ssa1099.map((s) => s.box6FedTaxWithheldCents),
+      ...input.income.form1099G.map((g) => g.box4FedTaxWithheldCents),
+      ...input.income.gamblingW2G.map((g) => g.box4FedTaxWithheldCents),
     ])
   );
   const expected25c =
@@ -3025,13 +3043,14 @@ export function assertUnifiedTy2025AccountingConservation(
   ) {
     failUnified('Schedule 3 Line 15 !== Line 10 + Line 11');
   }
+  const line27 = f1040.line27EarnedIncomeCredit ?? 0;
   const line28 = f1040.line28AdditionalChildTaxCredit ?? 0;
   if (line28 !== schedule8812.additionalChildTaxCreditLine28Dollars) {
     failUnified('Line 28 ACTC mismatch');
   }
   if (
     f1040.line31Schedule3Line15Payments !== schedule3.line15TotalOtherPaymentsDollars ||
-    f1040.line32TotalOtherPayments !== line28 + f1040.line31Schedule3Line15Payments ||
+    f1040.line32TotalOtherPayments !== line27 + line28 + f1040.line31Schedule3Line15Payments ||
     f1040.line33TotalPayments !==
       f1040.line25dTotalWithheld + f1040.line26EstimatedTaxPayments + f1040.line32TotalOtherPayments
   ) {
@@ -3056,6 +3075,7 @@ export function assertUnifiedTy2025AccountingConservation(
     const expected4868Pay =
       f1040.line25dTotalWithheld +
       f1040.line26EstimatedTaxPayments +
+      line27 +
       line28 +
       schedule3.line11ExcessSocialSecurityWithheldDollars;
     if (

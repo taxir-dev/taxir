@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { ZERO_CENTS } from '../../types/index.js';
 import {
+  F1098ERefSchema,
   NonNegativeCentsSchema,
   OwnerRoleSchema,
+  PayerRefSchema,
   RateBpsSchema,
 } from '../primitives.js';
 
@@ -25,16 +27,51 @@ export const HsaForm8889Schema = z
   })
   .strict();
 
-/** Above-the-line adjustments slice (Form 8889 HSA, Form 7206 SEHI, Pub. 560 SEP/Solo 401k). */
+/** Strict zero-PII Schedule 1 Line 11 Educator Expenses (IRC § 62(a)(2)(D)). */
+export const EducatorExpensesSchema = z
+  .object({
+    taxpayerEducatorExpensesCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    taxpayerIsEligibleEducatorInd: z.boolean().default(true),
+    spouseEducatorExpensesCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    spouseIsEligibleEducatorInd: z.boolean().default(false),
+  })
+  .strict();
+
+/** Strict zero-PII Schedule 1 Line 20 Traditional IRA contribution record (IRC § 219). */
+export const TraditionalIraContributionSchema = z
+  .object({
+    owner: OwnerRoleSchema.default('TAXPAYER'),
+    contributionCents: NonNegativeCentsSchema,
+    coveredByWorkplacePlanInd: z.boolean().optional(),
+    age50OrOlderInd: z.boolean().optional(),
+  })
+  .strict();
+
+/** Strict zero-PII Form 1098-E Student Loan Interest statement (IRC § 221). */
+export const StudentLoanInterest1098ESchema = z
+  .object({
+    f1098e_ref: F1098ERefSchema,
+    lender_ref: PayerRefSchema,
+    box1InterestPaidCents: NonNegativeCentsSchema,
+  })
+  .strict();
+
+/** Above-the-line adjustments slice (Educator, HSA, SEHI, SEP, Traditional IRA, Student Loan Interest). */
 export const AdjustmentsSliceSchema = z
   .object({
     hsa: z.array(HsaForm8889Schema).default([]),
     seHealthInsurancePremiumsCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     sepSimpleQualifiedPlanContributionCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     sepContributionRateBps: RateBpsSchema.optional(),
+    educatorExpenses: EducatorExpensesSchema.optional(),
+    traditionalIra: z.array(TraditionalIraContributionSchema).max(2).default([]),
+    studentLoanInterest1098E: z.array(StudentLoanInterest1098ESchema).default([]),
   })
   .strict();
 
 export type HsaCoverageType = (typeof HSA_COVERAGE_TYPES)[number];
 export type HsaForm8889 = z.infer<typeof HsaForm8889Schema>;
+export type EducatorExpenses = z.infer<typeof EducatorExpensesSchema>;
+export type TraditionalIraContribution = z.infer<typeof TraditionalIraContributionSchema>;
+export type StudentLoanInterest1098E = z.infer<typeof StudentLoanInterest1098ESchema>;
 export type AdjustmentsSlice = z.infer<typeof AdjustmentsSliceSchema>;

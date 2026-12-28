@@ -69,6 +69,15 @@ export const SCHEDULE_A_2025: ScheduleARules = {
     QSS: { value: wholeDollars(751_600), authority: sec68Threshold2025Authority },
     MFS: { value: wholeDollars(375_800), authority: sec68Threshold2025Authority },
   },
+  gamblingLossCapRateBps: {
+    value: rateBps(10_000),
+    authority: auth2025({
+      citation: 'IRC § 165(d) (TY 2025 100% wagering loss cap up to winnings)',
+      sourceId: 'irs-f1040-2025-inst',
+      status: 'IRS_FINAL',
+      irsFormLine: 'Schedule A Line 16',
+    }),
+  },
 };
 
 const senior2025Authority = auth2025({

@@ -4,17 +4,18 @@ import {
   cents,
   getRuleset,
   maxDollars,
+  minCents,
+  minDollars,
   roundCentsToDollars,
   roundRationalHalfUp,
+  subCents,
   subDollars,
   TAX_YEAR,
   wholeDollarsFromBigInt,
   ZERO_CENTS,
   ZERO_DOLLARS,
-  type AgeBand,
   type AuthorityRef,
   type ComputedFederalReturn,
-  type EitcQualifyingChildrenBucket,
   type FormId,
   type HardStopLintCode,
   type LintFinding,
@@ -109,11 +110,11 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
   ERR_EIC_ELIGIBLE_UNSUPPORTED: {
     code: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
     severity: 'HARD_BLOCK',
-    title: 'Earned Income Tax Credit Eligibility (Schedule EIC)',
+    title: 'Earned Income Credit Out-of-Scope Edge Cases (Form 8862 / Combat Pay Election)',
     summary:
-      'Taxpayer appears eligible for the Earned Income Credit (IRC § 32 / Schedule EIC); return is blocked so EITC is never silently omitted.',
+      'Schedule EIC (IRC § 32) is supported; prior EITC disallowance requiring Form 8862 and nontaxable combat-pay elections remain blocked.',
     blockedFormIds: ['SCH_EIC'],
-    authorityRef: DEFAULT_RULESET.scopeGates.eitc.investmentIncomeLimitDollars.authority,
+    authorityRef: DEFAULT_RULESET.eitcSchedule.investmentIncomeLimitDollars.authority,
   },
   ERR_ACA_8962_UNSUPPORTED: {
     code: 'ERR_ACA_8962_UNSUPPORTED',
@@ -164,7 +165,6 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'SCH_F',
       'SCH_H',
       'SCH_K1',
-      'F8880',
       'F4797',
       'F8283',
       'F3800',
@@ -223,8 +223,55 @@ export function deriveTier0IncomeDollars(
   for (const w2 of input.income.w2) {
     earnedCents = addCents(earnedCents, w2.box1WagesCents, w2.box8AllocatedTipsCents);
   }
+  const otherInc = input.income.otherIncome;
+  if (otherInc !== undefined) {
+    earnedCents = addCents(
+      earnedCents,
+      otherInc.householdEmployeeWagesLine1bCents,
+      otherInc.unreportedTipIncomeLine1cCents,
+      otherInc.otherEarnedIncomeLine1hCents
+    );
+  }
+
+  let wave3Sch1PartICents = ZERO_CENTS;
+  for (const slip of input.income.form1099G) {
+    const netUnemp = subCents(
+      slip.box1UnemploymentCompensationCents,
+      minCents(slip.repaidUnemploymentCents, slip.box1UnemploymentCompensationCents)
+    );
+    const taxableRefund = slip.priorYearItemizedDeductionsInd
+      ? slip.taxableStateRefundOverrideCents !== undefined
+        ? minCents(slip.taxableStateRefundOverrideCents, slip.box2StateOrLocalTaxRefundCents)
+        : slip.box2StateOrLocalTaxRefundCents
+      : ZERO_CENTS;
+    wave3Sch1PartICents = addCents(wave3Sch1PartICents, netUnemp, taxableRefund);
+  }
+  for (const slip of input.income.gamblingW2G) {
+    wave3Sch1PartICents = addCents(wave3Sch1PartICents, slip.box1GrossWinningsCents);
+  }
+  if (otherInc !== undefined) {
+    wave3Sch1PartICents = addCents(
+      wave3Sch1PartICents,
+      otherInc.nonW2GGamblingWinningsCents,
+      otherInc.otherIncomeLine8zCents
+    );
+  }
+  const wave3Sch1PartIDollars = roundCentsToDollars(wave3Sch1PartICents);
 
   const ruleset = getRuleset(input.taxYear);
+  const ed = input.adjustments?.educatorExpenses;
+  let educatorDollars = ZERO_DOLLARS;
+  if (ed !== undefined) {
+    const maxEd = ruleset.schedule1Common.educatorExpenseMaxPerPersonDollars.value;
+    const tpEd = ed.taxpayerIsEligibleEducatorInd
+      ? minDollars(roundCentsToDollars(ed.taxpayerEducatorExpensesCents), maxEd)
+      : ZERO_DOLLARS;
+    const spEd =
+      input.header.filingStatus === 'MFJ' && ed.spouseIsEligibleEducatorInd
+        ? minDollars(roundCentsToDollars(ed.spouseEducatorExpensesCents), maxEd)
+        : ZERO_DOLLARS;
+    educatorDollars = addDollars(tpEd, spEd);
+  }
   const homeOfficeRateCents = BigInt(
     ruleset.selfEmployment.simplifiedHomeOfficeRatePerSqFtDollars.value * 100
   );
@@ -325,9 +372,11 @@ export function deriveTier0IncomeDollars(
         BigInt(halfSs) +
         BigInt(w2EarnedIncomeDollars) +
         BigInt(scheduleCDollars) +
+        BigInt(wave3Sch1PartIDollars) +
         BigInt(taxableRetirementDollars) +
         BigInt(baseInvestmentIncomeDollars) +
-        BigInt(taxExemptInterestDollars);
+        BigInt(taxExemptInterestDollars) -
+        BigInt(educatorDollars);
       const provDollars = provBig > 0n ? wholeDollarsFromBigInt(provBig) : ZERO_DOLLARS;
       if (provDollars > 0) {
         const cap85 = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(ssNetDollars) * tier2Rate, 10_000n));
@@ -364,11 +413,15 @@ export function deriveTier0IncomeDollars(
   const netUnearnedIncomeDollars = addDollars(baseInvestmentIncomeDollars, taxableSsDollars);
   const agiDollars = maxDollars(
     ZERO_DOLLARS,
-    addDollars(
-      w2EarnedIncomeDollars,
-      scheduleCDollars,
-      taxableRetirementDollars,
-      netUnearnedIncomeDollars
+    subDollars(
+      addDollars(
+        w2EarnedIncomeDollars,
+        scheduleCDollars,
+        wave3Sch1PartIDollars,
+        taxableRetirementDollars,
+        netUnearnedIncomeDollars
+      ),
+      educatorDollars
     )
   );
 
@@ -570,69 +623,32 @@ export function checkKiddieTaxGate(
   };
 }
 
-function isEitcChildlessAgeBand(band: AgeBand | undefined): boolean {
-  return band === '24_to_54' || band === '55_to_64';
-}
-
-/** Evaluates `ERR_EIC_ELIGIBLE_UNSUPPORTED` against year-parameterized Rev. Proc. EITC ceilings. */
+/** Evaluates `ERR_EIC_ELIGIBLE_UNSUPPORTED` for out-of-scope EITC edge cases (Form 8862 / combat pay). */
 export function checkEitcGate(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  incomeSummary: Tier0IncomeDollarsSummary
+  _incomeSummary: Tier0IncomeDollarsSummary
 ): LintFinding | null {
-  const { header, scopeTriggers } = input;
-  if (
-    scopeTriggers?.claimsForm2555Feie === true ||
-    (input.form2555?.length ?? 0) > 0 ||
-    header.filingStatus === 'MFS'
-  ) {
-    return null;
+  const pointers: string[] = [];
+  const triggers = input.scopeTriggers;
+  if (triggers?.hasPriorEitcDisallowanceForm8862 === true) {
+    pointers.push('/scopeTriggers/hasPriorEitcDisallowanceForm8862');
   }
-  if (
-    header.canBeClaimedAsDependent ||
-    (header.filingStatus === 'MFJ' && header.spouseCanBeClaimedAsDependent)
-  ) {
-    return null;
+  if (triggers?.electsCombatPayForEitc === true) {
+    pointers.push('/scopeTriggers/electsCombatPayForEitc');
   }
-
-  const { eitc } = ruleset.scopeGates;
-  if (incomeSummary.eitcInvestmentIncomeDollars > eitc.investmentIncomeLimitDollars.value) {
-    return null;
-  }
-  if (incomeSummary.earnedIncomeDollars <= 0) {
-    return null;
-  }
-
-  const childrenBucket: EitcQualifyingChildrenBucket =
-    header.qualifyingChildrenCount >= 3 ? 3 : (header.qualifyingChildrenCount as 0 | 1 | 2);
-
-  if (childrenBucket === 0) {
-    const ageEligible =
-      header.filingStatus === 'MFJ'
-        ? isEitcChildlessAgeBand(header.taxpayerAgeBand) ||
-          isEitcChildlessAgeBand(header.spouseAgeBand)
-        : isEitcChildlessAgeBand(header.taxpayerAgeBand);
-    if (!ageEligible) {
-      return null;
-    }
-  }
-
-  const maxEitcAgi =
-    header.filingStatus === 'MFJ'
-      ? eitc.maxAgiMfjDollars.value[childrenBucket]
-      : eitc.maxAgiSingleOrHohOrQssDollars.value[childrenBucket];
-
-  if (incomeSummary.agiDollars > maxEitcAgi) {
+  if (pointers.length === 0) {
     return null;
   }
 
   return {
     code: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
     severity: 'HARD_BLOCK',
-    message: `Taxpayer appears eligible for Earned Income Credit (AGI $${incomeSummary.agiDollars.toLocaleString('en-US')} <= $${maxEitcAgi.toLocaleString('en-US')} ceiling for ${header.filingStatus} with ${childrenBucket === 3 ? '3+' : String(childrenBucket)} qualifying children); Schedule EIC is not supported in Tier 0.`,
-    pointers: ['/header/filingStatus', '/header/qualifyingChildrenCount', '/income/w2'],
+    message:
+      'Prior EITC disallowance requiring Form 8862 and nontaxable combat-pay elections remain out of scope.',
+    pointers,
     blockedFormIds: ['SCH_EIC'],
-    authorityRef: eitc.investmentIncomeLimitDollars.authority,
+    authorityRef: ruleset.eitcSchedule.investmentIncomeLimitDollars.authority,
   };
 }
 
@@ -746,6 +762,16 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'claimsForm1116Ftc'
     | 'hasForm8938SpecifiedForeignAssets'
     | 'hasForm8606NondeductibleIra'
+    | 'hasStudentLoanInterest1098E'
+    | 'hasUnemployment1099G'
+    | 'hasEducatorExpenses'
+    | 'hasDeductibleTraditionalIra'
+    | 'hasStateTaxRefund1099G'
+    | 'hasGamblingW2G'
+    | 'hasOtherIncomeSch1Line8z'
+    | 'claimsSaversCredit8880'
+    | 'hasPriorEitcDisallowanceForm8862'
+    | 'electsCombatPayForEitc'
   >;
   readonly forms: readonly FormId[];
 }> = [
@@ -759,14 +785,6 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasForm8863EducationCredits', forms: ['F8863'] },
   { key: 'hasForm2441ChildCareCredit', forms: ['F2441'] },
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
-  { key: 'hasStudentLoanInterest1098E', forms: ['SCH_1'] },
-  { key: 'hasUnemployment1099G', forms: ['SCH_1'] },
-  { key: 'hasEducatorExpenses', forms: ['SCH_1'] },
-  { key: 'hasDeductibleTraditionalIra', forms: ['SCH_1'] },
-  { key: 'hasStateTaxRefund1099G', forms: ['SCH_1'] },
-  { key: 'hasGamblingW2G', forms: ['SCH_1'] },
-  { key: 'hasOtherIncomeSch1Line8z', forms: ['SCH_1'] },
-  { key: 'claimsSaversCredit8880', forms: ['F8880'] },
   { key: 'hasForm4797BusinessPropertySale', forms: ['F4797'] },
   { key: 'hasNoncashCharityOver500Form8283', forms: ['F8283'] },
   { key: 'hasForm3800GeneralBusinessCredit', forms: ['F3800'] },

@@ -64,6 +64,8 @@ export const ScopeTriggersSchema = z
     hasSocialSecurityLumpSumElection: z.boolean().default(false),
     hasForm4137UnreportedTips: z.boolean().default(false),
     hasSchedule1APossessionExclusion: z.boolean().default(false),
+    hasPriorEitcDisallowanceForm8862: z.boolean().default(false),
+    electsCombatPayForEitc: z.boolean().default(false),
   })
   .strict();
 

@@ -340,7 +340,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           const bucket: EitcQualifyingChildrenBucket = count >= 3 ? 3 : count;
           const ceilingDollars = table[bucket];
 
-          // At exact AGI ceiling -> EITC eligible -> HARD_BLOCK
+          // At exact AGI ceiling -> supported in Wave 3 -> NOT blocked by ERR_EIC_ELIGIBLE_UNSUPPORTED
           const atCeiling = lintReturn(
             makeCleanReturn({
               taxYear,
@@ -363,9 +363,9 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
               },
             })
           );
-          expect(atCeiling.blockedCodes).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+          expect(atCeiling.blockedCodes).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
 
-          // $1 over AGI ceiling -> outside EITC -> NOT blocked by EITC
+          // $1 over AGI ceiling -> NOT blocked by EITC
           const overCeiling = lintReturn(
             makeCleanReturn({
               taxYear,
@@ -392,113 +392,34 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
         }
       }
 
-      // Investment income limit (includes tax-exempt interest)
-      const invLimit = ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value;
-      const atInvLimit = lintReturn(
-        makeCleanReturn({
-          taxYear,
-          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(500_000) }],
-            interest1099: [
-              {
-                payer_ref: payerRef('p_1'),
-                box1InterestIncomeCents: cents(invLimit * 100 - 200_000),
-                box8TaxExemptInterestCents: cents(200_000),
-              },
-            ],
-            dividends1099: [],
-          },
-        })
-      );
-      expect(atInvLimit.blockedCodes).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-
-      const overInvLimit = lintReturn(
-        makeCleanReturn({
-          taxYear,
-          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(500_000) }],
-            interest1099: [
-              {
-                payer_ref: payerRef('p_1'),
-                box1InterestIncomeCents: cents(invLimit * 100 - 200_000),
-                box8TaxExemptInterestCents: cents(200_100),
-              },
-            ],
-            dividends1099: [],
-          },
-        })
-      );
-      expect(overInvLimit.blockedCodes).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-    }
-
-    // Excluded by MFS, Form 2555, or zero earned income
-    expect(
-      lintReturn(
-        makeCleanReturn({
-          header: { filingStatus: 'MFS', taxpayerAgeBand: '24_to_54' },
-          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
-        })
-      ).blockedCodes
-    ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-
-    expect(
-      lintReturn(
-        makeCleanReturn({
-          scopeTriggers: { claimsForm2555Feie: true },
-          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
-        })
-      ).blockedCodes
-    ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-
-    expect(
-      lintReturn(
-        makeCleanReturn({
-          income: { w2: [], interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(500_000) }], dividends1099: [] },
-        })
-      ).blockedCodes
-    ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-
-    // Excluded by IRC § 32(c)(1)(B) dependent status or childless age outside 25-64
-    expect(
-      lintReturn(
-        makeCleanReturn({
-          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54', canBeClaimedAsDependent: true },
-          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
-        })
-      ).blockedCodes
-    ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
-
-    for (const ineligibleAge of ['19_to_23', '65_or_older'] as const) {
-      expect(
-        lintReturn(
+      // Narrowed Wave 3 gate: Form 8862 disallowance & combat-pay election still hard-block SCH_EIC
+      for (const trigger of [
+        { hasPriorEitcDisallowanceForm8862: true },
+        { electsCombatPayForEitc: true },
+      ]) {
+        const blocked = lintReturn(
           makeCleanReturn({
-            header: { filingStatus: 'SINGLE', taxpayerAgeBand: ineligibleAge, qualifyingChildrenCount: 0 },
-            income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }], interest1099: [], dividends1099: [] },
+            taxYear,
+            header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+            scopeTriggers: trigger,
+            income: {
+              w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }],
+              interest1099: [],
+              dividends1099: [],
+            },
           })
-        ).blockedCodes
-      ).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+        );
+        expect(blocked.blockedCodes).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+        expect(
+          blocked.findings.find((f) => f.code === 'ERR_EIC_ELIGIBLE_UNSUPPORTED')?.blockedFormIds
+        ).toEqual(['SCH_EIC']);
+      }
     }
-
-    // MFJ childless qualifies if either spouse is in 25-64 band
-    expect(
-      lintReturn(
-        makeCleanReturn({
-          header: {
-            filingStatus: 'MFJ',
-            taxpayerAgeBand: '65_or_older',
-            spouseAgeBand: '55_to_64',
-            qualifyingChildrenCount: 0,
-          },
-          income: { w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_500_000) }], interest1099: [], dividends1099: [] },
-        })
-      ).blockedCodes
-    ).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
   });
 
   it('produces identical scope-gate results with or without ComputedFederalReturn', () => {
     const input = makeCleanReturn({
+      scopeTriggers: { hasPriorEitcDisallowanceForm8862: true },
       income: {
         w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_500_000) }],
         interest1099: [{ payer_ref: payerRef('p_1'), box1InterestIncomeCents: cents(100_000) }],
@@ -901,6 +822,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           scopeTriggers: {
             ownsForeignPooledFundPfic: true,
             hasPficSaleOrDistribution: true,
+            hasPriorEitcDisallowanceForm8862: true,
             hasForm1095A: true,
             hasForm4137UnreportedTips: true,
             hasScheduleK1: true,
@@ -1034,8 +956,8 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     ).toContain('F4952');
   });
 
-  it('hard-blocks all 12 Wave 0 scopeTriggers and ssa1099 lump-sum elections with ERR_UNSUPPORTED_COMPLEX_FORM', () => {
-    const wave0Triggers = [
+  it('allows 8 promoted Wave 3 scopeTriggers and hard-blocks remaining 4 Wave 0 triggers plus ssa1099 lump-sum elections', () => {
+    const promotedWave3Triggers = [
       'hasStudentLoanInterest1098E',
       'hasUnemployment1099G',
       'hasEducatorExpenses',
@@ -1044,13 +966,27 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasGamblingW2G',
       'hasOtherIncomeSch1Line8z',
       'claimsSaversCredit8880',
+    ] as const;
+
+    for (const key of promotedWave3Triggers) {
+      const report = lintReturn(
+        makeCleanReturn({
+          scopeTriggers: { [key]: true },
+        })
+      );
+      expect(report.blockedCodes, `Expected promoted ${key} not to hard-block`).not.toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+    }
+
+    const remainingWave0Triggers = [
       'hasForm4797BusinessPropertySale',
       'hasNoncashCharityOver500Form8283',
       'hasForm3800GeneralBusinessCredit',
       'hasSocialSecurityLumpSumElection',
     ] as const;
 
-    for (const key of wave0Triggers) {
+    for (const key of remainingWave0Triggers) {
       const report = lintReturn(
         makeCleanReturn({
           scopeTriggers: { [key]: true },

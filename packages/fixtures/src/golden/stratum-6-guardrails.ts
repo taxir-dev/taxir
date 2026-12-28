@@ -215,16 +215,16 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
     },
   },
 
-  // 5. Earned Income Credit (Schedule EIC)
+  // 5. Earned Income Credit out-of-scope edge case (Form 8862 disallowance)
   {
     id: 'S6-05',
     stratum: 6,
     isPrimary: true,
     taxYear: 2026,
-    title: 'Eligible Earned Income Credit (Schedule EIC) hard-stop',
+    title: 'Prior EITC disallowance requiring Form 8862 hard-stop',
     description:
-      'Single age 24-54 filer with $15,000 W-2 wages and $500 interest (AGI $15,500 <= $19,540 ceiling and investment income <= $12,200) is EIC-eligible and blocked so credit is not silently omitted.',
-    authorityCitation: 'IRC § 32(b), § 32(i); Rev. Proc. 2025-32 § 4.06',
+      'Schedule EIC is supported in Wave 3; returns with prior EITC disallowance requiring Form 8862 (or combat-pay elections) remain hard-stopped.',
+    authorityCitation: 'IRC § 32(k); Form 8862 Instructions; Rev. Proc. 2025-32 § 4.06',
     expectedHardStopCode: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
     expectedBlockedFormIds: ['SCH_EIC'],
     input: parseInput({
@@ -244,6 +244,9 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
           },
         ],
       },
+      scopeTriggers: {
+        hasPriorEitcDisallowanceForm8862: true,
+      },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
@@ -251,7 +254,7 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
       canBeClaimedAsDependent: false,
       hasW2Wages: true,
       hasInterestOrDividends: true,
-      eligibleForEic: true,
+      hasPriorEitcDisallowanceForm8862: true,
       residencyStatus: 'US_CITIZEN_OR_RESIDENT',
       approximateIncomeBand: 'under_100k',
     },

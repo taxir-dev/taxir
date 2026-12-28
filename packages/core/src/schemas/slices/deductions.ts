@@ -28,6 +28,7 @@ export const ScheduleAItemizedSchema = z
     charitableNonCashCurrentYearCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     charitableCashPre2026CarryoverCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     charitableNonCashPre2026CarryoverCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    gamblingLossesCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     otherItemizedDeductionsCents: NonNegativeCentsSchema.default(ZERO_CENTS),
   })
   .strict();

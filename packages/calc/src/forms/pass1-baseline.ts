@@ -14,12 +14,15 @@ import type {
   WholeDollars,
 } from '@taxir/core';
 import {
+  ZERO_CENTS,
   ZERO_DOLLARS,
   addCents,
   addDollars,
   getRuleset,
   maxDollars,
+  minCents,
   minDollars,
+  subCents,
   subDollars,
 } from '@taxir/core';
 import type { AuditTraceRecorder } from '../engine/dag.js';
@@ -34,6 +37,7 @@ import { computeForm2555Tier3 } from './f2555.js';
 import { computeForm8606Tier3 } from './f8606.js';
 import { computeForm8889Tier1 } from './f8889.js';
 import { computeForm8949Tier1 } from './f8949.js';
+import { computeEducatorExpensesTier4 } from './sch1-adjustments.js';
 import { computeScheduleCTier1 } from './sch-c.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleSETier1 } from './sch-se.js';
@@ -62,6 +66,9 @@ export interface ComputedPass1Baseline {
 
   // Form 1040 pre-Schedule-E dollar lines
   readonly line1aWagesDollars: WholeDollars;
+  readonly line1bHouseholdWagesDollars: WholeDollars;
+  readonly line1cTipIncomeDollars: WholeDollars;
+  readonly line1hOtherEarnedIncomeDollars: WholeDollars;
   readonly line1zTotalWagesDollars: WholeDollars;
   readonly line2aTaxExemptInterestDollars: WholeDollars;
   readonly line2bTaxableInterestDollars: WholeDollars;
@@ -86,10 +93,15 @@ export interface ComputedPass1Baseline {
   readonly form2555: ComputedForm2555Tier3;
 
   // Schedule 1 pre-Schedule-E lines
+  readonly schedule1Line1TaxableRefundsDollars: WholeDollars;
   readonly schedule1Line3BusinessIncomeDollars: WholeDollars;
+  readonly schedule1Line7UnemploymentDollars: WholeDollars;
+  readonly schedule1Line8bGamblingIncomeDollars: WholeDollars;
   readonly schedule1Line8dForeignExclusionDollars: WholeDollars;
   readonly schedule1Line8fTaxableHsaDollars: WholeDollars;
   readonly schedule1Line8kStockOptionsDollars: WholeDollars;
+  readonly schedule1Line8zOtherIncomeDollars: WholeDollars;
+  readonly schedule1Line11EducatorExpensesDollars: WholeDollars;
   readonly schedule1Line13HsaDeductionDollars: WholeDollars;
   readonly schedule1Line15HalfSeDeductionDollars: WholeDollars;
   readonly schedule1Line16SepDeductionDollars: WholeDollars;
@@ -126,7 +138,67 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     roundingMode
   );
   const line1aWagesDollars = line1aWagesAgg.outputDollars;
-  const line1zTotalWagesDollars = line1aWagesAgg.outputDollars;
+  const line1bHouseholdWagesDollars = aggregateCentsForLine(
+    [input.income.otherIncome?.householdEmployeeWagesLine1bCents ?? ZERO_CENTS],
+    roundingMode
+  ).outputDollars;
+  const line1cTipIncomeDollars = aggregateCentsForLine(
+    [input.income.otherIncome?.unreportedTipIncomeLine1cCents ?? ZERO_CENTS],
+    roundingMode
+  ).outputDollars;
+  const line1hOtherEarnedIncomeDollars = aggregateCentsForLine(
+    [input.income.otherIncome?.otherEarnedIncomeLine1hCents ?? ZERO_CENTS],
+    roundingMode
+  ).outputDollars;
+  const line1zTotalWagesDollars = addDollars(
+    line1aWagesDollars,
+    line1bHouseholdWagesDollars,
+    line1cTipIncomeDollars,
+    line1hOtherEarnedIncomeDollars
+  );
+
+  // Schedule 1 Part I: Line 1 (1099-G taxable refunds), Line 7 (1099-G unemployment), Line 8b (W-2G + non-W-2G gambling), Line 8z (other)
+  const schedule1Line1TaxableRefundsDollars = aggregateCentsForLine(
+    input.income.form1099G.map((slip) => {
+      if (!slip.priorYearItemizedDeductionsInd) {
+        return ZERO_CENTS;
+      }
+      return slip.taxableStateRefundOverrideCents !== undefined
+        ? minCents(slip.taxableStateRefundOverrideCents, slip.box2StateOrLocalTaxRefundCents)
+        : slip.box2StateOrLocalTaxRefundCents;
+    }),
+    roundingMode
+  ).outputDollars;
+
+  const schedule1Line7UnemploymentDollars = aggregateCentsForLine(
+    input.income.form1099G.map((slip) =>
+      subCents(
+        slip.box1UnemploymentCompensationCents,
+        minCents(slip.repaidUnemploymentCents, slip.box1UnemploymentCompensationCents)
+      )
+    ),
+    roundingMode
+  ).outputDollars;
+
+  const schedule1Line8bGamblingIncomeDollars = aggregateCentsForLine(
+    [
+      ...input.income.gamblingW2G.map((slip) => slip.box1GrossWinningsCents),
+      input.income.otherIncome?.nonW2GGamblingWinningsCents ?? ZERO_CENTS,
+    ],
+    roundingMode
+  ).outputDollars;
+
+  const schedule1Line8zOtherIncomeDollars = aggregateCentsForLine(
+    [input.income.otherIncome?.otherIncomeLine8zCents ?? ZERO_CENTS],
+    roundingMode
+  ).outputDollars;
+
+  const schedule1Line11EducatorExpensesDollars = computeEducatorExpensesTier4(
+    input,
+    ruleset,
+    roundingMode,
+    record
+  );
 
   const line2aTaxExemptInterestAgg = aggregateCentsForLine(
     [
@@ -214,6 +286,7 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     form2555.schedule1Line24jHousingDeductionDollars;
 
   const schedule1Line26TotalAdjustmentsDollars = addDollars(
+    schedule1Line11EducatorExpensesDollars,
     schedule1Line13HsaDeductionDollars,
     schedule1Line15HalfSeDeductionDollars,
     schedule1Line16SepDeductionDollars,
@@ -229,10 +302,14 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     line4bTaxableIraDistributionsDollars,
     line5bTaxablePensionsAnnuitiesDollars,
     line7aCapitalGainOrLossDollars,
+    schedule1Line1TaxableRefundsDollars,
     schedule1Line3BusinessIncomeDollars,
+    schedule1Line7UnemploymentDollars,
+    schedule1Line8bGamblingIncomeDollars,
     schedule1Line8dForeignExclusionDollars,
     schedule1Line8fTaxableHsaDollars,
-    schedule1Line8kStockOptionsDollars
+    schedule1Line8kStockOptionsDollars,
+    schedule1Line8zOtherIncomeDollars
   );
 
   const preScheduleEAgiDollars = subDollars(
@@ -275,6 +352,9 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     line3bOrdinaryDividendsAgg,
     line7aDivOnlyAgg,
     line1aWagesDollars,
+    line1bHouseholdWagesDollars,
+    line1cTipIncomeDollars,
+    line1hOtherEarnedIncomeDollars,
     line1zTotalWagesDollars,
     line2aTaxExemptInterestDollars,
     line2bTaxableInterestDollars,
@@ -295,10 +375,15 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     scheduleSE,
     form8889,
     form2555,
+    schedule1Line1TaxableRefundsDollars,
     schedule1Line3BusinessIncomeDollars,
+    schedule1Line7UnemploymentDollars,
+    schedule1Line8bGamblingIncomeDollars,
     schedule1Line8dForeignExclusionDollars,
     schedule1Line8fTaxableHsaDollars,
     schedule1Line8kStockOptionsDollars,
+    schedule1Line8zOtherIncomeDollars,
+    schedule1Line11EducatorExpensesDollars,
     schedule1Line13HsaDeductionDollars,
     schedule1Line15HalfSeDeductionDollars,
     schedule1Line16SepDeductionDollars,

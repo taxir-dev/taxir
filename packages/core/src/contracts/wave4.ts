@@ -161,3 +161,87 @@ export interface ComputedSchedule1ATier4 {
   readonly partVLine43SeniorDeductionDollars: WholeDollars;
   readonly line44TotalAdditionalDeductionsDollars: WholeDollars;
 }
+
+/** Per-owner Deductible Traditional IRA computation (IRC § 219 / Schedule 1 Line 20). */
+export interface ComputedTraditionalIraOwnerTier4 {
+  readonly owner: OwnerRole;
+  readonly contributionDollars: WholeDollars;
+  readonly annualLimitDollars: WholeDollars;
+  readonly taxableCompensationDollars: WholeDollars;
+  readonly coveredByWorkplacePlan: boolean;
+  readonly phaseoutApplied: boolean;
+  readonly maxDeductibleAfterPhaseoutDollars: WholeDollars;
+  readonly deductibleContributionDollars: WholeDollars;
+  readonly excessContributionDollars: WholeDollars;
+}
+
+/** Aggregate Deductible Traditional IRA output (Schedule 1 Line 20). */
+export interface ComputedTraditionalIraTier4 {
+  readonly isActive: boolean;
+  readonly magiDollars: WholeDollars;
+  readonly combinedTaxableCompensationDollars: WholeDollars;
+  readonly owners: readonly ComputedTraditionalIraOwnerTier4[];
+  readonly totalDeductibleIraDollars: WholeDollars;
+}
+
+/** Student Loan Interest deduction output (IRC § 221 / Schedule 1 Line 21). */
+export interface ComputedStudentLoanInterestTier4 {
+  readonly isActive: boolean;
+  readonly rawInterestPaidDollars: WholeDollars;
+  readonly cappedInterestDollars: WholeDollars;
+  readonly magiDollars: WholeDollars;
+  readonly phaseoutReductionDollars: WholeDollars;
+  readonly deductibleInterestDollars: WholeDollars;
+  readonly disqualifiedReason?: 'MFS' | 'DEPENDENT' | 'NONE';
+}
+
+/** Per-owner Form 8880 Saver's Credit calculation (IRC § 25B). */
+export interface ComputedForm8880OwnerTier4 {
+  readonly owner: OwnerRole;
+  readonly eligible: boolean;
+  readonly disqualificationReason?: 'UNDER_18' | 'DEPENDENT' | 'FULL_TIME_STUDENT' | 'NONE';
+  readonly electiveDeferralsDollars: WholeDollars;
+  readonly iraAndAbleContributionsDollars: WholeDollars;
+  readonly testingPeriodDistributionsDollars: WholeDollars;
+  readonly netEligibleContributionsDollars: WholeDollars;
+}
+
+/** Combined Form 8880 Saver's Credit output (Schedule 3 Line 4). */
+export interface ComputedForm8880Tier4 {
+  readonly isAttached: boolean;
+  readonly magiDollars: WholeDollars;
+  readonly creditRateBps: number;
+  readonly owners: readonly ComputedForm8880OwnerTier4[];
+  readonly totalEligibleContributionsDollars: WholeDollars;
+  readonly tentativeCreditDollars: WholeDollars;
+  readonly taxLimitBeforeSaversDollars: WholeDollars;
+  readonly allowableCreditLine12Dollars: WholeDollars;
+}
+
+/** Schedule EIC / Form 1040 Line 27 Earned Income Credit output (IRC § 32). */
+export interface ComputedScheduleEicTier4 {
+  readonly isAttached: boolean;
+  readonly eligible: boolean;
+  readonly disqualificationReason?:
+    | 'OPTED_OUT'
+    | 'FORM_2555'
+    | 'GATED_FORM_8862_OR_COMBAT_PAY'
+    | 'NONRESIDENT'
+    | 'NO_VALID_SSN'
+    | 'DEPENDENT'
+    | 'MFS_INELIGIBLE'
+    | 'INVESTMENT_INCOME_OVER_LIMIT'
+    | 'CHILDLESS_AGE_OR_HOME'
+    | 'NO_EARNED_INCOME'
+    | 'OVER_AGI_OR_EARNED_LIMIT'
+    | 'NONE';
+  readonly qualifyingChildrenCount: number;
+  readonly qualifyingChildrenBucket: 0 | 1 | 2 | 3;
+  readonly earnedIncomeDollars: WholeDollars;
+  readonly agiDollars: WholeDollars;
+  readonly investmentIncomeDollars: WholeDollars;
+  readonly mfsSeparatedSpouseApplied: boolean;
+  readonly creditBasedOnEarnedIncomeDollars: WholeDollars;
+  readonly creditBasedOnAgiDollars: WholeDollars;
+  readonly creditDollars: WholeDollars;
+}

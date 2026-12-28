@@ -35,7 +35,7 @@ function loadManifest(year: TaxYear): AuthorityManifest {
 }
 
 describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers', () => {
-  it('maps 100% (14/14) of ScheduleAItemizedSchema leaves and resolves every pointer via resolveJsonPointer', () => {
+  it('maps 100% (15/15) of ScheduleAItemizedSchema leaves and resolves every pointer via resolveJsonPointer', () => {
     const jsonSchema = buildTaxIRInputJsonSchema() as Record<string, unknown>;
     const rootProps = jsonSchema.properties as Record<string, Record<string, unknown>>;
     const deductionsProps = rootProps.deductions!.properties as Record<string, Record<string, unknown>>;
@@ -44,7 +44,7 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
       .map((key) => `/deductions/itemized/${key}`)
       .sort();
 
-    expect(expectedPointers).toHaveLength(14);
+    expect(expectedPointers).toHaveLength(15);
     expect(F1098_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(expectedPointers);
 
     const sample = TaxIRReturnInputSchema.parse({
@@ -63,6 +63,7 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
           investmentInterestCents: cents(50_000),
           charitableCashCurrentYearCents: cents(300_000),
           charitableNonCashCurrentYearCents: cents(100_000),
+          gamblingLossesCents: cents(20_000),
           charitableCashPre2026CarryoverCents: cents(200_000),
           charitableNonCashPre2026CarryoverCents: cents(50_000),
           otherItemizedDeductionsCents: cents(25_000),
@@ -80,7 +81,7 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
 
     expect(getForm1098BoxesByDocType('1098')).toHaveLength(3);
     expect(getForm1098BoxesByDocType('CHARITABLE_RECEIPT')).toHaveLength(4);
-    expect(getForm1098BoxesByDocType('PAYMENT_RECORD')).toHaveLength(7);
+    expect(getForm1098BoxesByDocType('PAYMENT_RECORD')).toHaveLength(8);
 
     const line8bBox = getForm1098BoxByPointer('/deductions/itemized/mortgageInterestLine8bCents');
     expect(

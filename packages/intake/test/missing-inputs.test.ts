@@ -226,9 +226,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         code: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
         doc: {
           header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          income: {
-            w2: [{ w2_ref: 'w2_1', employer_ref: 'emp_1', box1WagesCents: 1_500_000 }],
-          },
+          scopeTriggers: { hasPriorEitcDisallowanceForm8862: true },
         },
       },
       {
@@ -266,7 +264,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     expect(Array.from(seen).sort()).toEqual([...HARD_STOP_LINT_CODES].sort());
   });
 
-  it('reports missing SSA-1099 fields, MFS lived-apart flag, and Wave 0/lump-sum hard blocks', () => {
+  it('reports missing SSA-1099 fields, MFS lived-apart flag, Wave 3 refs, and remaining Wave 0/lump-sum hard blocks', () => {
     const missingSs = getMissingInputs({
       header: { filingStatus: 'MFS', taxpayerAgeBand: '65_or_older' },
       income: { ssa1099: [{}] },
@@ -275,6 +273,20 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     expect(missingPointers).toContain('/income/ssa1099/0/ssa1099_ref');
     expect(missingPointers).toContain('/income/ssa1099/0/box5NetBenefitsCents');
     expect(missingPointers).toContain('/header/mfsLivedApartAllYearInd');
+
+    const missingWave3 = getMissingInputs({
+      header: { filingStatus: 'MFJ', taxpayerAgeBand: '24_to_54' },
+      income: { form1099G: [{}], gamblingW2G: [{}] },
+      adjustments: {
+        studentLoanInterest1098E: [{}],
+        traditionalIra: [{ owner: 'SPOUSE', contributionCents: 100_000 }],
+      },
+    });
+    const w3Pointers = missingWave3.missingInputs.map((m) => m.pointer);
+    expect(w3Pointers).toContain('/income/form1099G/0/payer_ref');
+    expect(w3Pointers).toContain('/income/gamblingW2G/0/payer_ref');
+    expect(w3Pointers).toContain('/adjustments/studentLoanInterest1098E/0/lender_ref');
+    expect(w3Pointers).toContain('/header/spouseAgeBand');
 
     const lumpSum = getMissingInputs({
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older' },
@@ -299,6 +311,17 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
       'hasGamblingW2G',
       'hasOtherIncomeSch1Line8z',
       'claimsSaversCredit8880',
+    ] as const) {
+      const plan = getMissingInputs({
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+        scopeTriggers: { [key]: true },
+      });
+      expect(plan.activeBlockedCodes, `Expected promoted ${key} not to block`).not.toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+    }
+
+    for (const key of [
       'hasForm4797BusinessPropertySale',
       'hasNoncashCharityOver500Form8283',
       'hasForm3800GeneralBusinessCredit',

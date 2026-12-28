@@ -57,6 +57,8 @@ export interface IntakeSignalsInput {
   readonly hasForm4137UnreportedTips?: boolean;
   readonly hasSchedule1APossessionExclusion?: boolean;
   readonly eligibleForEic?: boolean;
+  readonly hasPriorEitcDisallowanceForm8862?: boolean;
+  readonly electsCombatPayForEitc?: boolean;
   readonly kiddieTaxApplies?: boolean;
   readonly residencyStatus?: ResidencyStatus;
   readonly approximateIncomeBand?:

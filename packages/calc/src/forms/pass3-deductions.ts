@@ -44,6 +44,7 @@ export interface Pass3DeductionsTier1Params {
   readonly magiDollars: WholeDollars;
   readonly scheduleC?: ComputedScheduleCTier1;
   readonly form2555ExcludedDollars?: WholeDollars;
+  readonly gamblingWinningsLine8bDollars?: WholeDollars;
   readonly earnedIncomeDollars?: WholeDollars;
   readonly roundingMode?: RoundingMode;
   readonly maxIterations?: number;
@@ -131,6 +132,7 @@ export function computePass3DeductionsTier1(
     magiDollars,
     scheduleC,
     form2555ExcludedDollars = ZERO_DOLLARS,
+    gamblingWinningsLine8bDollars = ZERO_DOLLARS,
     earnedIncomeDollars,
     roundingMode = DEFAULT_ROUNDING_MODE,
     maxIterations = PASS3_DEFAULT_MAX_ITERATIONS,
@@ -206,7 +208,8 @@ export function computePass3DeductionsTier1(
       taxableIncomeBeforeItemized,
       form2555ExcludedDollars,
       undefined,
-      roundingMode
+      roundingMode,
+      gamblingWinningsLine8bDollars
     );
 
     const standardTotal = addDollars(standardDeductionDollars, nonItemizerCharitableIfStandard);

@@ -105,6 +105,15 @@ export const SCHEDULE_A_2026: ScheduleARules = {
     QSS: { value: wholeDollars(768_700), authority: sec68ThresholdAuthority },
     MFS: { value: wholeDollars(384_350), authority: sec68ThresholdAuthority },
   },
+  gamblingLossCapRateBps: {
+    value: rateBps(9_000),
+    authority: auth2026({
+      citation: 'P.L. 119-21 § 70114(a); IRC § 165(d) (TY 2026 90% wagering loss cap up to winnings)',
+      sourceId: 'pl-119-21-obbba',
+      status: 'STATUTORY_FINAL',
+      irsFormLine: 'Schedule A Line 16',
+    }),
+  },
 };
 
 const senior2026Authority = auth2026({

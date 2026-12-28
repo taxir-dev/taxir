@@ -303,43 +303,55 @@ export function assessIntake(
     );
   }
 
-  // 6. Earned Income Credit (Schedule EIC) -> ERR_EIC_ELIGIBLE_UNSUPPORTED
-  const canEvaluateEitc =
-    signals.filingStatus !== 'MFS' &&
-    signals.hasForeignEarnedIncomeOrPresence !== true &&
-    signals.canBeClaimedAsDependent !== true;
+  // 6. Earned Income Credit (Schedule EIC — SUPPORTED in Wave 3)
+  // Only prior EITC disallowance requiring Form 8862 and combat-pay election remain gated.
+  if (
+    signals.hasPriorEitcDisallowanceForm8862 === true ||
+    signals.electsCombatPayForEitc === true
+  ) {
+    addBlockedForm(
+      'SCH_EIC',
+      'ERR_EIC_ELIGIBLE_UNSUPPORTED',
+      'Prior EITC disallowance requiring Form 8862 and nontaxable combat-pay elections remain out of scope.',
+      ruleset.eitcSchedule.investmentIncomeLimitDollars.authority
+    );
+  } else {
+    const canEvaluateEitc =
+      signals.filingStatus !== 'MFS' &&
+      signals.hasForeignEarnedIncomeOrPresence !== true &&
+      signals.canBeClaimedAsDependent !== true;
 
-  if (canEvaluateEitc) {
-    let eitcTriggered = signals.potentiallyEitcEligible === true;
+    if (canEvaluateEitc) {
+      let eitcTriggered = signals.potentiallyEitcEligible === true;
 
-    if (!eitcTriggered && signals.earnedIncomeUsd !== undefined && signals.earnedIncomeUsd > 0) {
-      const childCount =
-        signals.qualifyingChildrenCount ??
-        (signals.hasQualifyingChildrenOrDependents === true ? 1 : 0);
-      const bucket = Math.min(3, Math.max(0, childCount)) as 0 | 1 | 2 | 3;
-      const maxAgi =
-        signals.filingStatus === 'MFJ'
-          ? ruleset.scopeGates.eitc.maxAgiMfjDollars.value[bucket]
-          : ruleset.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.value[bucket];
-      const maxInv = ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value;
-      const agiUsd = signals.approximateAgiUsd ?? signals.earnedIncomeUsd;
-      const invUsd = signals.investmentIncomeUsd ?? 0;
-      const ageOk =
-        bucket > 0 ||
-        isEitcChildlessAgeEligible(signals.ageBand, signals.spouseAgeBand, signals.filingStatus);
+      if (!eitcTriggered && signals.earnedIncomeUsd !== undefined && signals.earnedIncomeUsd > 0) {
+        const childCount =
+          signals.qualifyingChildrenCount ??
+          (signals.hasQualifyingChildrenOrDependents === true ? 1 : 0);
+        const bucket = Math.min(3, Math.max(0, childCount)) as 0 | 1 | 2 | 3;
+        const maxAgi =
+          signals.filingStatus === 'MFJ'
+            ? ruleset.scopeGates.eitc.maxAgiMfjDollars.value[bucket]
+            : ruleset.scopeGates.eitc.maxAgiSingleOrHohOrQssDollars.value[bucket];
+        const maxInv = ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value;
+        const agiUsd = signals.approximateAgiUsd ?? signals.earnedIncomeUsd;
+        const invUsd = signals.investmentIncomeUsd ?? 0;
+        const ageOk =
+          bucket > 0 ||
+          isEitcChildlessAgeEligible(signals.ageBand, signals.spouseAgeBand, signals.filingStatus);
 
-      if (ageOk && invUsd <= maxInv && agiUsd <= maxAgi) {
-        eitcTriggered = true;
+        if (ageOk && invUsd <= maxInv && agiUsd <= maxAgi) {
+          eitcTriggered = true;
+        }
       }
-    }
 
-    if (eitcTriggered) {
-      addBlockedForm(
-        'SCH_EIC',
-        'ERR_EIC_ELIGIBLE_UNSUPPORTED',
-        'Earned Income Credit (Form 1040 Line 27 / Schedule EIC) eligibility detected and is out of V1 scope.',
-        ruleset.scopeGates.eitc.investmentIncomeLimitDollars.authority
-      );
+      if (eitcTriggered) {
+        addRequiredForm(
+          'SCH_EIC',
+          'Schedule EIC / Form 1040 Line 27 computes the Earned Income Credit (IRC § 32).',
+          getFormAuthority(taxYear, 'SCH_EIC')
+        );
+      }
     }
   }
 
@@ -420,20 +432,53 @@ export function assessIntake(
     signals.hasGamblingW2G === true ||
     signals.hasOtherIncomeSch1Line8z === true
   ) {
-    addBlockedForm(
+    addRequiredForm(
       'SCH_1',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Unsupported Schedule 1 income or adjustment item (e.g., 1098-E student loan interest, 1099-G unemployment or state refund, educator expenses, deductible IRA, W-2G gambling, or Line 8z other income) is hard-stopped until Wave 3.',
+      'Schedule 1 reports 1099-G refunds/unemployment, W-2G gambling, Line 8z other income, educator expenses, deductible Traditional IRA, and 1098-E student loan interest.',
       getFormAuthority(taxYear, 'SCH_1')
     );
   }
 
+  if (signals.hasUnemployment1099G === true || signals.hasStateTaxRefund1099G === true) {
+    addDocument(
+      '1099_G',
+      true,
+      ['SCH_1', 'F1040'],
+      'Form 1099-G for unemployment compensation, state/local tax refunds, and Box 4 federal withholding.',
+      makeFormLineAuthority(taxYear, 'IRC § 85, § 111; Form 1099-G', 'Schedule 1 Lines 1 & 7', 'form1040')
+    );
+  }
+
+  if (signals.hasGamblingW2G === true) {
+    addDocument(
+      'W2_G',
+      true,
+      ['SCH_1', 'F1040'],
+      'Form W-2G for gambling winnings and Box 4 federal withholding.',
+      makeFormLineAuthority(taxYear, 'IRC § 61(a), § 165(d); Form W-2G', 'Schedule 1 Line 8b', 'form1040')
+    );
+  }
+
+  if (signals.hasStudentLoanInterest1098E === true) {
+    addDocument(
+      '1098_E',
+      true,
+      ['SCH_1'],
+      'Form 1098-E student loan interest statement for Schedule 1 Line 21.',
+      ruleset.schedule1Common.studentLoanInterest.maxDeductionDollars.authority
+    );
+  }
+
   if (signals.claimsSaversCredit8880 === true) {
-    addBlockedForm(
+    addRequiredForm(
       'F8880',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      "Saver's Credit (Form 8880) is hard-stopped until Wave 3.",
+      "Form 8880 computes the Saver's Credit (IRC § 25B) flowing to Schedule 3 Line 4.",
       getFormAuthority(taxYear, 'F8880')
+    );
+    addRequiredForm(
+      'SCH_3',
+      "Schedule 3 Line 4 carries the nonrefundable Saver's Credit from Form 8880.",
+      getFormAuthority(taxYear, 'SCH_3')
     );
   }
 
@@ -788,16 +833,27 @@ export function buildTier0FormTriggers(
       authorityRef: ruleset.scopeGates.kiddieTaxUnearnedIncomeThresholdDollars.authority,
     },
     {
+      triggerId: 'wave3_sch_eic',
+      formId: 'SCH_EIC',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        'potentiallyEitcEligible === true',
+        `filingStatus !== 'MFS' && !hasForeignEarnedIncomeOrPresence && !canBeClaimedAsDependent && earnedIncomeUsd > 0 && investmentIncomeUsd <= ${ruleset.eitcSchedule.investmentIncomeLimitDollars.value} && agi <= eitcMaxAgi`,
+      ],
+      reason: 'Schedule EIC / Form 1040 Line 27 computes the Earned Income Credit (IRC § 32).',
+      authorityRef: getFormAuthority(taxYear, 'SCH_EIC'),
+    },
+    {
       triggerId: 'gate_eitc_eligible',
       formId: 'SCH_EIC',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_EIC_ELIGIBLE_UNSUPPORTED',
       signalPredicates: [
-        'potentiallyEitcEligible === true',
-        `filingStatus !== 'MFS' && !hasForeignEarnedIncomeOrPresence && !canBeClaimedAsDependent && earnedIncomeUsd > 0 && investmentIncomeUsd <= ${ruleset.scopeGates.eitc.investmentIncomeLimitDollars.value} && agi <= eitcMaxAgi`,
+        'hasPriorEitcDisallowanceForm8862 === true',
+        'electsCombatPayForEitc === true',
       ],
-      reason: 'Potentially EITC-eligible returns are hard-stopped so filers do not forfeit Schedule EIC.',
-      authorityRef: ruleset.scopeGates.eitc.investmentIncomeLimitDollars.authority,
+      reason: 'Prior EITC disallowance requiring Form 8862 and nontaxable combat-pay elections remain out of scope.',
+      authorityRef: ruleset.eitcSchedule.investmentIncomeLimitDollars.authority,
     },
     {
       triggerId: 'gate_aca_8962',
@@ -847,12 +903,11 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
     },
     {
-      triggerId: 'wave0_f8880_savers_credit',
+      triggerId: 'wave3_f8880_savers_credit',
       formId: 'F8880',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: ['claimsSaversCredit8880 === true'],
-      reason: "Saver's Credit (Form 8880) is hard-stopped until Wave 3.",
+      reason: "Form 8880 computes the Saver's Credit (IRC § 25B) flowing to Schedule 3 Line 4.",
       authorityRef: getFormAuthority(taxYear, 'F8880'),
     },
     {
@@ -883,10 +938,9 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'F3800'),
     },
     {
-      triggerId: 'wave0_sch1_unsupported_items',
+      triggerId: 'wave3_sch1_common_items',
       formId: 'SCH_1',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: [
         'hasStudentLoanInterest1098E === true',
         'hasUnemployment1099G === true',
@@ -896,7 +950,7 @@ export function buildTier0FormTriggers(
         'hasGamblingW2G === true',
         'hasOtherIncomeSch1Line8z === true',
       ],
-      reason: 'Unsupported Schedule 1 lines (1098-E, 1099-G, educator, deductible IRA, W-2G, Line 8z) are hard-stopped until Wave 3.',
+      reason: 'Schedule 1 reports 1099-G refunds/unemployment, W-2G gambling, Line 8z other income, educator expenses, deductible Traditional IRA, and 1098-E student loan interest.',
       authorityRef: getFormAuthority(taxYear, 'SCH_1'),
     },
     {

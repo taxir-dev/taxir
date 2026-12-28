@@ -1,5 +1,11 @@
 import { rateBps, wholeDollars } from '../../types/index.js';
-import type { Schedule1AParts2To4Rules, SocialSecurityRules } from '../types.js';
+import type {
+  EitcScheduleRules,
+  SaversCredit8880Rules,
+  Schedule1AParts2To4Rules,
+  Schedule1CommonRules,
+  SocialSecurityRules,
+} from '../types.js';
 import { auth2025 } from './authorities.js';
 
 const ssAuth2025 = (irsFormLine: string) =>
@@ -119,5 +125,181 @@ export const SCHEDULE_1A_PARTS_2_TO_4_2025: Schedule1AParts2To4Rules = {
     },
     phaseoutIncrementDollars: { value: wholeDollars(1_000), authority: carLoanAuth2025 },
     phaseoutReductionPerIncrementDollars: { value: wholeDollars(200), authority: carLoanAuth2025 },
+  },
+};
+
+const educatorAuth2025 = auth2025({
+  citation: 'Rev. Proc. 2024-40 § 2.13; IRC § 62(a)(2)(D)',
+  sourceId: 'rev-proc-2024-40',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Schedule 1 Line 11',
+});
+
+const iraAuth2025 = auth2025({
+  citation: 'IRS Notice 2024-80; IRC § 219(g)',
+  sourceId: 'irs-notice-2024-80',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Schedule 1 Line 20',
+});
+
+const sliAuth2025 = auth2025({
+  citation: 'Rev. Proc. 2024-40 § 2.30; IRC § 221',
+  sourceId: 'rev-proc-2024-40',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Schedule 1 Line 21',
+});
+
+export const SCHEDULE_1_COMMON_2025: Schedule1CommonRules = {
+  educatorExpenseMaxPerPersonDollars: { value: wholeDollars(300), authority: educatorAuth2025 },
+  traditionalIra: {
+    singleOrHohOrMfsApartStartDollars: { value: wholeDollars(79_000), authority: iraAuth2025 },
+    singleOrHohOrMfsApartEndDollars: { value: wholeDollars(89_000), authority: iraAuth2025 },
+    mfjOrQssCoveredStartDollars: { value: wholeDollars(126_000), authority: iraAuth2025 },
+    mfjOrQssCoveredEndDollars: { value: wholeDollars(146_000), authority: iraAuth2025 },
+    mfjNonCoveredWithCoveredSpouseStartDollars: { value: wholeDollars(236_000), authority: iraAuth2025 },
+    mfjNonCoveredWithCoveredSpouseEndDollars: { value: wholeDollars(246_000), authority: iraAuth2025 },
+    mfsLivedTogetherStartDollars: { value: wholeDollars(0), authority: iraAuth2025 },
+    mfsLivedTogetherEndDollars: { value: wholeDollars(10_000), authority: iraAuth2025 },
+    partialPhaseoutRoundingStepDollars: { value: wholeDollars(10), authority: iraAuth2025 },
+    partialPhaseoutMinimumDollars: { value: wholeDollars(200), authority: iraAuth2025 },
+  },
+  studentLoanInterest: {
+    maxDeductionDollars: { value: wholeDollars(2_500), authority: sliAuth2025 },
+    phaseoutStartByStatus: {
+      SINGLE: { value: wholeDollars(85_000), authority: sliAuth2025 },
+      HOH: { value: wholeDollars(85_000), authority: sliAuth2025 },
+      QSS: { value: wholeDollars(85_000), authority: sliAuth2025 },
+      MFJ: { value: wholeDollars(170_000), authority: sliAuth2025 },
+      MFS: { value: null, authority: sliAuth2025 },
+    },
+    phaseoutWidthByStatus: {
+      SINGLE: { value: wholeDollars(15_000), authority: sliAuth2025 },
+      HOH: { value: wholeDollars(15_000), authority: sliAuth2025 },
+      QSS: { value: wholeDollars(15_000), authority: sliAuth2025 },
+      MFJ: { value: wholeDollars(30_000), authority: sliAuth2025 },
+      MFS: { value: null, authority: sliAuth2025 },
+    },
+  },
+};
+
+const saversAuth2025 = auth2025({
+  citation: 'IRS Notice 2024-80; IRC § 25B',
+  sourceId: 'irs-notice-2024-80',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 8880 / Schedule 3 Line 4',
+});
+
+export const SAVERS_CREDIT_8880_2025: SaversCredit8880Rules = {
+  maxEligibleContributionPerPersonDollars: { value: wholeDollars(2_000), authority: saversAuth2025 },
+  rate50Bps: { value: rateBps(5_000), authority: saversAuth2025 },
+  rate20Bps: { value: rateBps(2_000), authority: saversAuth2025 },
+  rate10Bps: { value: rateBps(1_000), authority: saversAuth2025 },
+  agiThresholdsByStatus: {
+    MFJ: {
+      value: {
+        rate50MaxDollars: wholeDollars(47_500),
+        rate20MaxDollars: wholeDollars(51_000),
+        rate10MaxDollars: wholeDollars(79_000),
+      },
+      authority: saversAuth2025,
+    },
+    HOH: {
+      value: {
+        rate50MaxDollars: wholeDollars(35_625),
+        rate20MaxDollars: wholeDollars(38_250),
+        rate10MaxDollars: wholeDollars(59_250),
+      },
+      authority: saversAuth2025,
+    },
+    SINGLE: {
+      value: {
+        rate50MaxDollars: wholeDollars(23_750),
+        rate20MaxDollars: wholeDollars(25_500),
+        rate10MaxDollars: wholeDollars(39_500),
+      },
+      authority: saversAuth2025,
+    },
+    MFS: {
+      value: {
+        rate50MaxDollars: wholeDollars(23_750),
+        rate20MaxDollars: wholeDollars(25_500),
+        rate10MaxDollars: wholeDollars(39_500),
+      },
+      authority: saversAuth2025,
+    },
+    QSS: {
+      value: {
+        rate50MaxDollars: wholeDollars(23_750),
+        rate20MaxDollars: wholeDollars(25_500),
+        rate10MaxDollars: wholeDollars(39_500),
+      },
+      authority: saversAuth2025,
+    },
+  },
+};
+
+const eicAuth2025 = auth2025({
+  citation: 'Rev. Proc. 2024-40 § 2.06; IRC § 32',
+  sourceId: 'rev-proc-2024-40',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Schedule EIC / Form 1040 Line 27',
+});
+
+export const EITC_SCHEDULE_2025: EitcScheduleRules = {
+  tableBracketStepDollars: { value: wholeDollars(50), authority: eicAuth2025 },
+  investmentIncomeLimitDollars: { value: wholeDollars(11_950), authority: eicAuth2025 },
+  byQualifyingChildren: {
+    0: {
+      value: {
+        phaseInRateBps: rateBps(765),
+        phaseOutRateBps: rateBps(765),
+        earnedIncomeAmountDollars: wholeDollars(8_490),
+        maxCreditDollars: wholeDollars(649),
+        phaseoutStartSingleOrHohOrQssDollars: wholeDollars(10_620),
+        phaseoutStartMfjDollars: wholeDollars(17_730),
+        completedPhaseoutSingleOrHohOrQssDollars: wholeDollars(19_104),
+        completedPhaseoutMfjDollars: wholeDollars(26_214),
+      },
+      authority: eicAuth2025,
+    },
+    1: {
+      value: {
+        phaseInRateBps: rateBps(3_400),
+        phaseOutRateBps: rateBps(1_598),
+        earnedIncomeAmountDollars: wholeDollars(12_730),
+        maxCreditDollars: wholeDollars(4_328),
+        phaseoutStartSingleOrHohOrQssDollars: wholeDollars(23_350),
+        phaseoutStartMfjDollars: wholeDollars(30_470),
+        completedPhaseoutSingleOrHohOrQssDollars: wholeDollars(50_434),
+        completedPhaseoutMfjDollars: wholeDollars(57_554),
+      },
+      authority: eicAuth2025,
+    },
+    2: {
+      value: {
+        phaseInRateBps: rateBps(4_000),
+        phaseOutRateBps: rateBps(2_106),
+        earnedIncomeAmountDollars: wholeDollars(17_880),
+        maxCreditDollars: wholeDollars(7_152),
+        phaseoutStartSingleOrHohOrQssDollars: wholeDollars(23_350),
+        phaseoutStartMfjDollars: wholeDollars(30_470),
+        completedPhaseoutSingleOrHohOrQssDollars: wholeDollars(57_310),
+        completedPhaseoutMfjDollars: wholeDollars(64_430),
+      },
+      authority: eicAuth2025,
+    },
+    3: {
+      value: {
+        phaseInRateBps: rateBps(4_500),
+        phaseOutRateBps: rateBps(2_106),
+        earnedIncomeAmountDollars: wholeDollars(17_880),
+        maxCreditDollars: wholeDollars(8_046),
+        phaseoutStartSingleOrHohOrQssDollars: wholeDollars(23_350),
+        phaseoutStartMfjDollars: wholeDollars(30_470),
+        completedPhaseoutSingleOrHohOrQssDollars: wholeDollars(61_555),
+        completedPhaseoutMfjDollars: wholeDollars(68_675),
+      },
+      authority: eicAuth2025,
+    },
   },
 };

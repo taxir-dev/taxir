@@ -739,61 +739,64 @@ export async function runTier01MutationAudit(
     );
   }
 
-  // M17: @taxir/lint EITC investment income ceiling (> vs >=)
+  // M17: @taxir/calc Schedule EIC investment income ceiling (> vs >=)
   {
     const mod = await importMutatedDistModule<{
-      evaluateScopeGates: (input: TaxIRReturnInput) => Array<{ code: string }>;
+      computeScheduleEicTier4: (params: {
+        input: TaxIRReturnInput;
+        earnedIncomeDollars: WholeDollars;
+        agiDollars: WholeDollars;
+        investmentIncomeDollars: WholeDollars;
+      }) => { creditDollars: WholeDollars };
     }>(
-      '@taxir/lint',
-      './rules/scope-gate.js',
-      'incomeSummary.eitcInvestmentIncomeDollars > eitc.investmentIncomeLimitDollars.value',
-      'incomeSummary.eitcInvestmentIncomeDollars >= eitc.investmentIncomeLimitDollars.value'
+      '@taxir/calc',
+      './forms/sch-eic.js',
+      'eitcInvestmentIncomeDollars > eitcRules.investmentIncomeLimitDollars.value',
+      'eitcInvestmentIncomeDollars >= eitcRules.investmentIncomeLimitDollars.value'
     );
-    let lintKill: string | null = null;
-    for (const c of ALL_STRATUM_6_CASES) {
-      const codes = mod.evaluateScopeGates(c.input).map((f) => f.code);
-      if (!codes.includes(c.expectedHardStopCode)) {
-        lintKill = `${c.id} missing ${c.expectedHardStopCode}`;
-        break;
-      }
-    }
-    if (lintKill === null) {
-      const eitcAtExact12200 = TaxIRReturnInputSchema.parse({
-        taxYear: 2026,
-        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-        income: {
-          w2: [
-            {
-              w2_ref: 'w2_eitc',
-              employer_ref: 'emp_eitc',
-              owner: 'TAXPAYER',
-              box1WagesCents: cents(500_000),
-              box2FedTaxWithheldCents: cents(0),
-              box3SsWagesCents: cents(500_000),
-              box4SsTaxWithheldCents: cents(31_000),
-              box5MedicareWagesCents: cents(500_000),
-              box6MedicareTaxWithheldCents: cents(7_250),
-            },
-          ],
-          interest1099: [
-            {
-              payer_ref: 'bank_eitc',
-              owner: 'TAXPAYER',
-              box1InterestIncomeCents: cents(1_220_000),
-            },
-          ],
-        },
-      });
-      if (!mod.evaluateScopeGates(eitcAtExact12200).some((f) => f.code === 'ERR_EIC_ELIGIBLE_UNSUPPORTED')) {
-        lintKill = 'EITC at exact $12,200 investment income missed ERR_EIC_ELIGIBLE_UNSUPPORTED';
-      }
-    }
+    const eitcAtExact12200 = TaxIRReturnInputSchema.parse({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: 'w2_eitc',
+            employer_ref: 'emp_eitc',
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(500_000),
+            box2FedTaxWithheldCents: cents(0),
+            box3SsWagesCents: cents(500_000),
+            box4SsTaxWithheldCents: cents(31_000),
+            box5MedicareWagesCents: cents(500_000),
+            box6MedicareTaxWithheldCents: cents(7_250),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: 'bank_eitc',
+            owner: 'TAXPAYER',
+            box1InterestIncomeCents: cents(0),
+            box8TaxExemptInterestCents: cents(1_220_000),
+          },
+        ],
+      },
+    });
+    const mutatedRes = mod.computeScheduleEicTier4({
+      input: eitcAtExact12200,
+      earnedIncomeDollars: wholeDollars(5_000),
+      agiDollars: wholeDollars(5_000),
+      investmentIncomeDollars: wholeDollars(12_200),
+    });
+    const calcKill =
+      mutatedRes.creditDollars <= 0
+        ? 'EITC at exact $12,200 investment income disqualified to $0 by mutated >='
+        : null;
     recordResult(
-      'M17-OP-LINT-EITC-INV',
-      'OPERATOR_LINT',
-      'rules/scope-gate.js',
+      'M17-OP-CALC-EITC-INV',
+      'OPERATOR_CALC',
+      'forms/sch-eic.js',
       'Mutate EITC investmentIncomeDollars > limit to >=',
-      () => lintKill
+      () => calcKill
     );
   }
 

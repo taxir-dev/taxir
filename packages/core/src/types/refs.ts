@@ -42,6 +42,15 @@ export type Ssa1099Ref = Brand<string, 'Ssa1099Ref'>;
 /** Opaque identifier uniquely referencing a qualified passenger vehicle (Form 1098-VLI). */
 export type VehicleRef = Brand<string, 'VehicleRef'>;
 
+/** Opaque identifier uniquely referencing a Form 1099-G government payment statement. */
+export type F1099GRef = Brand<string, 'F1099GRef'>;
+
+/** Opaque identifier uniquely referencing a Form W-2G gambling winnings statement. */
+export type W2GRef = Brand<string, 'W2GRef'>;
+
+/** Opaque identifier uniquely referencing a Form 1098-E student loan interest statement. */
+export type F1098ERef = Brand<string, 'F1098ERef'>;
+
 /** Opaque identifier referencing an individual Schedule A Line 8b seller-financed mortgage lender. */
 export type Line8bLenderRef = Brand<string, 'Line8bLenderRef'>;
 
@@ -59,6 +68,9 @@ export type OpaqueRef =
   | F1099RRef
   | Ssa1099Ref
   | VehicleRef
+  | F1099GRef
+  | W2GRef
+  | F1098ERef
   | Line8bLenderRef;
 
 /**
@@ -69,6 +81,9 @@ export const CANONICAL_REF_KEYS = [
   'w2_ref',
   'f1099r_ref',
   'ssa1099_ref',
+  'f1099g_ref',
+  'w2g_ref',
+  'f1098e_ref',
   'vehicle_ref',
   'lot_ref',
   'espp_ref',
@@ -153,6 +168,21 @@ export function ssa1099Ref(value: string): Ssa1099Ref {
 /** Validates and brands a `VehicleRef`. */
 export function vehicleRef(value: string): VehicleRef {
   return makeRef<VehicleRef>(value, 'vehicle_ref');
+}
+
+/** Validates and brands an `F1099GRef`. */
+export function f1099gRef(value: string): F1099GRef {
+  return makeRef<F1099GRef>(value, 'f1099g_ref');
+}
+
+/** Validates and brands a `W2GRef`. */
+export function w2gRef(value: string): W2GRef {
+  return makeRef<W2GRef>(value, 'w2g_ref');
+}
+
+/** Validates and brands an `F1098ERef`. */
+export function f1098eRef(value: string): F1098ERef {
+  return makeRef<F1098ERef>(value, 'f1098e_ref');
 }
 
 /** Validates and brands a `Line8bLenderRef`. */

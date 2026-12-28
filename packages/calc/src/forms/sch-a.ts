@@ -88,7 +88,8 @@ export function computeScheduleATier1(
   taxableIncomeBeforeItemizedDollars: WholeDollars,
   form2555ExcludedDollars: WholeDollars = ZERO_DOLLARS,
   record?: AuditTraceRecorder,
-  roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE
+  roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE,
+  gamblingWinningsLine8bDollars: WholeDollars = ZERO_DOLLARS
 ): ComputedScheduleATier1 {
   const { filingStatus } = input.header;
   const itemized = input.deductions.itemized;
@@ -245,9 +246,25 @@ export function computeScheduleATier1(
     pre2026NonCashUnused
   );
 
-  // 5. Other itemized deductions (Schedule A Line 16)
+  // 5. Other itemized deductions (Schedule A Line 16; IRC § 165(d) gambling loss cap)
+  const rawGamblingLossesCents = itemized?.gamblingLossesCents ?? ZERO_CENTS;
+  const rawGamblingLossesDollars = roundCentsToDollars(rawGamblingLossesCents);
+  const scaledGamblingLossesDollars =
+    rawGamblingLossesDollars > 0
+      ? multiplyDollarsByRateBpsToDollars(
+          rawGamblingLossesDollars,
+          schARules.gamblingLossCapRateBps.value
+        )
+      : ZERO_DOLLARS;
+  const deductibleGamblingLossesDollars = minDollars(
+    scaledGamblingLossesDollars,
+    maxDollars(ZERO_DOLLARS, gamblingWinningsLine8bDollars)
+  );
   const otherItemizedCents = itemized?.otherItemizedDeductionsCents ?? ZERO_CENTS;
-  const otherItemizedDollars = roundCentsToDollars(otherItemizedCents);
+  const otherItemizedDollars = addDollars(
+    roundCentsToDollars(otherItemizedCents),
+    deductibleGamblingLossesDollars
+  );
 
   const otherwiseAllowableItemizedDollars = addDollars(
     deductibleMedicalDollars,
@@ -448,6 +465,7 @@ export function computeScheduleATier1(
     charitableCarryoverPre2026UsedDollars,
     deductibleCharitableDollars,
     charitableCarryforwardDollars,
+    ...(rawGamblingLossesDollars > 0 ? { deductibleGamblingLossesDollars } : {}),
     otherItemizedDollars,
     otherwiseAllowableItemizedDollars,
     sec68ReductionDollars,

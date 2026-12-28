@@ -486,8 +486,13 @@ export function assertAccountingConservation(
     sumCents(input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents))
   );
 
-  if (f.line1aWages !== expected1a || f.line1zTotalWages !== f.line1aWages) {
-    fail(`line1a=${f.line1aWages} / line1z=${f.line1zTotalWages} mismatch expected ${expected1a}`);
+  const expected1z =
+    f.line1aWages +
+    (f.line1bHouseholdWages ?? 0) +
+    (f.line1cTipIncome ?? 0) +
+    (f.line1hOtherEarnedIncome ?? 0);
+  if (f.line1aWages !== expected1a || f.line1zTotalWages !== expected1z) {
+    fail(`line1a=${f.line1aWages} / line1z=${f.line1zTotalWages} mismatch expected ${expected1a} / ${expected1z}`);
   }
   if (f.line2aTaxExemptInterest !== expected2a) {
     fail(`line2a=${f.line2aTaxExemptInterest} mismatch expected ${expected2a}`);
@@ -562,7 +567,10 @@ export function assertAccountingConservation(
     addCents(
       sumCents(input.income.interest1099.map((i) => i.box4FedTaxWithheldCents)),
       sumCents(input.income.dividends1099.map((d) => d.box4FedTaxWithheldCents)),
-      sumCents(input.income.retirement1099R.map((r) => r.box4FedTaxWithheldCents))
+      sumCents(input.income.retirement1099R.map((r) => r.box4FedTaxWithheldCents)),
+      sumCents(input.income.ssa1099.map((s) => s.box6FedTaxWithheldCents)),
+      sumCents(input.income.form1099G.map((g) => g.box4FedTaxWithheldCents)),
+      sumCents(input.income.gamblingW2G.map((g) => g.box4FedTaxWithheldCents))
     )
   );
   const expected25c =
@@ -597,12 +605,15 @@ export function assertAccountingConservation(
   ) {
     fail(`Schedule 3 line15 mismatch`);
   }
-  const expected32 = f.line31Schedule3Line15Payments + (f.line28AdditionalChildTaxCredit ?? 0);
+  const expected32 =
+    f.line31Schedule3Line15Payments +
+    (f.line27EarnedIncomeCredit ?? 0) +
+    (f.line28AdditionalChildTaxCredit ?? 0);
   if (
     f.line31Schedule3Line15Payments !== s3.line15TotalOtherPaymentsDollars ||
     f.line32TotalOtherPayments !== expected32
   ) {
-    fail(`line31/line32 mismatch Schedule 3 line15 + line28 ACTC`);
+    fail(`line31/line32 mismatch Schedule 3 line15 + line27 EIC + line28 ACTC`);
   }
 
   const expected33 = f.line25dTotalWithheld + f.line26EstimatedTaxPayments + f.line32TotalOtherPayments;

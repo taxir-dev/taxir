@@ -34,7 +34,6 @@ import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, aggregateCentsForLine } from '../engine/rounding.js';
 import {
-  computeForm2555Line45ExclusionDollars,
   computeForm2555NiitMagiAddBackDollars,
   computeForm2555Tier3,
 } from './f2555.js';
@@ -43,9 +42,9 @@ import { computeForm8995Tier1 } from './f8995.js';
 import { computePass1Baseline, type ComputedPass1Baseline } from './pass1-baseline.js';
 import { computePass3DeductionsTier1 } from './pass3-deductions.js';
 import { computeBasicNetInvestmentIncomeDollars } from './sch-a.js';
+import { computePass1PostScheduleESequence } from './sch1-adjustments.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleETier2 } from './sch-e.js';
-import { computeSocialSecurityTier4 } from './social-security.js';
 
 /** Input parameters for `computeForm8960Tier2`. */
 export interface Form8960Tier2Params {
@@ -123,46 +122,16 @@ export function computeTier2BaselineIncomeSnapshot(
       ? overrideNetScheduleEDollars
       : form8582.netPassiveRentalAndRoyaltiesForNiitDollars;
 
-  const sch1Line10 = addDollars(
-    pass1.schedule1Line3BusinessIncomeDollars,
-    netScheduleELine5Dollars,
-    pass1.schedule1Line8dForeignExclusionDollars,
-    pass1.schedule1Line8fTaxableHsaDollars,
-    pass1.schedule1Line8kStockOptionsDollars
-  );
-  const eligibleSsAdjustments = addDollars(
-    pass1.schedule1Line13HsaDeductionDollars,
-    pass1.schedule1Line15HalfSeDeductionDollars,
-    pass1.schedule1Line16SepDeductionDollars,
-    pass1.schedule1Line17SehiDeductionDollars,
-    pass1.schedule1Line18EarlyWithdrawalPenaltyDollars
-  );
-  const socialSecurityResult = computeSocialSecurityTier4({
+  const postSchE = computePass1PostScheduleESequence({
     input,
     ruleset,
     roundingMode,
-    line1zTotalWagesDollars: pass1.line1zTotalWagesDollars,
-    line2aTaxExemptInterestDollars: pass1.line2aTaxExemptInterestDollars,
-    line2bTaxableInterestDollars: pass1.line2bTaxableInterestDollars,
-    line3bOrdinaryDividendsDollars: pass1.line3bOrdinaryDividendsDollars,
-    line4bTaxableIraDistributionsDollars: pass1.line4bTaxableIraDistributionsDollars,
-    line5bTaxablePensionsAnnuitiesDollars: pass1.line5bTaxablePensionsAnnuitiesDollars,
-    line7aCapitalGainDistributionsDollars: pass1.line7aCapitalGainOrLossDollars,
-    line8AdditionalIncomeDollars: sch1Line10,
-    form2555Line45ExclusionDollars: computeForm2555Line45ExclusionDollars(pass1.form2555),
-    eligibleAdjustmentsExcludingHousingDollars: eligibleSsAdjustments,
+    pass1,
+    netScheduleELine5Dollars,
   });
 
-  const line9TotalIncomeDollars = addDollars(
-    pass1.totalIncomeBeforeScheduleEDollars,
-    netScheduleELine5Dollars,
-    socialSecurityResult.line6bTaxableSocialSecurityDollars
-  );
-  const agiDollars = addDollars(
-    pass1.preScheduleEAgiDollars,
-    netScheduleELine5Dollars,
-    socialSecurityResult.line6bTaxableSocialSecurityDollars
-  );
+  const line9TotalIncomeDollars = postSchE.line9TotalIncomeDollars;
+  const agiDollars = postSchE.agiDollars;
   const form2555ExcludedDollars = pass1.form2555.totalNetExcludedForMagiAndFeitwDollars;
   const magiWithForm2555AddBackDollars = addDollars(agiDollars, form2555ExcludedDollars);
 
@@ -173,6 +142,7 @@ export function computeTier2BaselineIncomeSnapshot(
     magiDollars: magiWithForm2555AddBackDollars,
     scheduleC: pass1.scheduleC,
     form2555ExcludedDollars,
+    gamblingWinningsLine8bDollars: pass1.schedule1Line8bGamblingIncomeDollars,
     earnedIncomeDollars: pass1.dependentEarnedIncomeDollars,
     roundingMode,
     computeQbiDeduction: (tiBeforeQbi) =>
@@ -202,8 +172,8 @@ export function computeTier2BaselineIncomeSnapshot(
     line3bOrdinaryDividendsDollars: pass1.line3bOrdinaryDividendsDollars,
     line4aIraDistributionsDollars: pass1.line4aIraDistributionsDollars,
     line4bTaxableIraDistributionsDollars: pass1.line4bTaxableIraDistributionsDollars,
-    line6aSocialSecurityBenefitsDollars: socialSecurityResult.line6aSocialSecurityBenefitsDollars,
-    line6bTaxableSocialSecurityDollars: socialSecurityResult.line6bTaxableSocialSecurityDollars,
+    line6aSocialSecurityBenefitsDollars: postSchE.line6aSocialSecurityBenefitsDollars,
+    line6bTaxableSocialSecurityDollars: postSchE.line6bTaxableSocialSecurityDollars,
     line7aCapitalGainOrLossDollars,
     line7aDivOnlyDistributionsDollars: pass1.line7aDivOnlyDistributionsDollars,
     line9TotalIncomeDollars,
@@ -211,7 +181,7 @@ export function computeTier2BaselineIncomeSnapshot(
     netPassiveRentalAndRoyaltiesForNiitDollars,
     agiDollars,
     magiWithForm2555AddBackDollars,
-    socialSecurity: socialSecurityResult.summary,
+    socialSecurity: postSchE.socialSecurity,
     scheduleC: pass1.scheduleC,
     scheduleSE: pass1.scheduleSE,
     form8889: pass1.form8889,

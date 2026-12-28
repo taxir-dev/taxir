@@ -1,19 +1,37 @@
 import { TAX_YEAR, type TaxYear } from '@taxir/core';
 import type { BoxCatalogDocType, BoxCatalogEntry } from '../types.js';
 import { F1098_BOX_CATALOG, getForm1098BoxCatalog, getForm1098BoxesByDocType } from './f1098.js';
+import { F1098_E_BOX_CATALOG, get1098EBoxCatalog } from './f1098-e.js';
 import { F1098_VLI_BOX_CATALOG, getForm1098VliBoxCatalog } from './f1098-vli.js';
 import { F1099_B_BOX_CATALOG, get1099BBoxCatalog } from './f1099-b.js';
 import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
+import { F1099_G_BOX_CATALOG, get1099GBoxCatalog } from './f1099-g.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
 import { F3922_BOX_CATALOG, getForm3922BoxCatalog } from './f3922.js';
 import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
 import { SSA_1099_BOX_CATALOG, getSsa1099BoxCatalog } from './ssa-1099.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
+import { getW2GBoxCatalog, W2_G_BOX_CATALOG } from './w2-g.js';
 
 export { W2_BOX_CATALOG, getW2BoxCatalog } from './w2.js';
 export { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 export { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
+export {
+  F1099_G_BOX_CATALOG,
+  get1099GBoxCatalog,
+  type Form1099GBoxCatalogEntry,
+} from './f1099-g.js';
+export {
+  W2_G_BOX_CATALOG,
+  getW2GBoxCatalog,
+  type FormW2GBoxCatalogEntry,
+} from './w2-g.js';
+export {
+  F1098_E_BOX_CATALOG,
+  get1098EBoxCatalog,
+  type Form1098EBoxCatalogEntry,
+} from './f1098-e.js';
 export {
   F1099_R_BOX_CATALOG,
   get1099RBoxCatalog,
@@ -65,6 +83,9 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...getW2BoxCatalog(taxYear),
     ...get1099IntBoxCatalog(taxYear),
     ...get1099DivBoxCatalog(taxYear),
+    ...get1099GBoxCatalog(taxYear),
+    ...getW2GBoxCatalog(taxYear),
+    ...get1098EBoxCatalog(taxYear),
     ...get1099RBoxCatalog(taxYear),
     ...getSsa1099BoxCatalog(taxYear),
     ...getForm1098BoxCatalog(taxYear),
@@ -93,10 +114,13 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
 /** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
 export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SCHEDULE_E_BOX_CATALOG];
 
-/** Default TY 2026 Tier 4 box catalog for SSA-1099 / RRB-1099 Social Security benefits and Form 1098-VLI. */
+/** Default TY 2026 Tier 4 box catalog for SSA-1099, 1098-VLI, 1099-G, W-2G, and 1098-E. */
 export const TIER4_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...SSA_1099_BOX_CATALOG,
   ...F1098_VLI_BOX_CATALOG,
+  ...F1099_G_BOX_CATALOG,
+  ...W2_G_BOX_CATALOG,
+  ...F1098_E_BOX_CATALOG,
 ];
 
 /** Returns catalog entries for a single information return or itemized receipt type. */
@@ -111,6 +135,12 @@ export function getBoxesForDocument(
       return get1099IntBoxCatalog(taxYear);
     case '1099_DIV':
       return get1099DivBoxCatalog(taxYear);
+    case '1099_G':
+      return get1099GBoxCatalog(taxYear);
+    case 'W2_G':
+      return getW2GBoxCatalog(taxYear);
+    case '1098_E':
+      return get1098EBoxCatalog(taxYear);
     case '1099_R':
       return get1099RBoxCatalog(taxYear);
     case 'SSA_1099':

@@ -29,7 +29,10 @@ export type SourceDocumentType =
   | '1099_MISC'
   | '1099_R'
   | 'SSA_1099'
+  | '1099_G'
+  | 'W2_G'
   | '1098'
+  | '1098_E'
   | '1098_VLI'
   | '1098_SA'
   | '5498_SA'
@@ -183,6 +186,8 @@ export interface IntakeSignals {
   readonly hasGamblingW2G?: boolean;
   readonly hasOtherIncomeSch1Line8z?: boolean;
   readonly claimsSaversCredit8880?: boolean;
+  readonly hasPriorEitcDisallowanceForm8862?: boolean;
+  readonly electsCombatPayForEitc?: boolean;
   readonly hasForm4797BusinessPropertySale?: boolean;
   readonly hasNoncashCharityOver500Form8283?: boolean;
   readonly hasForm3800GeneralBusinessCredit?: boolean;
@@ -252,7 +257,10 @@ export type BoxCatalogDocType =
   | '1099_DIV'
   | '1099_R'
   | 'SSA_1099'
+  | '1099_G'
+  | 'W2_G'
   | '1098'
+  | '1098_E'
   | '1098_VLI'
   | '1099_B'
   | 'FORM_3922'

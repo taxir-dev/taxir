@@ -8,6 +8,17 @@ import {
   decodePDFRawStream,
 } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
+import { calculateReturn, toForm1040Tier0PdfInput } from '@taxir/calc';
+import {
+  SCHEMA_VERSION,
+  cents,
+  depRef,
+  employerRef,
+  f1099gRef,
+  payerRef,
+  w2Ref,
+  w2gRef,
+} from '@taxir/core';
 import {
   DEFAULT_DRAFT_WATERMARK_TEXT,
   DEFAULT_IDENTITY_SLOT_PLACEHOLDER,
@@ -239,6 +250,89 @@ describe('XFA-safe Form 1040 Tier 0 rendering, formatting, watermarks & slots', 
     setTextFieldValue(form, F1040_2025_LINES.line1a, '999,999,999,999,999', { fontSize: 9 });
 
     expect(() => finalizeXfaSafeForm(form, font)).toThrow(PdfTextOverflowError);
+  });
+
+  it('renders Wave 3 Lines 1b/1c/1h/1z, 8, 10, 20 (Form 8880), 25b (1099-G/W-2G), and 27a (EIC) cleanly', async () => {
+    const computed = calculateReturn({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'HOH',
+        taxpayerAgeBand: '24_to_54',
+        qualifyingChildrenCount: 1,
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(1_800_000),
+            box12: [{ code: 'D', amountCents: cents(100_000) }],
+          },
+        ],
+        form1099G: [
+          {
+            f1099g_ref: f1099gRef('g_1'),
+            payer_ref: payerRef('pay_g'),
+            box1UnemploymentCompensationCents: cents(200_000),
+            box4FedTaxWithheldCents: cents(20_000),
+          },
+        ],
+        gamblingW2G: [
+          {
+            w2g_ref: w2gRef('w2g_1'),
+            payer_ref: payerRef('pay_w'),
+            box1GrossWinningsCents: cents(100_000),
+            box4FedTaxWithheldCents: cents(24_000),
+          },
+        ],
+        otherIncome: {
+          householdEmployeeWagesLine1bCents: cents(50_000),
+          unreportedTipIncomeLine1cCents: cents(30_000),
+          otherEarnedIncomeLine1hCents: cents(40_000),
+        },
+      },
+      adjustments: {
+        educatorExpenses: {
+          taxpayerEducatorExpensesCents: cents(35_000),
+          taxpayerIsEligibleEducatorInd: true,
+        },
+      },
+      dependents: [
+        {
+          dep_ref: depRef('dep_1'),
+          relationshipCd: 'CHILD',
+          ageTierTaxYearEnd: 'under_17',
+          monthsLivedInHome: 12,
+          hasValidWorkSsnInd: true,
+        },
+      ],
+    });
+
+    expect(computed.forms.f1040.line1bHouseholdWages).toBe(500);
+    expect(computed.forms.f1040.line1cTipIncome).toBe(300);
+    expect(computed.forms.f1040.line1hOtherEarnedIncome).toBe(400);
+    expect(computed.forms.f1040.line1zTotalWages).toBe(19_200);
+    expect(computed.forms.f1040.line8AdditionalIncome).toBe(3_000);
+    expect(computed.forms.f1040.line10AdjustmentsToIncome).toBe(350);
+    expect(computed.forms.f1040.line25bWithheld1099).toBe(440);
+    expect(computed.forms.f1040.line27EarnedIncomeCredit).toBeGreaterThan(0);
+
+    const pdfInput = toForm1040Tier0PdfInput(computed);
+    expect(pdfInput.line1bHouseholdWages).toBe(500);
+    expect(pdfInput.line1cTipIncome).toBe(300);
+    expect(pdfInput.line1hOtherEarnedIncome).toBe(400);
+    expect(pdfInput.line27aEarnedIncomeCredit).toBe(computed.forms.f1040.line27EarnedIncomeCredit);
+
+    const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });
+    expect(rendered.pageCount).toBe(2);
+    const page1 = await extractPageTextTokens(rendered.primaryPdfBytes, 0);
+    const page2 = await extractPageTextTokens(rendered.primaryPdfBytes, 1);
+    expect(page1).toContain('19,200');
+    expect(page1).toContain('3,000');
+    expect(page1).toContain('350');
+    expect(page2).toContain('440');
+    expect(page2).toContain(formatWholeDollars(computed.forms.f1040.line27EarnedIncomeCredit!));
   });
 });
 

@@ -36,9 +36,13 @@ import type {
   ComputedForm1116Tier3,
   ComputedForm2555Tier3,
   ComputedForm8606Tier3,
+  ComputedForm8880Tier4,
   ComputedForm8938Tier3,
   ComputedSchedule1ATier4,
+  ComputedScheduleEicTier4,
   ComputedSocialSecuritySummary,
+  ComputedStudentLoanInterestTier4,
+  ComputedTraditionalIraTier4,
 } from './wave4.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
@@ -78,6 +82,9 @@ export interface AuditTraceEntry {
 /** Computed Tier 0 Federal Form 1040 whole-dollar lines. */
 export interface ComputedForm1040Tier0 {
   readonly line1aWages: WholeDollars;
+  readonly line1bHouseholdWages?: WholeDollars;
+  readonly line1cTipIncome?: WholeDollars;
+  readonly line1hOtherEarnedIncome?: WholeDollars;
   readonly line1zTotalWages: WholeDollars;
   readonly line2aTaxExemptInterest: WholeDollars;
   readonly line2bTaxableInterest: WholeDollars;
@@ -115,6 +122,7 @@ export interface ComputedForm1040Tier0 {
   readonly line25cWithheldOther: WholeDollars;
   readonly line25dTotalWithheld: WholeDollars;
   readonly line26EstimatedTaxPayments: WholeDollars;
+  readonly line27EarnedIncomeCredit?: WholeDollars;
   readonly line28AdditionalChildTaxCredit?: WholeDollars;
   readonly line31Schedule3Line15Payments: WholeDollars;
   readonly line32TotalOtherPayments: WholeDollars;
@@ -135,10 +143,11 @@ export interface ComputedScheduleBTier0 {
   readonly partIIIHasForeignTrust: boolean;
 }
 
-/** Computed Tier 0 Schedule 3 summary (FTC, extension payments & Excess SS withholding). */
+/** Computed Tier 0 Schedule 3 summary (FTC, Saver's Credit, extension payments & Excess SS withholding). */
 export interface ComputedSchedule3Tier0 {
   readonly isAttached: boolean;
   readonly line1ForeignTaxCreditDollars?: WholeDollars;
+  readonly line4SaversCreditDollars?: WholeDollars;
   readonly line8TotalNonrefundableCreditsDollars?: WholeDollars;
   readonly line10ExtensionPaymentDollars: WholeDollars;
   readonly line11ExcessSocialSecurityWithheldDollars: WholeDollars;
@@ -209,6 +218,10 @@ export interface ComputedFederalReturn {
     readonly form1116?: ComputedForm1116Tier3;
     readonly form8938?: ComputedForm8938Tier3;
     readonly form8606?: ComputedForm8606Tier3;
+    readonly traditionalIra?: ComputedTraditionalIraTier4;
+    readonly studentLoanInterest?: ComputedStudentLoanInterestTier4;
+    readonly form8880?: ComputedForm8880Tier4;
+    readonly scheduleEic?: ComputedScheduleEicTier4;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -295,6 +308,11 @@ export const OTHER_LINT_CODES = [
   'INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME',
   'WARN_SCH1A_TIPS_SSTB_DISQUALIFIED',
   'WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED',
+  'INFO_SCH_A_GAMBLING_LOSS_CAPPED',
+  'ERR_TRADITIONAL_IRA_EXCESS_CONTRIBUTION',
+  'INFO_TRADITIONAL_IRA_PHASEOUT_APPLIED',
+  'INFO_STUDENT_LOAN_INTEREST_MFS_DISQUALIFIED',
+  'INFO_FORM_8880_DISQUALIFIED_STUDENT_OR_DEPENDENT',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

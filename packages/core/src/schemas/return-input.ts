@@ -6,10 +6,12 @@ import { ProvenanceMapSchema, validateProvenanceAgainstPayload } from './provena
 import {
   AdjustmentsSliceSchema,
   CapitalAssetsSliceSchema,
+  CreditsSliceSchema,
   DeductionsSchema,
   DependentSchema,
   Dividends1099Schema,
   EsppDispositionSchema,
+  Form1099GSchema,
   Form1116SliceSchema,
   Form2555FilingSchema,
   Form4868ExtensionSchema,
@@ -17,8 +19,10 @@ import {
   Form8606FilingSchema,
   Form8938SliceSchema,
   Form8960OptionsSchema,
+  GamblingW2GSchema,
   HeaderSchema,
   Interest1099Schema,
+  OtherIncomeSliceSchema,
   PassiveActivityOptionsSchema,
   PaymentsSchema,
   Retirement1099RSchema,
@@ -60,6 +64,9 @@ export const TaxIRIncomeSchema = z
     dividends1099: z.array(Dividends1099Schema).default([]),
     retirement1099R: z.array(Retirement1099RSchema).default([]),
     ssa1099: z.array(Ssa1099Schema).default([]),
+    form1099G: z.array(Form1099GSchema).default([]),
+    gamblingW2G: z.array(GamblingW2GSchema).default([]),
+    otherIncome: OtherIncomeSliceSchema.optional(),
     scheduleC: z.array(ScheduleCSchema).default([]),
     scheduleERentals: z.array(ScheduleERentalPropertySchema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
@@ -86,6 +93,8 @@ export const TaxIRReturnInputSchema = z
       dividends1099: [],
       retirement1099R: [],
       ssa1099: [],
+      form1099G: [],
+      gamblingW2G: [],
       scheduleC: [],
       scheduleERentals: [],
       esppDispositions: [],
@@ -98,6 +107,7 @@ export const TaxIRReturnInputSchema = z
       nonItemizerCashCharitableContributionsCents: 0 as never,
       qualifyingPublicCharityCashOnlyAttested: false,
     }),
+    credits: CreditsSliceSchema.optional(),
     payments: PaymentsSchema.default({
       estimatedTaxPaymentsCents: 0 as never,
       appliedPriorYearOverpaymentCents: 0 as never,
@@ -250,6 +260,52 @@ export const TaxIRReturnInputSchema = z
           }
         });
       }
+    }
+
+    enforceUniqueRefs(data.income.form1099G, 'f1099g_ref', ['income', 'form1099G'], ctx);
+    enforceUniqueRefs(data.income.gamblingW2G, 'w2g_ref', ['income', 'gamblingW2G'], ctx);
+    if (data.adjustments !== undefined) {
+      enforceUniqueRefs(
+        data.adjustments.studentLoanInterest1098E,
+        'f1098e_ref',
+        ['adjustments', 'studentLoanInterest1098E'],
+        ctx
+      );
+      enforceUniqueRefs(
+        data.adjustments.traditionalIra,
+        'owner',
+        ['adjustments', 'traditionalIra'],
+        ctx
+      );
+    }
+    if (data.header.filingStatus !== 'MFJ') {
+      data.income.form1099G.forEach((entry, index) => {
+        if (entry.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'form1099G', index, 'owner'],
+            message: 'SPOUSE Form 1099-G entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+      data.income.gamblingW2G.forEach((entry, index) => {
+        if (entry.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'gamblingW2G', index, 'owner'],
+            message: 'SPOUSE Form W-2G entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+      data.adjustments?.traditionalIra.forEach((entry, index) => {
+        if (entry.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['adjustments', 'traditionalIra', index, 'owner'],
+            message: 'SPOUSE Traditional IRA entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
     }
 
     if (data.provenance !== undefined) {

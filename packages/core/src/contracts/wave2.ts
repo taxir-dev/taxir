@@ -105,6 +105,7 @@ export interface ComputedScheduleATier1 {
   readonly charitableCarryoverPre2026UsedDollars: WholeDollars;
   readonly deductibleCharitableDollars: WholeDollars;
   readonly charitableCarryforwardDollars: WholeDollars;
+  readonly deductibleGamblingLossesDollars?: WholeDollars;
   readonly otherItemizedDollars: WholeDollars;
   readonly otherwiseAllowableItemizedDollars: WholeDollars;
   readonly sec68ReductionDollars: WholeDollars;
@@ -209,17 +210,24 @@ export interface ComputedEsppSummaryTier1 {
 /** Schedule 1 (Form 1040) additional income & adjustments summary (Tier 1 + Tier 2). */
 export interface ComputedSchedule1Tier1 {
   readonly isAttached: boolean;
+  readonly line1TaxableRefundsDollars?: WholeDollars;
   readonly line3BusinessIncomeOrLossDollars: WholeDollars;
   readonly line5RentalRealEstateRoyaltiesDollars?: WholeDollars;
+  readonly line7UnemploymentCompensationDollars?: WholeDollars;
+  readonly line8bGamblingIncomeDollars?: WholeDollars;
   readonly line8dForeignEarnedIncomeExclusionDollars?: WholeDollars;
   readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
   readonly line8kStockOptionsDollars?: WholeDollars;
+  readonly line8zOtherIncomeDollars?: WholeDollars;
   readonly line10TotalAdditionalIncomeDollars: WholeDollars;
+  readonly line11EducatorExpensesDollars?: WholeDollars;
   readonly line13HsaDeductionDollars: WholeDollars;
   readonly line15DeductiblePartOfSeTaxDollars: WholeDollars;
   readonly line16SepSimpleQualifiedPlansDollars: WholeDollars;
   readonly line17SelfEmployedHealthInsuranceDollars: WholeDollars;
   readonly line18EarlyWithdrawalPenaltyDollars: WholeDollars;
+  readonly line20IraDeductionDollars?: WholeDollars;
+  readonly line21StudentLoanInterestDollars?: WholeDollars;
   readonly line24jForeignHousingDeductionDollars?: WholeDollars;
   readonly line26TotalAdjustmentsDollars: WholeDollars;
 }

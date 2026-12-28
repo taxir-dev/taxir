@@ -18,4 +18,6 @@ export * from './form2555.js';
 export * from './form1116.js';
 export * from './form8938.js';
 export * from './form8606.js';
+export * from './wave3-income.js';
+export * from './credits.js';
 export * from './scope-triggers.js';

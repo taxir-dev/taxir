@@ -11,6 +11,7 @@ import type {
   ComputedForm6251Tier2,
   ComputedForm8582Tier2,
   ComputedForm8606Tier3,
+  ComputedForm8880Tier4,
   ComputedForm8889Tier1,
   ComputedForm8938Tier3,
   ComputedForm8949Tier1,
@@ -28,9 +29,12 @@ import type {
   ComputedScheduleBTier0,
   ComputedScheduleCTier1,
   ComputedScheduleDTier1,
+  ComputedScheduleEicTier4,
   ComputedScheduleETier2,
   ComputedScheduleSETier1,
   ComputedSocialSecuritySummary,
+  ComputedStudentLoanInterestTier4,
+  ComputedTraditionalIraTier4,
   ExcessSsDiagnostic,
   FilingStatus,
   FormId,
@@ -57,6 +61,7 @@ import {
   computeAllDraftHashes,
   getRuleset,
   maxDollars,
+  minCents,
   minDollars,
   subDollars,
 } from '@taxir/core';
@@ -78,6 +83,7 @@ import {
 import { computeForm4868Tier2 } from './f4868.js';
 import { computeForm6251Tier2 } from './f6251.js';
 import { computeForm8582Tier2 } from './f8582.js';
+import { computeForm8880Tier4 } from './f8880.js';
 import { computeForm8938Tier3 } from './f8938.js';
 import { computeForm8959Tier2 } from './f8959.js';
 import { computeForm8960Tier2 } from './f8960.js';
@@ -85,12 +91,13 @@ import { computeForm8995Tier1 } from './f8995.js';
 import { computePass1Baseline } from './pass1-baseline.js';
 import { computePass3DeductionsTier1 } from './pass3-deductions.js';
 import { computeQdcgtw } from './qdcgtw.js';
+import { computePass1PostScheduleESequence } from './sch1-adjustments.js';
 import { computeSchedule8812Tier1 } from './sch-8812.js';
 import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
 import { computeScheduleDTier1 } from './sch-d.js';
+import { computeEitcInvestmentIncomeDollars, computeScheduleEicTier4 } from './sch-eic.js';
 import { computeScheduleETier2 } from './sch-e.js';
 import { computeSchedule3Tier0 } from './schedule3.js';
-import { computeSocialSecurityTier4 } from './social-security.js';
 
 /** Version stamp emitted in `ComputedFederalReturn.calcVersion` and `draft_hash`. */
 export const CALC_VERSION = '2026.0.0-rc.1' as const;
@@ -106,6 +113,9 @@ interface CalcContext {
 interface CalcWorkingState {
   // Pass 1: Income, Schedule B, 1099-R, Form 8949, Schedule D, Schedule C, Schedule SE, Form 8889, Schedule 1
   line1aWages: WholeDollars;
+  line1bHouseholdWages: WholeDollars;
+  line1cTipIncome: WholeDollars;
+  line1hOtherEarnedIncome: WholeDollars;
   line1zTotalWages: WholeDollars;
   line2aTaxExemptInterest: WholeDollars;
   line2bTaxableInterest: WholeDollars;
@@ -137,6 +147,8 @@ interface CalcWorkingState {
   form2555?: ComputedForm2555Tier3;
   form8938?: ComputedForm8938Tier3;
   form8606?: ComputedForm8606Tier3;
+  traditionalIra?: ComputedTraditionalIraTier4;
+  studentLoanInterest?: ComputedStudentLoanInterestTier4;
   netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
 
   // Pass 3: Deductions, Schedule A, Schedule 1-A Part V & QBI (Form 8995 / 8995-A)
@@ -165,6 +177,7 @@ interface CalcWorkingState {
   line24TotalTax: WholeDollars;
   taxComputationMethod: TaxComputationMethod;
   form1116?: ComputedForm1116Tier3;
+  form8880?: ComputedForm8880Tier4;
   schedule8812?: ComputedSchedule8812Tier1;
   schedule2?: ComputedSchedule2Tier1;
   form8959?: ComputedForm8959Tier2;
@@ -172,12 +185,13 @@ interface CalcWorkingState {
   form6251?: ComputedForm6251Tier2;
   form4868?: ComputedForm4868Tier2;
 
-  // Pass 7: Payments, Schedule 3, ACTC Line 28 & Refund / Owed
+  // Pass 7: Payments, Schedule 3, EIC Line 27, ACTC Line 28 & Refund / Owed
   line25aWithheldW2: WholeDollars;
   line25bWithheld1099: WholeDollars;
   line25cWithheldOther: WholeDollars;
   line25dTotalWithheld: WholeDollars;
   line26EstimatedTaxPayments: WholeDollars;
+  line27EarnedIncomeCredit: WholeDollars;
   line28AdditionalChildTaxCredit: WholeDollars;
   line31Schedule3Line15Payments: WholeDollars;
   line32TotalOtherPayments: WholeDollars;
@@ -186,6 +200,7 @@ interface CalcWorkingState {
   line35aRefunded: WholeDollars;
   line37AmountYouOwe: WholeDollars;
   schedule3?: ComputedSchedule3Tier0;
+  scheduleEic?: ComputedScheduleEicTier4;
   excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
 }
 
@@ -205,6 +220,9 @@ export interface Form1040Tier0PdfMappedInput {
   readonly spouseAge65OrOlder?: boolean;
   readonly spouseIsBlind?: boolean;
   readonly line1aWages: number;
+  readonly line1bHouseholdWages?: number;
+  readonly line1cTipIncome?: number;
+  readonly line1hOtherEarnedIncome?: number;
   readonly line1zTotalWages: number;
   readonly line2aTaxExemptInterest: number;
   readonly line2bTaxableInterest: number;
@@ -241,6 +259,7 @@ export interface Form1040Tier0PdfMappedInput {
   readonly line25cWithheldOther: number;
   readonly line25dTotalWithheld: number;
   readonly line26EstimatedTaxPayments: number;
+  readonly line27aEarnedIncomeCredit?: number;
   readonly line31Schedule3Line15Payments: number;
   readonly line32TotalOtherPayments: number;
   readonly line33TotalPayments: number;
@@ -308,6 +327,9 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       const line1a = pass1.line1aWagesAgg;
       state.line1aWages = pass1.line1aWagesDollars;
+      state.line1bHouseholdWages = pass1.line1bHouseholdWagesDollars;
+      state.line1cTipIncome = pass1.line1cTipIncomeDollars;
+      state.line1hOtherEarnedIncome = pass1.line1hOtherEarnedIncomeDollars;
       state.line1zTotalWages = pass1.line1zTotalWagesDollars;
 
       const line2a = pass1.line2aTaxExemptInterestAgg;
@@ -365,71 +387,77 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       state.netPassiveRentalAndRoyaltiesForNiitDollars =
         f8582Result.netPassiveRentalAndRoyaltiesForNiitDollars;
 
+      const sch1Line1 = pass1.schedule1Line1TaxableRefundsDollars;
       const sch1Line3 = pass1.schedule1Line3BusinessIncomeDollars;
       const sch1Line5 = f8582Result.netScheduleEToSchedule1Line5Dollars;
+      const sch1Line7 = pass1.schedule1Line7UnemploymentDollars;
+      const sch1Line8b = pass1.schedule1Line8bGamblingIncomeDollars;
       const sch1Line8d = pass1.schedule1Line8dForeignExclusionDollars;
       const sch1Line8f = pass1.schedule1Line8fTaxableHsaDollars;
       const sch1Line8k = pass1.schedule1Line8kStockOptionsDollars;
-      const sch1Line10 = addDollars(sch1Line3, sch1Line5, sch1Line8d, sch1Line8f, sch1Line8k);
+      const sch1Line8z = pass1.schedule1Line8zOtherIncomeDollars;
+      const sch1Line11 = pass1.schedule1Line11EducatorExpensesDollars;
       const sch1Line13 = pass1.schedule1Line13HsaDeductionDollars;
       const sch1Line15 = pass1.schedule1Line15HalfSeDeductionDollars;
       const sch1Line16 = pass1.schedule1Line16SepDeductionDollars;
       const sch1Line17 = pass1.schedule1Line17SehiDeductionDollars;
       const sch1Line18 = pass1.schedule1Line18EarlyWithdrawalPenaltyDollars;
       const sch1Line24j = pass1.schedule1Line24jForeignHousingDeductionDollars;
-      const sch1Line26 = pass1.schedule1Line26TotalAdjustmentsDollars;
+
+      const postSchE = computePass1PostScheduleESequence({
+        input,
+        ruleset,
+        roundingMode,
+        pass1,
+        netScheduleELine5Dollars: sch1Line5,
+        record,
+      });
+      state.socialSecurity = postSchE.socialSecurity;
+      state.line6aSocialSecurityBenefits = postSchE.line6aSocialSecurityBenefitsDollars;
+      state.line6bTaxableSocialSecurity = postSchE.line6bTaxableSocialSecurityDollars;
+      state.traditionalIra = postSchE.traditionalIra;
+      state.studentLoanInterest = postSchE.studentLoanInterest;
+
+      const sch1Line10 = postSchE.schedule1Line10TotalAdditionalIncomeDollars;
+      const sch1Line20 = postSchE.traditionalIra.totalDeductibleIraDollars;
+      const sch1Line21 = postSchE.studentLoanInterest.deductibleInterestDollars;
+      const sch1Line26 = postSchE.schedule1Line26TotalAdjustmentsDollars;
       const sch1Attached =
         pass1.scheduleC.isAttached ||
+        sch1Line1 > 0 ||
         sch1Line5 !== 0 ||
+        sch1Line7 > 0 ||
+        sch1Line8b > 0 ||
         sch1Line8d !== 0 ||
         sch1Line8f > 0 ||
         sch1Line8k > 0 ||
+        sch1Line8z > 0 ||
         sch1Line26 > 0;
 
       state.schedule1 = Object.freeze({
         isAttached: sch1Attached,
+        ...(sch1Line1 > 0 ? { line1TaxableRefundsDollars: sch1Line1 } : {}),
         line3BusinessIncomeOrLossDollars: sch1Line3,
         line5RentalRealEstateRoyaltiesDollars: sch1Line5,
+        ...(sch1Line7 > 0 ? { line7UnemploymentCompensationDollars: sch1Line7 } : {}),
+        ...(sch1Line8b > 0 ? { line8bGamblingIncomeDollars: sch1Line8b } : {}),
         line8dForeignEarnedIncomeExclusionDollars: sch1Line8d,
         line8fTaxableHsaDistributionsDollars: sch1Line8f,
         ...(sch1Line8k > 0 ? { line8kStockOptionsDollars: sch1Line8k } : {}),
+        ...(sch1Line8z > 0 ? { line8zOtherIncomeDollars: sch1Line8z } : {}),
         line10TotalAdditionalIncomeDollars: sch1Line10,
+        ...(sch1Line11 > 0 ? { line11EducatorExpensesDollars: sch1Line11 } : {}),
         line13HsaDeductionDollars: sch1Line13,
         line15DeductiblePartOfSeTaxDollars: sch1Line15,
         line16SepSimpleQualifiedPlansDollars: sch1Line16,
         line17SelfEmployedHealthInsuranceDollars: sch1Line17,
         line18EarlyWithdrawalPenaltyDollars: sch1Line18,
+        ...(sch1Line20 > 0 ? { line20IraDeductionDollars: sch1Line20 } : {}),
+        ...(sch1Line21 > 0 ? { line21StudentLoanInterestDollars: sch1Line21 } : {}),
         line24jForeignHousingDeductionDollars: sch1Line24j,
         line26TotalAdjustmentsDollars: sch1Line26,
       });
       state.line8AdditionalIncome = sch1Line10;
-
-      const eligibleSsAdjustments = addDollars(
-        sch1Line13,
-        sch1Line15,
-        sch1Line16,
-        sch1Line17,
-        sch1Line18
-      );
-      const socialSecurityResult = computeSocialSecurityTier4({
-        input,
-        ruleset,
-        roundingMode,
-        line1zTotalWagesDollars: state.line1zTotalWages,
-        line2aTaxExemptInterestDollars: state.line2aTaxExemptInterest,
-        line2bTaxableInterestDollars: state.line2bTaxableInterest,
-        line3bOrdinaryDividendsDollars: state.line3bOrdinaryDividends,
-        line4bTaxableIraDistributionsDollars: state.line4bTaxableIraDistributions,
-        line5bTaxablePensionsAnnuitiesDollars: state.line5bTaxablePensionsAnnuities,
-        line7aCapitalGainDistributionsDollars: state.line7aCapitalGainDistributions,
-        line8AdditionalIncomeDollars: state.line8AdditionalIncome,
-        form2555Line45ExclusionDollars: computeForm2555Line45ExclusionDollars(pass1.form2555),
-        eligibleAdjustmentsExcludingHousingDollars: eligibleSsAdjustments,
-        record,
-      });
-      state.socialSecurity = socialSecurityResult.summary;
-      state.line6aSocialSecurityBenefits = socialSecurityResult.line6aSocialSecurityBenefitsDollars;
-      state.line6bTaxableSocialSecurity = socialSecurityResult.line6bTaxableSocialSecurityDollars;
 
       const partIIIFbarRequired =
         Boolean(input.scheduleB?.fbarFilingRequiredInd) ||
@@ -461,21 +489,9 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         partIIIHasForeignTrust,
       });
 
-      state.line9TotalIncome = addDollars(
-        state.line1zTotalWages,
-        state.line2bTaxableInterest,
-        state.line3bOrdinaryDividends,
-        state.line4bTaxableIraDistributions,
-        state.line5bTaxablePensionsAnnuities,
-        state.line6bTaxableSocialSecurity,
-        state.line7aCapitalGainDistributions,
-        state.line8AdditionalIncome
-      );
-      state.line10AdjustmentsToIncome = sch1Line26;
-      state.line11AdjustedGrossIncome = subDollars(
-        state.line9TotalIncome,
-        state.line10AdjustmentsToIncome
-      );
+      state.line9TotalIncome = postSchE.line9TotalIncomeDollars;
+      state.line10AdjustmentsToIncome = postSchE.line10AdjustmentsToIncomeDollars;
+      state.line11AdjustedGrossIncome = postSchE.agiDollars;
 
       if (sch1Line18 > 0) {
         record(
@@ -682,6 +698,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         magiDollars: magiWithForm2555AddBack,
         scheduleC: schC,
         form2555ExcludedDollars,
+        gamblingWinningsLine8bDollars: state.schedule1?.line8bGamblingIncomeDollars ?? ZERO_DOLLARS,
         earnedIncomeDollars: dependentEarnedIncome,
         roundingMode,
         computeQbiDeduction: (tiBeforeQbi) =>
@@ -1015,7 +1032,28 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         )
       );
 
-      const regularTaxAfterFtcDollars = maxDollars(
+      const taxLimitBeforeSaversDollars = maxDollars(
+        ZERO_DOLLARS,
+        subDollars(state.line18TaxPlusSchedule2, form1116.schedule3Line1ForeignTaxCreditDollars)
+      );
+
+      const form8880 = computeForm8880Tier4({
+        input,
+        ruleset,
+        roundingMode,
+        agiDollars: state.line11AdjustedGrossIncome,
+        form2555ExcludedDollars: form2555.totalNetExcludedForMagiAndFeitwDollars,
+        taxLimitBeforeSaversDollars,
+        record,
+      });
+      state.form8880 = form8880;
+
+      state.line20Schedule3NonrefundableCredits = addDollars(
+        form1116.schedule3Line1ForeignTaxCreditDollars,
+        form8880.allowableCreditLine12Dollars
+      );
+
+      const regularTaxAfterSch3CreditsDollars = maxDollars(
         ZERO_DOLLARS,
         subDollars(state.line18TaxPlusSchedule2, state.line20Schedule3NonrefundableCredits)
       );
@@ -1025,7 +1063,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         ruleset,
         magiWithForm2555AddBack,
         earnedIncomeForActc,
-        regularTaxAfterFtcDollars,
+        regularTaxAfterSch3CreditsDollars,
         form2555.barsRefundableActc,
         record
       );
@@ -1174,6 +1212,8 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           ...input.income.dividends1099.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.retirement1099R.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.ssa1099.map((slip) => slip.box6FedTaxWithheldCents),
+          ...input.income.form1099G.map((slip) => slip.box4FedTaxWithheldCents),
+          ...input.income.gamblingW2G.map((slip) => slip.box4FedTaxWithheldCents),
         ],
         roundingMode
       );
@@ -1213,20 +1253,58 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         ruleset,
         roundingMode,
       });
-      const line1ForeignTaxCreditDollars = state.line20Schedule3NonrefundableCredits;
+      const line1ForeignTaxCreditDollars =
+        state.form1116!.schedule3Line1ForeignTaxCreditDollars;
+      const line4SaversCreditDollars = state.form8880!.allowableCreditLine12Dollars;
       const line8TotalNonrefundableCreditsDollars = state.line20Schedule3NonrefundableCredits;
       state.schedule3 = Object.freeze({
         ...sch3Result.schedule3,
         isAttached:
           sch3Result.schedule3.isAttached || line8TotalNonrefundableCreditsDollars > 0,
         line1ForeignTaxCreditDollars,
+        ...(line4SaversCreditDollars > 0 ? { line4SaversCreditDollars } : {}),
         line8TotalNonrefundableCreditsDollars,
       });
       state.excessSsDiagnostics = sch3Result.excessSsDiagnostics;
 
+      const w2Box11NonqualifiedDollars = aggregateCentsForLine(
+        input.income.w2.map((w2) => minCents(w2.box1WagesCents, w2.box11NonqualifiedPlansCents)),
+        roundingMode
+      ).outputDollars;
+      const eitcEarnedIncomeDollars = maxDollars(
+        ZERO_DOLLARS,
+        addDollars(
+          subDollars(state.line1zTotalWages, w2Box11NonqualifiedDollars),
+          state.schedule1?.line8kStockOptionsDollars ?? ZERO_DOLLARS,
+          subDollars(
+            state.scheduleC!.totalNetProfitOrLossDollars,
+            state.scheduleSE!.halfSeDeductionDollars
+          )
+        )
+      );
+      const eitcInvestmentIncomeDollars = computeEitcInvestmentIncomeDollars({
+        line2aTaxExemptInterestDollars: state.line2aTaxExemptInterest,
+        line2bTaxableInterestDollars: state.line2bTaxableInterest,
+        line3bOrdinaryDividendsDollars: state.line3bOrdinaryDividends,
+        line7aCapitalGainOrLossDollars: state.line7aCapitalGainDistributions,
+        netPassiveRentalAndRoyaltiesDollars: state.netPassiveRentalAndRoyaltiesForNiitDollars,
+      });
+      const scheduleEic = computeScheduleEicTier4({
+        input,
+        ruleset,
+        earnedIncomeDollars: eitcEarnedIncomeDollars,
+        agiDollars: state.line11AdjustedGrossIncome,
+        investmentIncomeDollars: eitcInvestmentIncomeDollars,
+        form2555: state.form2555,
+        record,
+      });
+      state.scheduleEic = scheduleEic;
+      state.line27EarnedIncomeCredit = scheduleEic.creditDollars;
+
       state.line28AdditionalChildTaxCredit = state.schedule8812!.additionalChildTaxCreditLine28Dollars;
       state.line31Schedule3Line15Payments = sch3Result.schedule3.line15TotalOtherPaymentsDollars;
       state.line32TotalOtherPayments = addDollars(
+        state.line27EarnedIncomeCredit,
         state.line28AdditionalChildTaxCredit,
         state.line31Schedule3Line15Payments
       );
@@ -1239,6 +1317,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const preExtensionPaymentsFor4868 = addDollars(
         state.line25dTotalWithheld,
         state.line26EstimatedTaxPayments,
+        state.line27EarnedIncomeCredit,
         state.line28AdditionalChildTaxCredit,
         sch3Result.schedule3.line11ExcessSocialSecurityWithheldDollars
       );
@@ -1281,6 +1360,8 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             'income.dividends1099[*].box4FedTaxWithheldCents',
             'income.retirement1099R[*].box4FedTaxWithheldCents',
             'income.ssa1099[*].box6FedTaxWithheldCents',
+            'income.form1099G[*].box4FedTaxWithheldCents',
+            'income.gamblingW2G[*].box4FedTaxWithheldCents',
           ],
           formulaId: `aggregate(${roundingMode})`,
           authorityRef: withAuthorityLine(f1040Auth, 'Form 1040 Line 25b'),
@@ -1423,6 +1504,9 @@ export function calculateReturn(
 
   const initialState: CalcWorkingState = {
     line1aWages: ZERO_DOLLARS,
+    line1bHouseholdWages: ZERO_DOLLARS,
+    line1cTipIncome: ZERO_DOLLARS,
+    line1hOtherEarnedIncome: ZERO_DOLLARS,
     line1zTotalWages: ZERO_DOLLARS,
     line2aTaxExemptInterest: ZERO_DOLLARS,
     line2bTaxableInterest: ZERO_DOLLARS,
@@ -1462,6 +1546,7 @@ export function calculateReturn(
     line25cWithheldOther: ZERO_DOLLARS,
     line25dTotalWithheld: ZERO_DOLLARS,
     line26EstimatedTaxPayments: ZERO_DOLLARS,
+    line27EarnedIncomeCredit: ZERO_DOLLARS,
     line28AdditionalChildTaxCredit: ZERO_DOLLARS,
     line31Schedule3Line15Payments: ZERO_DOLLARS,
     line32TotalOtherPayments: ZERO_DOLLARS,
@@ -1481,6 +1566,9 @@ export function calculateReturn(
   const s = dagResult.state;
   const f1040: ComputedForm1040Tier0 = Object.freeze({
     line1aWages: s.line1aWages,
+    ...(s.line1bHouseholdWages > 0 ? { line1bHouseholdWages: s.line1bHouseholdWages } : {}),
+    ...(s.line1cTipIncome > 0 ? { line1cTipIncome: s.line1cTipIncome } : {}),
+    ...(s.line1hOtherEarnedIncome > 0 ? { line1hOtherEarnedIncome: s.line1hOtherEarnedIncome } : {}),
     line1zTotalWages: s.line1zTotalWages,
     line2aTaxExemptInterest: s.line2aTaxExemptInterest,
     line2bTaxableInterest: s.line2bTaxableInterest,
@@ -1522,6 +1610,7 @@ export function calculateReturn(
     line25cWithheldOther: s.line25cWithheldOther,
     line25dTotalWithheld: s.line25dTotalWithheld,
     line26EstimatedTaxPayments: s.line26EstimatedTaxPayments,
+    ...(s.line27EarnedIncomeCredit > 0 ? { line27EarnedIncomeCredit: s.line27EarnedIncomeCredit } : {}),
     line28AdditionalChildTaxCredit: s.line28AdditionalChildTaxCredit,
     line31Schedule3Line15Payments: s.line31Schedule3Line15Payments,
     line32TotalOtherPayments: s.line32TotalOtherPayments,
@@ -1559,6 +1648,10 @@ export function calculateReturn(
   const form8606 = s.form8606!;
   const espp = s.espp!;
   const socialSecurity = s.socialSecurity!;
+  const traditionalIra = s.traditionalIra!;
+  const studentLoanInterest = s.studentLoanInterest!;
+  const form8880 = s.form8880!;
+  const scheduleEic = s.scheduleEic!;
 
   const forms = Object.freeze({
     f1040,
@@ -1590,6 +1683,10 @@ export function calculateReturn(
     ...(espp.isAttached ? { espp } : {}),
     ...(socialSecurity.hasBenefits ? { socialSecurity } : {}),
     ...(s.schedule1A !== undefined ? { schedule1A: s.schedule1A } : {}),
+    ...(traditionalIra.isActive ? { traditionalIra } : {}),
+    ...(studentLoanInterest.isActive ? { studentLoanInterest } : {}),
+    ...(form8880.isAttached || input.credits?.saversCredit8880 !== undefined ? { form8880 } : {}),
+    ...(scheduleEic.creditDollars > 0 ? { scheduleEic } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];
@@ -1625,6 +1722,12 @@ export function calculateReturn(
   }
   if (schedule8812.isAttached) {
     attachedFormsList.push('SCH_8812');
+  }
+  if (form8880.isAttached) {
+    attachedFormsList.push('F8880');
+  }
+  if (scheduleEic.isAttached) {
+    attachedFormsList.push('SCH_EIC');
   }
   if (form8949.isAttached) {
     attachedFormsList.push('F8949');
@@ -1723,6 +1826,13 @@ export function toForm1040Tier0PdfInput(
         }
       : {}),
     line1aWages: f1040.line1aWages,
+    ...(f1040.line1bHouseholdWages !== undefined
+      ? { line1bHouseholdWages: f1040.line1bHouseholdWages }
+      : {}),
+    ...(f1040.line1cTipIncome !== undefined ? { line1cTipIncome: f1040.line1cTipIncome } : {}),
+    ...(f1040.line1hOtherEarnedIncome !== undefined
+      ? { line1hOtherEarnedIncome: f1040.line1hOtherEarnedIncome }
+      : {}),
     line1zTotalWages: f1040.line1zTotalWages,
     line2aTaxExemptInterest: f1040.line2aTaxExemptInterest,
     line2bTaxableInterest: f1040.line2bTaxableInterest,
@@ -1760,6 +1870,9 @@ export function toForm1040Tier0PdfInput(
     line25cWithheldOther: f1040.line25cWithheldOther,
     line25dTotalWithheld: f1040.line25dTotalWithheld,
     line26EstimatedTaxPayments: f1040.line26EstimatedTaxPayments,
+    ...(f1040.line27EarnedIncomeCredit !== undefined
+      ? { line27aEarnedIncomeCredit: f1040.line27EarnedIncomeCredit }
+      : {}),
     line28AdditionalChildTaxCredit: f1040.line28AdditionalChildTaxCredit ?? 0,
     line31Schedule3Line15Payments: f1040.line31Schedule3Line15Payments,
     line32TotalOtherPayments: f1040.line32TotalOtherPayments,

@@ -93,5 +93,14 @@ export const Ssa1099RefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Ssa1
 /** Opaque `vehicle_ref` identifier schema (Form 1098-VLI). */
 export const VehicleRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'VehicleRef'>();
 
+/** Opaque `f1099g_ref` identifier schema (Form 1099-G). */
+export const F1099GRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1099GRef'>();
+
+/** Opaque `w2g_ref` identifier schema (Form W-2G). */
+export const W2GRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'W2GRef'>();
+
+/** Opaque `f1098e_ref` identifier schema (Form 1098-E). */
+export const F1098ERefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1098ERef'>();
+
 /** Opaque `line8b_lender_ref` identifier schema. */
 export const Line8bLenderRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Line8bLenderRef'>();
