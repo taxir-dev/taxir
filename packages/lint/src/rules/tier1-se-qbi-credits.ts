@@ -242,7 +242,10 @@ export function checkQbiAggregationUnsupported(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset
 ): LintFinding | null {
-  if (input.selfEmployment?.electsAggregationScheduleBInd !== true) {
+  if (
+    input.selfEmployment?.electsAggregationScheduleBInd !== true ||
+    (input.qbiAggregations?.length ?? 0) > 0
+  ) {
     return null;
   }
 

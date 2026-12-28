@@ -41,17 +41,26 @@ export function computeBasicNetInvestmentIncomeDollars(
   roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE
 ): WholeDollars {
   const taxableInterestDollars = aggregateCentsForLine(
-    input.income.interest1099.map((slip) =>
-      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-    ),
+    [
+      ...input.income.interest1099.map((slip) =>
+        addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
+      ),
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.interestIncomeCents),
+    ],
     roundingMode
   ).outputDollars;
   const ordinaryDividendsDollars = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+    [
+      ...input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.ordinaryDividendsCents),
+    ],
     roundingMode
   ).outputDollars;
   const qualifiedDividendsDollars = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+    [
+      ...input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.qualifiedDividendsCents),
+    ],
     roundingMode
   ).outputDollars;
   const nonQualifiedOrdinaryDividendsDollars = maxDollars(
@@ -168,7 +177,10 @@ export function computeScheduleATier1(
             : 0n
         )
       : rawMortgageAndPointsCents;
-  const rawInvestmentInterestCents = itemized?.investmentInterestCents ?? ZERO_CENTS;
+  const rawInvestmentInterestCents = addCents(
+    itemized?.investmentInterestCents ?? ZERO_CENTS,
+    ...(input.income.scheduleK1 ?? []).map((k1) => k1.investmentInterestExpenseCents)
+  );
   const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
   const basicNiiDollars =
     rawInvestmentInterestCents > 0
@@ -191,8 +203,18 @@ export function computeScheduleATier1(
       : roundCentsToDollars(mortgageAndPointsCents);
 
   // 4. Gifts to charity (Schedule A Lines 11-14; IRC § 170(b)(1)(I) & § 170(d)(1)(C))
-  const cyCash = roundCentsToDollars(itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS);
-  const cyNonCash = roundCentsToDollars(itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS);
+  const cyCash = roundCentsToDollars(
+    addCents(
+      itemized?.charitableCashCurrentYearCents ?? ZERO_CENTS,
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.cashCharitableContributionsCents)
+    )
+  );
+  const cyNonCash = roundCentsToDollars(
+    addCents(
+      itemized?.charitableNonCashCurrentYearCents ?? ZERO_CENTS,
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.nonCashCharitableContributionsCents)
+    )
+  );
   const cyTotal = addDollars(cyCash, cyNonCash);
   const pre2026CashCo = roundCentsToDollars(
     itemized?.charitableCashPre2026CarryoverCents ?? ZERO_CENTS

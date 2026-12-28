@@ -75,6 +75,12 @@ export type HomeOfficeRef = Brand<string, 'HomeOfficeRef'>;
 /** Opaque identifier uniquely referencing a Form 4797 business property disposition. */
 export type PropDispRef = Brand<string, 'PropDispRef'>;
 
+/** Opaque identifier uniquely referencing a Schedule K-1 (1065 / 1120-S / 1041) statement. */
+export type K1Ref = Brand<string, 'K1Ref'>;
+
+/** Opaque identifier uniquely referencing a Form 8995-A Schedule B QBI aggregation group. */
+export type QbiAggRef = Brand<string, 'QbiAggRef'>;
+
 /** Union of all canonical opaque `*_ref` identifier types. */
 export type OpaqueRef =
   | W2Ref
@@ -99,7 +105,9 @@ export type OpaqueRef =
   | Line8bLenderRef
   | DepAssetRef
   | HomeOfficeRef
-  | PropDispRef;
+  | PropDispRef
+  | K1Ref
+  | QbiAggRef;
 
 /**
  * Deterministic canonicalization key priority for sorting unordered entity/slip arrays.
@@ -120,6 +128,8 @@ export const CANONICAL_REF_KEYS = [
   'dep_asset_ref',
   'home_office_ref',
   'prop_disp_ref',
+  'k1_ref',
+  'qbi_agg_ref',
   'lot_ref',
   'espp_ref',
   'biz_ref',
@@ -258,4 +268,14 @@ export function homeOfficeRef(value: string): HomeOfficeRef {
 /** Validates and brands a `PropDispRef`. */
 export function propDispRef(value: string): PropDispRef {
   return makeRef<PropDispRef>(value, 'prop_disp_ref');
+}
+
+/** Validates and brands a `K1Ref`. */
+export function k1Ref(value: string): K1Ref {
+  return makeRef<K1Ref>(value, 'k1_ref');
+}
+
+/** Validates and brands a `QbiAggRef`. */
+export function qbiAggRef(value: string): QbiAggRef {
+  return makeRef<QbiAggRef>(value, 'qbi_agg_ref');
 }

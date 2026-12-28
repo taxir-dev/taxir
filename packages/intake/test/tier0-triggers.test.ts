@@ -159,7 +159,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-        signals: { hasScheduleK1: true },
+        signals: { hasScheduleK1ExoticEdgeCase: true },
       },
     ];
 

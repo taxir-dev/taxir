@@ -12,6 +12,7 @@ import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
 import { F3922_BOX_CATALOG, getForm3922BoxCatalog } from './f3922.js';
 import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
+import { SCHEDULE_K1_BOX_CATALOG, getScheduleK1BoxCatalog } from './schedule-k1.js';
 import { SSA_1099_BOX_CATALOG, getSsa1099BoxCatalog } from './ssa-1099.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
 import { getW2GBoxCatalog, W2_G_BOX_CATALOG } from './w2-g.js';
@@ -80,6 +81,10 @@ export {
   type ScheduleEBoxDocType,
   type ScheduleEBoxUnitSemantic,
 } from './schedule-e.js';
+export {
+  SCHEDULE_K1_BOX_CATALOG,
+  getScheduleK1BoxCatalog,
+} from './schedule-k1.js';
 
 /** Returns the complete Tier 0 + Tier 1 + Tier 2 + Tier 4 box catalog for `taxYear`. */
 export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogEntry[] {
@@ -99,6 +104,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...get1099BBoxCatalog(taxYear),
     ...getForm3922BoxCatalog(taxYear),
     ...getScheduleEBoxCatalog(taxYear),
+    ...getScheduleK1BoxCatalog(taxYear),
   ];
 }
 
@@ -117,8 +123,11 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F3922_BOX_CATALOG,
 ];
 
-/** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
-export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SCHEDULE_E_BOX_CATALOG];
+/** Default TY 2026 Tier 2 box catalog for Schedule E rentals, Form 8582 PAL, and Schedule K-1 pass-throughs. */
+export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [
+  ...SCHEDULE_E_BOX_CATALOG,
+  ...SCHEDULE_K1_BOX_CATALOG,
+];
 
 /** Default TY 2026 Tier 4 box catalog for SSA-1099, 1098-VLI, 1099-G, W-2G, 1098-E, 1098-T, and 1095-A. */
 export const TIER4_BOX_CATALOG: readonly BoxCatalogEntry[] = [
@@ -170,6 +179,8 @@ export function getBoxesForDocument(
       return get1099BBoxCatalog(taxYear);
     case 'FORM_3922':
       return getForm3922BoxCatalog(taxYear);
+    case 'SCHEDULE_K1':
+      return getScheduleK1BoxCatalog(taxYear);
   }
 }
 

@@ -117,7 +117,8 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     input.form1116?.electDeductionInsteadOfCreditInd !== true &&
     ((input.form1116?.baskets.length ?? 0) > 0 ||
       input.income.interest1099.some((slip) => slip.box6ForeignTaxPaidCents > 0) ||
-      input.income.dividends1099.some((slip) => slip.box7ForeignTaxPaidCents > 0));
+      input.income.dividends1099.some((slip) => slip.box7ForeignTaxPaidCents > 0) ||
+      (input.income.scheduleK1 ?? []).some((k1) => k1.foreignTaxesPaidCents > 0));
 
   const needsSnapshot =
     params.agiDollars === undefined ||
@@ -175,23 +176,31 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       ? pass3.scheduleA.deductibleSaltDollars
       : pass3.line12eDeductionDollars;
 
-  // Form 6251 Line 2g: Specified Private Activity Bond Interest (1099-INT Box 9)
+  // Form 6251 Line 2g: Specified Private Activity Bond Interest (1099-INT Box 9 + Schedule K-1)
   const pabAggregate = aggregateCentsForLine(
-    input.income.interest1099.map((slip) => slip.box9SpecifiedPrivateActivityBondInterestCents),
+    [
+      ...input.income.interest1099.map((slip) => slip.box9SpecifiedPrivateActivityBondInterestCents),
+      ...(input.income.scheduleK1 ?? []).map((k1) => k1.privateActivityBondInterestCents),
+    ],
     roundingMode
   );
   const privateActivityBondInterestDollars = pabAggregate.outputDollars;
 
-  // Other AMT adjustments + optional ISO spread - prior-year tax refund included in income
+  // Other AMT adjustments + K-1 AMT adjustment + optional ISO spread - prior-year tax refund included in income
   const rawOtherAdjDollars = roundCentsToDollars(
     input.amt?.otherAmtAdjustmentsCents ?? ZERO_CENTS
   );
+  const k1AmtAdjDollars = aggregateCentsForLine(
+    (input.income.scheduleK1 ?? []).map((k1) => k1.amtAdjustmentCents),
+    roundingMode
+  ).outputDollars;
   const priorRefundDollars = roundCentsToDollars(
     input.amt?.priorYearTaxRefundIncludedInIncomeCents ?? ZERO_CENTS
   );
   const isoSpreadDollars = roundCentsToDollars(params.isoSpreadCents ?? ZERO_CENTS);
   const otherAmtAdjustmentsDollars = addDollars(
     subDollars(rawOtherAdjDollars, priorRefundDollars),
+    k1AmtAdjDollars,
     isoSpreadDollars
   );
 

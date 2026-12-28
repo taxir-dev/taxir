@@ -302,7 +302,11 @@ export function assessTier1SeQbiCreditsIntake(
   }
 
   if (signals.electsQbiAggregationScheduleB === true) {
-    blockedLintCodes.add('ERR_QBI_AGGREGATION_UNSUPPORTED');
+    addRequired(
+      'F8995A',
+      'Form 8995-A Schedule B trade/business aggregation election requires Form 8995-A and structured qbiAggregations.',
+      ruleset.capabilityManifest.forms.F8995A.authority
+    );
   }
   if (signals.hasAgCoopQbiScheduleD === true) {
     blockedLintCodes.add('ERR_QBI_AG_COOP_UNSUPPORTED');
@@ -516,8 +520,19 @@ export function getTier1SeQbiCreditsMissingInputs(
     });
   }
 
-  if (selfEmployment?.electsAggregationScheduleBInd === true) {
-    activeLintCodes.add('ERR_QBI_AGGREGATION_UNSUPPORTED');
+  if (
+    selfEmployment?.electsAggregationScheduleBInd === true &&
+    asArray(partialReturn.qbiAggregations).length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/qbiAggregations',
+      formId: 'F8995A',
+      required: true,
+      boxRef: 'Form 8995-A Schedule B',
+      reason:
+        'Structured qbiAggregations groups are required when electsAggregationScheduleBInd is true.',
+      authorityRef: ruleset.capabilityManifest.forms.F8995A.authority,
+    });
   }
   if (selfEmployment?.hasAgCoopScheduleDInd === true) {
     activeLintCodes.add('ERR_QBI_AG_COOP_UNSUPPORTED');

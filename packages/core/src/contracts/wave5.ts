@@ -55,6 +55,7 @@ export interface ComputedForm4562Tier5 {
   readonly byBizRef: Readonly<Record<string, WholeDollars>>;
   readonly byRentalRef: Readonly<Record<string, WholeDollars>>;
   readonly homeOfficeDepreciationByBizRef: Readonly<Record<string, WholeDollars>>;
+  readonly k1Sec179AllowedByRef?: Readonly<Record<string, WholeDollars>>;
   readonly assets: readonly ComputedForm4562AssetTier5[];
 }
 

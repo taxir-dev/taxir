@@ -179,6 +179,34 @@ function synthesizePayeeStatementItems(input: TaxIRReturnInput): PayeeStatementS
   return { items, totalTaxesCents, hasSanctionedCountry };
 }
 
+function synthesizeK1ForeignTaxByBasket(input: TaxIRReturnInput): {
+  readonly byBasket: ReadonlyMap<Form1116IncomeCategory, Form1116CountryItem[]>;
+  readonly hasAny: boolean;
+} {
+  const byBasket = new Map<Form1116IncomeCategory, Form1116CountryItem[]>();
+  let hasAny = false;
+  for (const k1 of input.income.scheduleK1 ?? []) {
+    if (k1.foreignTaxesPaidCents <= 0) {
+      continue;
+    }
+    hasAny = true;
+    const countryCd = (k1.foreignCountryCd ?? 'OC').toUpperCase();
+    const sanctioned = isSec901jSanctionedCountry(countryCd);
+    const list = byBasket.get(k1.foreignTaxBasket) ?? [];
+    list.push({
+      foreignCountryCd: countryCd,
+      grossForeignIncomeCents: k1.foreignGrossIncomeCents,
+      grossForeignQualifiedDividendsAndLtcgCents: ZERO_CENTS,
+      definitelyRelatedDeductionsCents: ZERO_CENTS,
+      foreignTaxesPaidOrAccruedCents: k1.foreignTaxesPaidCents,
+      isForeignEarnedIncomeSubjectTo2555Ind: false,
+      isSanctionedSec901jCountryInd: sanctioned,
+    });
+    byBasket.set(k1.foreignTaxBasket, list);
+  }
+  return { byBasket, hasAny };
+}
+
 function basketCategoryOrderIndex(category: Form1116IncomeCategory): number {
   return FORM1116_INCOME_CATEGORIES.indexOf(category);
 }
@@ -217,20 +245,40 @@ export function computeForm1116Tier3(
     return buildEmptyForm1116Result(true);
   }
 
-  // 2. Auto-synthesize payee-statement PASSIVE basket if absent; avoid double counting.
+  // 2. Auto-synthesize payee-statement PASSIVE basket & K-1 foreign baskets if absent; avoid double counting.
   const payeeSynthesis = synthesizePayeeStatementItems(input);
+  const k1Foreign = synthesizeK1ForeignTaxByBasket(input);
   const explicitBaskets = input.form1116?.baskets ?? [];
-  const hasExplicitPassive = explicitBaskets.some((b) => b.incomeCategoryCd === 'PASSIVE');
+  const explicitCats = new Set<Form1116IncomeCategory>(
+    explicitBaskets.map((b) => b.incomeCategoryCd)
+  );
+  const hasExplicitPassive = explicitCats.has('PASSIVE');
 
   const unsortableBaskets: Form1116BasketInput[] = [...explicitBaskets];
-  if (!hasExplicitPassive && payeeSynthesis.items.length > 0) {
+  const synthesizedPassiveItems: Form1116CountryItem[] = [
+    ...payeeSynthesis.items,
+    ...(k1Foreign.byBasket.get('PASSIVE') ?? []),
+  ];
+  if (!hasExplicitPassive && synthesizedPassiveItems.length > 0) {
     unsortableBaskets.push({
       incomeCategoryCd: 'PASSIVE',
       paidOrAccruedInd: 'PAID',
-      items: [...payeeSynthesis.items],
+      items: synthesizedPassiveItems,
       priorCarryforwards: [],
       carrybackToPriorYearCents: ZERO_CENTS,
     });
+  }
+  for (const cat of ['GENERAL', 'FOREIGN_BRANCH'] as const) {
+    const items = k1Foreign.byBasket.get(cat);
+    if (!explicitCats.has(cat) && items !== undefined && items.length > 0) {
+      unsortableBaskets.push({
+        incomeCategoryCd: cat,
+        paidOrAccruedInd: 'PAID',
+        items: [...items],
+        priorCarryforwards: [],
+        carrybackToPriorYearCents: ZERO_CENTS,
+      });
+    }
   }
 
   const effectiveBaskets = unsortableBaskets.sort(
@@ -250,6 +298,7 @@ export function computeForm1116Tier3(
     input.income.retirement1099R.length > 0 ||
     input.income.scheduleC.length > 0 ||
     input.income.scheduleERentals.length > 0 ||
+    (input.income.scheduleK1?.length ?? 0) > 0 ||
     (input.income.capitalAssets?.lots.length ?? 0) > 0 ||
     (input.income.esppDispositions?.length ?? 0) > 0;
 
@@ -485,6 +534,7 @@ export function computeForm1116Tier3(
     const passiveBasketRawTaxesDollars = passiveBasketRawTaxesAgg.outputDollars;
 
     const allOnPayeeStatements =
+      !k1Foreign.hasAny &&
       !payeeSynthesis.hasSanctionedCountry &&
       payeeSynthesis.totalTaxesCents > 0 &&
       passiveBasketRawTaxesCents <= payeeSynthesis.totalTaxesCents;
@@ -1250,19 +1300,39 @@ export function computeAmtForeignTaxCreditDollars(
   const roundingMode = params.roundingMode ?? DEFAULT_ROUNDING_MODE;
   const ftcRules = ruleset.foreignTaxCredit;
 
-  // Reconstruct canonical effective baskets (explicit + auto-synthesized PASSIVE if absent)
+  // Reconstruct canonical effective baskets (explicit + auto-synthesized PASSIVE & K-1 baskets if absent)
   const payeeSynthesis = synthesizePayeeStatementItems(input);
+  const k1Foreign = synthesizeK1ForeignTaxByBasket(input);
   const explicitBaskets = input.form1116?.baskets ?? [];
-  const hasExplicitPassive = explicitBaskets.some((b) => b.incomeCategoryCd === 'PASSIVE');
+  const explicitCats = new Set<Form1116IncomeCategory>(
+    explicitBaskets.map((b) => b.incomeCategoryCd)
+  );
+  const hasExplicitPassive = explicitCats.has('PASSIVE');
   const unsortableBaskets: Form1116BasketInput[] = [...explicitBaskets];
-  if (!hasExplicitPassive && payeeSynthesis.items.length > 0) {
+  const synthesizedPassiveItems: Form1116CountryItem[] = [
+    ...payeeSynthesis.items,
+    ...(k1Foreign.byBasket.get('PASSIVE') ?? []),
+  ];
+  if (!hasExplicitPassive && synthesizedPassiveItems.length > 0) {
     unsortableBaskets.push({
       incomeCategoryCd: 'PASSIVE',
       paidOrAccruedInd: 'PAID',
-      items: [...payeeSynthesis.items],
+      items: synthesizedPassiveItems,
       priorCarryforwards: [],
       carrybackToPriorYearCents: ZERO_CENTS,
     });
+  }
+  for (const cat of ['GENERAL', 'FOREIGN_BRANCH'] as const) {
+    const items = k1Foreign.byBasket.get(cat);
+    if (!explicitCats.has(cat) && items !== undefined && items.length > 0) {
+      unsortableBaskets.push({
+        incomeCategoryCd: cat,
+        paidOrAccruedInd: 'PAID',
+        items: [...items],
+        priorCarryforwards: [],
+        carrybackToPriorYearCents: ZERO_CENTS,
+      });
+    }
   }
 
   const effectiveBaskets = unsortableBaskets.sort(

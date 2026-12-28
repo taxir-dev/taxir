@@ -514,6 +514,7 @@ export interface Pass1PostScheduleESequenceParams {
   readonly roundingMode: RoundingMode;
   readonly pass1: ComputedPass1Baseline;
   readonly netScheduleELine5Dollars: WholeDollars;
+  readonly excessBusinessLossLine8pDollars?: WholeDollars;
   readonly record?: AuditTraceRecorder;
 }
 
@@ -543,7 +544,15 @@ export interface Pass1PostScheduleESequenceResult {
 export function computePass1PostScheduleESequence(
   params: Pass1PostScheduleESequenceParams
 ): Pass1PostScheduleESequenceResult {
-  const { input, ruleset, roundingMode, pass1, netScheduleELine5Dollars, record } = params;
+  const {
+    input,
+    ruleset,
+    roundingMode,
+    pass1,
+    netScheduleELine5Dollars,
+    excessBusinessLossLine8pDollars = ZERO_DOLLARS,
+    record,
+  } = params;
 
   const schedule1Line10TotalAdditionalIncomeDollars = addDollars(
     pass1.schedule1Line1TaxableRefundsDollars,
@@ -555,6 +564,7 @@ export function computePass1PostScheduleESequence(
     pass1.schedule1Line8dForeignExclusionDollars,
     pass1.schedule1Line8fTaxableHsaDollars,
     pass1.schedule1Line8kStockOptionsDollars,
+    excessBusinessLossLine8pDollars,
     pass1.schedule1Line8zOtherIncomeDollars
   );
 
@@ -590,6 +600,7 @@ export function computePass1PostScheduleESequence(
   const provisionalAgiBeforeIraAndSli = addDollars(
     pass1.preScheduleEAgiDollars,
     netScheduleELine5Dollars,
+    excessBusinessLossLine8pDollars,
     provisionalSs.line6bTaxableSocialSecurityDollars
   );
 
@@ -628,6 +639,7 @@ export function computePass1PostScheduleESequence(
     addDollars(
       pass1.preScheduleEAgiDollars,
       netScheduleELine5Dollars,
+      excessBusinessLossLine8pDollars,
       finalSs.line6bTaxableSocialSecurityDollars
     ),
     traditionalIra.totalDeductibleIraDollars
@@ -651,6 +663,7 @@ export function computePass1PostScheduleESequence(
   const line9TotalIncomeDollars = addDollars(
     pass1.totalIncomeBeforeScheduleEDollars,
     netScheduleELine5Dollars,
+    excessBusinessLossLine8pDollars,
     finalSs.line6bTaxableSocialSecurityDollars
   );
   const agiDollars = subDollars(line9TotalIncomeDollars, schedule1Line26TotalAdjustmentsDollars);

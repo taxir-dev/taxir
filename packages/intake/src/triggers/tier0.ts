@@ -449,12 +449,24 @@ export function assessIntake(
     );
   }
 
-  // 9. Complex Out-of-Scope Tier 4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
-  if (signals.hasScheduleK1OrForeignEntity === true || signals.hasScheduleK1 === true) {
+  // 9. Schedule K-1 (SUPPORTED in Wave 6) + Complex Out-of-Scope Tier 4 Forms -> ERR_UNSUPPORTED_COMPLEX_FORM
+  if (signals.hasScheduleK1 === true) {
+    addRequiredForm(
+      'SCH_K1',
+      'Schedule K-1 (Forms 1065 / 1120-S / 1041) pass-through routing, Form 7203 basis, § 465 at-risk, and Form 461 EBL.',
+      getFormAuthority(taxYear, 'SCH_K1')
+    );
+    addRequiredForm(
+      'SCH_E',
+      'Schedule E Parts II–III report Schedule K-1 partnership, S-Corp, and estate/trust income and losses.',
+      getFormAuthority(taxYear, 'SCH_E')
+    );
+  }
+  if (signals.hasScheduleK1ExoticEdgeCase === true) {
     addBlockedForm(
       'SCH_K1',
       'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Partner, S-Corp, or Estate/Trust Schedule K-1 reporting is out of scope.',
+      'Exotic Schedule K-1 edge cases (§ 754 elections, complex Form 6198 at-risk, or Schedule K-3 GILTI/Subpart F) remain out of scope.',
       getFormAuthority(taxYear, 'SCH_K1')
     );
   }
@@ -689,8 +701,8 @@ export function assessIntake(
     addDocument(
       'SCHEDULE_K1',
       true,
-      ['SCH_K1'],
-      'Pass-through Schedule K-1 statements (out of V1 scope).',
+      ['SCH_K1', 'SCH_E', 'F1040'],
+      'Pass-through Schedule K-1 statements (Forms 1065 / 1120-S / 1041) for Schedule E Parts II–III and fan-out lines.',
       getFormAuthority(taxYear, 'SCH_K1')
     );
   }
@@ -1004,15 +1016,23 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'SCH_1A'),
     },
     {
+      triggerId: 'wave6_sch_k1',
+      formId: 'SCH_K1',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasScheduleK1 === true'],
+      reason: 'Schedule K-1 (Forms 1065 / 1120-S / 1041) pass-through routing, Form 7203 basis, § 465 at-risk, and Form 461 EBL.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
+    },
+    {
       triggerId: 'gate_complex_forms',
       formId: 'SCH_K1',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
-        'hasScheduleK1 === true',
+        'hasScheduleK1ExoticEdgeCase === true',
         'hasIsoExercise3921 === true',
       ],
-      reason: 'Tier 4 forms and schedules outside Tier 0–3 scope are deterministically blocked.',
+      reason: 'Exotic Schedule K-1 edge cases (§ 754, complex Form 6198, K-3 GILTI/Subpart F) and Tier 4 forms remain deterministically blocked.',
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
     },
     {

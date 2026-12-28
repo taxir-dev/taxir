@@ -453,6 +453,15 @@ export interface Depreciation4562Rules {
   readonly homeOfficeDepreciationRecoveryYears: AuthoritativeValue<number>;
 }
 
+/** Pass-through loss & Form 461 IRC § 461(l) excess business loss rules (Wave 6). */
+export interface PassThroughLossRules {
+  readonly excessBusinessLossLimitByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly excessBusinessLossPermanentInd: AuthoritativeValue<boolean>;
+  readonly scheduleK1PartIISeTaxAppliesToGeneralPartner: AuthoritativeValue<boolean>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -474,6 +483,7 @@ export interface TaxYearRuleset {
   readonly acaPtc8962: AcaPtc8962Rules;
   readonly additionalTaxes5329: Form5329Rules;
   readonly depreciation4562: Depreciation4562Rules;
+  readonly passThroughLoss: PassThroughLossRules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

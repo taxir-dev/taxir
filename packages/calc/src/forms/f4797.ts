@@ -1,4 +1,5 @@
 import type {
+  Cents,
   ComputedForm4797DispositionTier5,
   ComputedForm4797Tier5,
   TaxIRReturnInput,
@@ -6,6 +7,7 @@ import type {
   WholeDollars,
 } from '@taxir/core';
 import {
+  ZERO_CENTS,
   ZERO_DOLLARS,
   addDollars,
   centsFromBigInt,
@@ -25,6 +27,12 @@ import type { AuditTraceRecorder } from '../engine/dag.js';
 export interface Form4797Tier5Params {
   readonly input: TaxIRReturnInput;
   readonly ruleset?: TaxYearRuleset;
+  /** Optional Schedule K-1 IRC § 1231 gains/losses flowing directly to Form 4797 Part I Line 7. */
+  readonly k1Sec1231Items?: readonly {
+    readonly k1_ref: string;
+    readonly isPassiveActivityInd: boolean;
+    readonly netSec1231GainCents: Cents;
+  }[];
   readonly record?: AuditTraceRecorder;
 }
 
@@ -40,8 +48,9 @@ export function computeForm4797Tier5(params: Form4797Tier5Params): ComputedForm4
   const { input, record } = params;
   const ruleset = params.ruleset ?? getRuleset(input.taxYear);
   const slice = input.businessPropertySales4797;
+  const k1Sec1231Items = (params.k1Sec1231Items ?? []).filter((i) => i.netSec1231GainCents !== 0);
 
-  if (slice === undefined || slice.dispositions.length === 0) {
+  if ((slice === undefined || slice.dispositions.length === 0) && k1Sec1231Items.length === 0) {
     return Object.freeze({
       isAttached: false,
       dispositions: Object.freeze([]),
@@ -58,7 +67,7 @@ export function computeForm4797Tier5(params: Form4797Tier5Params): ComputedForm4
     });
   }
 
-  const sortedDispositions = [...slice.dispositions].sort((a, b) =>
+  const sortedDispositions = [...(slice?.dispositions ?? [])].sort((a, b) =>
     compareUtf16CodeUnits(a.prop_disp_ref, b.prop_disp_ref)
   );
 
@@ -165,7 +174,31 @@ export function computeForm4797Tier5(params: Form4797Tier5Params): ComputedForm4
     );
   }
 
-  const prior5YearLossesDollars = roundCentsToDollars(slice.prior5YearNonrecapturedSec1231LossesCents);
+  const sortedK1Sec1231 = [...k1Sec1231Items].sort((a, b) =>
+    compareUtf16CodeUnits(a.k1_ref, b.k1_ref)
+  );
+  for (const item of sortedK1Sec1231) {
+    const sec1231Dollars = roundCentsToDollars(item.netSec1231GainCents);
+    partIGrossSec1231GainOrLossLine7Dollars = addDollars(
+      partIGrossSec1231GainOrLossLine7Dollars,
+      sec1231Dollars
+    );
+    if (item.isPassiveActivityInd) {
+      passiveSec1231NetBig += BigInt(sec1231Dollars);
+    }
+    if (sec1231Dollars > 0) {
+      totalPositiveSec1231Big += BigInt(sec1231Dollars);
+      if (item.isPassiveActivityInd) {
+        passivePositiveSec1231Big += BigInt(sec1231Dollars);
+      } else {
+        activePositiveSec1231Big += BigInt(sec1231Dollars);
+      }
+    }
+  }
+
+  const prior5YearLossesDollars = roundCentsToDollars(
+    slice?.prior5YearNonrecapturedSec1231LossesCents ?? ZERO_CENTS
+  );
 
   let partIPrior5YearLossRecaptureLine8Dollars = ZERO_DOLLARS;
   let partINetLongTermCapitalGainLine9Dollars = ZERO_DOLLARS;

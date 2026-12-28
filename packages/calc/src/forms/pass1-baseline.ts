@@ -54,6 +54,11 @@ import { computeEducatorExpensesTier4 } from './sch1-adjustments.js';
 import { computeScheduleCTier1 } from './sch-c.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleSETier1 } from './sch-se.js';
+import {
+  type ScheduleK1Layers1And2Result,
+  computeScheduleK1Layers1And2,
+  extractScheduleK1FanOut,
+} from './sch-k1.js';
 
 /** Input parameters for `computePass1Baseline`. */
 export interface Pass1BaselineParams {
@@ -106,6 +111,7 @@ export interface ComputedPass1Baseline {
   readonly form4562: ComputedForm4562Tier5;
   readonly form8829: ComputedForm8829Tier5;
   readonly form4797: ComputedForm4797Tier5;
+  readonly k1Layers1And2: ScheduleK1Layers1And2Result;
   readonly form8889: ComputedForm8889Tier1;
   readonly form2555: ComputedForm2555Tier3;
   readonly form2441PartIII: ComputedForm2441PartIIIDcap;
@@ -143,7 +149,7 @@ export interface ComputedPass1Baseline {
  * integer arithmetic:
  * - Reconciles Form 1099-R with Form 8606 Parts I–II per owner (`Line 4a` / `Line 4b`)
  * - Includes ESPP (`Schedule 1 Line 8k`), Form 8949 / initial Schedule D, Schedule C/SE,
- *   Form 8889 (`Line 8f` / `Line 13`), and Form 2555 (`Line 8d` / `Line 24j`)
+ *   Form 8889 (`Line 8f` / `Line 13`), Form 2555 (`Line 8d` / `Line 24j`), and Schedule K-1 fan-out
  * - Computes Form 8582 pre-Schedule-E MAGI per `IRC § 469(i)(3)(F)` (Form 2555 reduces MAGI
  *   and is NOT added back; Schedule 1 Line 15 half-SE tax is governed by
  *   `ruleset.passiveRental.excludeHalfSeTaxFromPalMagi` — excluded in TY 2025, deducted in TY 2026+).
@@ -152,6 +158,11 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
   const { input, record } = params;
   const ruleset = params.ruleset ?? getRuleset(input.taxYear);
   const roundingMode = params.roundingMode ?? DEFAULT_ROUNDING_MODE;
+
+  const k1FanOut = extractScheduleK1FanOut(input, ruleset, roundingMode);
+  const hasK1Entities = (input.income.scheduleK1?.length ?? 0) > 0;
+  const hasK1Se =
+    k1FanOut.seEarningsByOwner.TAXPAYER !== 0 || k1FanOut.seEarningsByOwner.SPOUSE !== 0;
 
   const line1aWagesAgg = aggregateCentsForLine(
     input.income.w2.map((slip) => slip.box1WagesCents),
@@ -218,15 +229,19 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     [
       ...input.income.interest1099.map((slip) => slip.box8TaxExemptInterestCents),
       ...input.income.dividends1099.map((slip) => slip.box12ExemptInterestDividendsCents),
+      ...(k1FanOut.taxExemptInterestCents !== 0 ? [k1FanOut.taxExemptInterestCents] : []),
     ],
     roundingMode
   );
   const line2aTaxExemptInterestDollars = line2aTaxExemptInterestAgg.outputDollars;
 
   const line2bTaxableInterestAgg = aggregateCentsForLine(
-    input.income.interest1099.map((slip) =>
-      addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
-    ),
+    [
+      ...input.income.interest1099.map((slip) =>
+        addCents(slip.box1InterestIncomeCents, slip.box3UsSavingsBondsTreasuryCents)
+      ),
+      ...(k1FanOut.interestIncomeCents !== 0 ? [k1FanOut.interestIncomeCents] : []),
+    ],
     roundingMode
   );
   const line2bTaxableInterestDollars = line2bTaxableInterestAgg.outputDollars;
@@ -237,13 +252,19 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
   );
 
   const line3aQualifiedDividendsAgg = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+    [
+      ...input.income.dividends1099.map((slip) => slip.box1bQualifiedDividendsCents),
+      ...(k1FanOut.qualifiedDividendsCents !== 0 ? [k1FanOut.qualifiedDividendsCents] : []),
+    ],
     roundingMode
   );
   const line3aQualifiedDividendsDollars = line3aQualifiedDividendsAgg.outputDollars;
 
   const line3bOrdinaryDividendsAgg = aggregateCentsForLine(
-    input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+    [
+      ...input.income.dividends1099.map((slip) => slip.box1aOrdinaryDividendsCents),
+      ...(k1FanOut.ordinaryDividendsCents !== 0 ? [k1FanOut.ordinaryDividendsCents] : []),
+    ],
     roundingMode
   );
   const line3bOrdinaryDividendsDollars = line3bOrdinaryDividendsAgg.outputDollars;
@@ -276,32 +297,56 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     }
   }
 
-  const form4797 = computeForm4797Tier5({ input, ruleset, record });
+  const form4797 = computeForm4797Tier5({
+    input,
+    ruleset,
+    ...(k1FanOut.sec1231Items.length > 0 ? { k1Sec1231Items: k1FanOut.sec1231Items } : {}),
+    record,
+  });
   const initialScheduleDResult = computeScheduleDTier1(
     input,
     ruleset,
     form8949Result.summary,
-    form4797.isAttached ? { form4797 } : undefined
+    form4797.isAttached || hasK1Entities
+      ? {
+          ...(form4797.isAttached ? { form4797 } : {}),
+          ...(hasK1Entities ? { k1FanOut: k1FanOut.summary } : {}),
+        }
+      : undefined
   );
   const line7aCapitalGainOrLossDollars = initialScheduleDResult.isAttached
     ? initialScheduleDResult.form1040Line7aCapitalGainOrLossDollars
     : line7aDivOnlyDistributionsDollars;
 
   const hasWave5BusinessSlices =
-    input.depreciation4562 !== undefined || (input.homeOffice8829?.length ?? 0) > 0;
+    input.depreciation4562 !== undefined ||
+    (input.homeOffice8829?.length ?? 0) > 0 ||
+    k1FanOut.sec179Items.length > 0;
   const prelimScheduleC = hasWave5BusinessSlices
     ? computeScheduleCTier1(input, ruleset)
     : undefined;
   const businessIncomeBeforeSec179Dollars = maxDollars(
     ZERO_DOLLARS,
-    addDollars(line1aWagesDollars, prelimScheduleC?.totalNetProfitOrLossDollars ?? ZERO_DOLLARS)
+    addDollars(
+      line1aWagesDollars,
+      prelimScheduleC?.totalNetProfitOrLossDollars ?? ZERO_DOLLARS,
+      k1FanOut.nonPassiveActiveK1IncomeBeforeSec179Dollars
+    )
   );
   const form4562 = computeForm4562Tier5({
     input,
     ruleset,
     businessIncomeBeforeSec179Dollars,
+    ...(k1FanOut.sec179Items.length > 0 ? { k1Sec179Items: k1FanOut.sec179Items } : {}),
     record,
   });
+
+  const k1Layers1And2 = computeScheduleK1Layers1And2(
+    input,
+    ruleset,
+    form4562.k1Sec179AllowedByRef ?? {},
+    k1FanOut
+  );
 
   const tentativeProfitByBizRef: Record<string, WholeDollars> = {};
   if (prelimScheduleC !== undefined) {
@@ -327,7 +372,14 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     form4562.isAttached || form8829.isAttached
       ? computeScheduleCTier1(input, ruleset, record, { form4562, form8829 })
       : computeScheduleCTier1(input, ruleset, record);
-  const scheduleSE = computeScheduleSETier1(input, ruleset, scheduleC, record);
+  const scheduleSE = computeScheduleSETier1(
+    input,
+    ruleset,
+    scheduleC,
+    record,
+    undefined,
+    hasK1Se ? k1FanOut.seEarningsByOwner : undefined
+  );
   const form8889 = computeForm8889Tier1(input, ruleset, record);
   const form2555 = computeForm2555Tier3(input, ruleset, roundingMode, record);
 
@@ -485,6 +537,7 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     form4562,
     form8829,
     form4797,
+    k1Layers1And2,
     form8889,
     form2555,
     form2441PartIII,

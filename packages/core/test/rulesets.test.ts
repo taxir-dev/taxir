@@ -262,11 +262,14 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         'F4562',
         'F8829',
         'F4797',
+        'SCH_K1',
+        'F7203',
+        'F461',
       ] as const) {
         expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
       }
 
-      for (const gated of ['F3921', 'F4952', 'SCH_K1'] as const) {
+      for (const gated of ['F3921', 'F4952', 'F8833'] as const) {
         expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
       }
     }
@@ -283,6 +286,12 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2026.saversCredit8880.agiThresholdsByStatus.MFJ.value.rate50MaxDollars).toBe(48_500);
     expect(r2025.eitcSchedule.byQualifyingChildren[3].value.maxCreditDollars).toBe(8_046);
     expect(r2026.eitcSchedule.byQualifyingChildren[3].value.maxCreditDollars).toBe(8_231);
+    expect(r2025.passThroughLoss.excessBusinessLossLimitByStatus.SINGLE.value).toBe(313_000);
+    expect(r2025.passThroughLoss.excessBusinessLossLimitByStatus.MFJ.value).toBe(626_000);
+    expect(r2025.passThroughLoss.excessBusinessLossPermanentInd.value).toBe(false);
+    expect(r2026.passThroughLoss.excessBusinessLossLimitByStatus.SINGLE.value).toBe(256_000);
+    expect(r2026.passThroughLoss.excessBusinessLossLimitByStatus.MFJ.value).toBe(512_000);
+    expect(r2026.passThroughLoss.excessBusinessLossPermanentInd.value).toBe(true);
 
     expect(() => getRuleset(2024 as 2025)).toThrow(RangeError);
   });

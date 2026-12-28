@@ -1,7 +1,7 @@
 import type {
-  BizRef,
   ComputedForm8995Tier1,
   ComputedScheduleCTier1,
+  ComputedScheduleK1Tier6,
   ComputedScheduleSETier1,
   TaxIRReturnInput,
   TaxYearRuleset,
@@ -26,8 +26,18 @@ import {
 import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
 
+interface QbiTradeItem {
+  readonly ref: string;
+  readonly materialParticipationInd: boolean;
+  readonly isSstbInd: boolean;
+  readonly seAdjustmentEligible: boolean;
+  readonly qbiDollars: WholeDollars;
+  readonly w2WagesPaidForQbiDollars: WholeDollars;
+  readonly ubiaQualifiedPropertyDollars: WholeDollars;
+}
+
 interface AdjustedQbiBusiness {
-  readonly biz_ref: BizRef;
+  readonly ref: string;
   readonly materialParticipationInd: boolean;
   readonly adjQbiDollars: WholeDollars;
   readonly adjW2WagesDollars: WholeDollars;
@@ -79,12 +89,13 @@ function allocateProportionalDollars(
 
 /**
  * Computes Tier 1 IRC § 199A Qualified Business Income deduction (Form 8995 vs. Form 8995-A)
- * for single-trade Schedule C scope plus § 199A REIT dividends:
+ * for Schedule C + non-PTP Schedule K-1 trades, Schedule B aggregations, and isolated
+ * § 199A REIT/PTP pool:
  * - TY 2026 thresholds (`$201,750 / $201,775 / $403,500`) + OBBBA `$75k/$150k` phase-in +
  *   `$400` active QBI minimum when active QBI >= `$1,000`
  * - TY 2025 thresholds (`$197,300 / $394,600`) + `$50k/$100k` phase-in (no active minimum)
- * - SSTB phase-out, W-2/UBIA wage limitation, prior-year QBI loss carryforward, and
- *   `20%` of `(taxableIncomeBeforeQbi - netCapitalGain)` overall cap.
+ * - SSTB phase-out, W-2/UBIA wage limitation, valid Schedule B aggregations (no SSTB members),
+ *   prior-year QBI and REIT/PTP loss carryforwards, and `20%` of `(taxableIncomeBeforeQbi - netCapitalGain)` cap.
  */
 export function computeForm8995Tier1(
   input: TaxIRReturnInput,
@@ -93,7 +104,8 @@ export function computeForm8995Tier1(
   seResult: ComputedScheduleSETier1,
   taxableIncomeBeforeQbiDollars: WholeDollars,
   netCapitalGainDollars: WholeDollars,
-  record?: AuditTraceRecorder
+  record?: AuditTraceRecorder,
+  scheduleK1?: ComputedScheduleK1Tier6
 ): ComputedForm8995Tier1 {
   const qbiRules = ruleset.qbi;
   const filingStatus = input.header.filingStatus;
@@ -102,19 +114,71 @@ export function computeForm8995Tier1(
   const priorLossDollars = roundCentsToDollars(
     input.selfEmployment?.priorYearQbiLossCarryforwardCents ?? ZERO_CENTS
   );
+  const priorReitPtpLossDollars = roundCentsToDollars(
+    input.selfEmployment?.priorYearReitPtpQbiLossCarryforwardCents ?? ZERO_CENTS
+  );
 
   let reitDivCents = ZERO_CENTS;
   for (const div of input.income.dividends1099) {
     reitDivCents = addCents(reitDivCents, div.box5Sec199ADividendsCents);
   }
-  const reitSec199ADividendsDollars = roundCentsToDollars(reitDivCents);
+  const reit1099DivDollars = roundCentsToDollars(reitDivCents);
 
-  const statutoryRefs = new Set<BizRef>(
+  let k1ReitDollars = ZERO_DOLLARS;
+  let k1PtpDollars = ZERO_DOLLARS;
+  const k1RawByRef = new Map((input.income.scheduleK1 ?? []).map((k) => [k.k1_ref, k]));
+  const k1Trades: QbiTradeItem[] = [];
+  if (scheduleK1 !== undefined && scheduleK1.isAttached) {
+    for (const e of scheduleK1.entities) {
+      k1ReitDollars = addDollars(k1ReitDollars, e.qbiSec199AReitDividendsDollars);
+      k1PtpDollars = addDollars(k1PtpDollars, e.qbiPtpAllowedDollars);
+      if (e.isPubliclyTradedPartnershipInd || e.entityType === 'ESTATE_TRUST_1041') {
+        continue;
+      }
+      if (
+        e.qbiEligibleIncomeDollars !== 0 ||
+        e.qbiW2WagesDollars > 0 ||
+        e.qbiUbiaQualifiedPropertyDollars > 0
+      ) {
+        const raw = k1RawByRef.get(e.k1_ref);
+        k1Trades.push({
+          ref: e.k1_ref,
+          materialParticipationInd: !e.isPassiveActivityInd,
+          isSstbInd: e.isSstbInd,
+          seAdjustmentEligible:
+            raw !== undefined &&
+            raw.entityType === 'PARTNERSHIP_1065' &&
+            raw.selfEmploymentEarningsBox14ACents > 0,
+          qbiDollars: e.qbiEligibleIncomeDollars,
+          w2WagesPaidForQbiDollars: e.qbiW2WagesDollars,
+          ubiaQualifiedPropertyDollars: e.qbiUbiaQualifiedPropertyDollars,
+        });
+      }
+    }
+  }
+
+  const hasWave6ReitPtp =
+    k1ReitDollars !== 0 || k1PtpDollars !== 0 || priorReitPtpLossDollars > 0;
+  const reitAndPtpQbiNetDollars = addDollars(reit1099DivDollars, k1ReitDollars, k1PtpDollars);
+
+  const statutoryRefs = new Set<string>(
     input.income.scheduleC.filter((b) => b.statutoryEmployeeInd).map((b) => b.biz_ref)
   );
-  const qbiBusinesses = scheduleC.businesses.filter((b) => !statutoryRefs.has(b.biz_ref));
+  const schCTrades: QbiTradeItem[] = scheduleC.businesses
+    .filter((b) => !statutoryRefs.has(b.biz_ref))
+    .map((b) => ({
+      ref: b.biz_ref,
+      materialParticipationInd: b.materialParticipationInd,
+      isSstbInd: b.isSstbInd,
+      seAdjustmentEligible: true,
+      qbiDollars: b.netProfitOrLossDollars,
+      w2WagesPaidForQbiDollars: b.w2WagesPaidForQbiDollars,
+      ubiaQualifiedPropertyDollars: b.ubiaQualifiedPropertyDollars,
+    }));
 
-  if (qbiBusinesses.length === 0 && reitSec199ADividendsDollars === 0) {
+  const rawTrades: QbiTradeItem[] = [...schCTrades, ...k1Trades];
+
+  if (rawTrades.length === 0 && !hasWave6ReitPtp && reit1099DivDollars === 0) {
     return Object.freeze({
       isAttached: false,
       formUsed: 'NONE',
@@ -128,29 +192,83 @@ export function computeForm8995Tier1(
     });
   }
 
-  // Reduce Schedule C QBI by attributable SE adjustments (1/2 SE + SEHI + SEP/Solo 401k).
+  // Reduce SE-eligible trades' QBI by attributable SE adjustments (1/2 SE + SEHI + SEP/Solo 401k).
   const seAdjustmentsDollars = addDollars(
     seResult.halfSeDeductionDollars,
     seResult.seHealthInsuranceDeductionDollars,
     seResult.sepContributionDeductionDollars
   );
-  const positiveWeights = qbiBusinesses.map((b) => maxDollars(ZERO_DOLLARS, b.netProfitOrLossDollars));
+  const positiveWeights = rawTrades.map((t) =>
+    t.seAdjustmentEligible ? maxDollars(ZERO_DOLLARS, t.qbiDollars) : ZERO_DOLLARS
+  );
   const seAllocations = allocateProportionalDollars(seAdjustmentsDollars, positiveWeights);
 
-  const baseBusinessQbis = qbiBusinesses.map((biz, idx) =>
+  const adjustedBaseTrades: QbiTradeItem[] = rawTrades.map((trade, idx) => ({
+    ...trade,
+    qbiDollars: subDollars(trade.qbiDollars, seAllocations[idx]!),
+  }));
+
+  // Apply valid Form 8995-A Schedule B aggregations (ownership >= 50%, >= 2 operational factors, zero SSTB members)
+  const tradeByRef = new Map(adjustedBaseTrades.map((t) => [t.ref, t]));
+  const aggregatedMemberRefs = new Set<string>();
+  const pooledAggTrades: QbiTradeItem[] = [];
+  let usedScheduleBAggregation = false;
+
+  for (const group of input.qbiAggregations ?? []) {
+    const memberRefs: string[] = [...group.bizRefs, ...group.k1Refs];
+    if (
+      !group.samePersonOrGroup50PctOwnershipInd ||
+      !group.meetsAtLeastTwoOperationalFactorsInd ||
+      memberRefs.length < 2
+    ) {
+      continue;
+    }
+    const members: QbiTradeItem[] = [];
+    let valid = true;
+    for (const ref of memberRefs) {
+      const m = tradeByRef.get(ref);
+      if (m === undefined || m.isSstbInd || aggregatedMemberRefs.has(ref)) {
+        valid = false;
+        break;
+      }
+      members.push(m);
+    }
+    if (!valid || members.length < 2) {
+      continue;
+    }
+    usedScheduleBAggregation = true;
+    for (const ref of memberRefs) {
+      aggregatedMemberRefs.add(ref);
+    }
+    pooledAggTrades.push({
+      ref: group.qbi_agg_ref,
+      materialParticipationInd: members.some((m) => m.materialParticipationInd),
+      isSstbInd: false,
+      seAdjustmentEligible: false,
+      qbiDollars: addDollars(...members.map((m) => m.qbiDollars)),
+      w2WagesPaidForQbiDollars: addDollars(...members.map((m) => m.w2WagesPaidForQbiDollars)),
+      ubiaQualifiedPropertyDollars: addDollars(...members.map((m) => m.ubiaQualifiedPropertyDollars)),
+    });
+  }
+
+  const baseBusinessQbis = [
+    ...adjustedBaseTrades.filter((t) => !aggregatedMemberRefs.has(t.ref)),
+    ...pooledAggTrades,
+  ].map((biz) =>
     Object.freeze({
       biz,
-      qbiDollars: subDollars(biz.netProfitOrLossDollars, seAllocations[idx]!),
+      qbiDollars: biz.qbiDollars,
     })
   );
 
   const thresholdDollars = qbiRules.thresholdByStatus[filingStatus].value;
   const phaseInRangeDollars = qbiRules.phaseInRangeByStatus[filingStatus].value;
   const useForm8995A = taxableIncomeBeforeQbiDollars > thresholdDollars;
-  const formUsed: 'F8995' | 'F8995A' = useForm8995A ? 'F8995A' : 'F8995';
-  const formAuthority = useForm8995A
-    ? ruleset.capabilityManifest.forms.F8995A.authority
-    : ruleset.capabilityManifest.forms.F8995.authority;
+  const formUsed: 'F8995' | 'F8995A' = useForm8995A || usedScheduleBAggregation ? 'F8995A' : 'F8995';
+  const formAuthority =
+    formUsed === 'F8995A'
+      ? ruleset.capabilityManifest.forms.F8995A.authority
+      : ruleset.capabilityManifest.forms.F8995.authority;
 
   let totalQualifiedBusinessIncomeDollars = ZERO_DOLLARS;
   let priorYearQbiLossCarryforwardAppliedDollars = ZERO_DOLLARS;
@@ -212,7 +330,7 @@ export function computeForm8995Tier1(
     const adjustedBusinesses: AdjustedQbiBusiness[] = baseBusinessQbis.map(({ biz, qbiDollars }) => {
       if (!biz.isSstbInd) {
         return {
-          biz_ref: biz.biz_ref,
+          ref: biz.ref,
           materialParticipationInd: biz.materialParticipationInd,
           adjQbiDollars: qbiDollars,
           adjW2WagesDollars: biz.w2WagesPaidForQbiDollars,
@@ -220,7 +338,7 @@ export function computeForm8995Tier1(
         };
       }
       return {
-        biz_ref: biz.biz_ref,
+        ref: biz.ref,
         materialParticipationInd: biz.materialParticipationInd,
         adjQbiDollars: multiplyDollarsByRationalToDollars(
           qbiDollars,
@@ -322,10 +440,25 @@ export function computeForm8995Tier1(
     }
   }
 
-  const reitTentativeDollars =
-    reitSec199ADividendsDollars > 0
-      ? multiplyDollarsByRateBpsToDollars(reitSec199ADividendsDollars, deductionRateBps)
-      : ZERO_DOLLARS;
+  let reitTentativeDollars = ZERO_DOLLARS;
+  let reitAndPtpCarryforwardOutDollars = ZERO_DOLLARS;
+  if (hasWave6ReitPtp) {
+    const netReitPtpAfterPrior = subDollars(reitAndPtpQbiNetDollars, priorReitPtpLossDollars);
+    if (netReitPtpAfterPrior < 0) {
+      reitAndPtpCarryforwardOutDollars = wholeDollarsFromBigInt(-BigInt(netReitPtpAfterPrior));
+      reitTentativeDollars = ZERO_DOLLARS;
+    } else {
+      reitTentativeDollars = multiplyDollarsByRateBpsToDollars(
+        netReitPtpAfterPrior,
+        deductionRateBps
+      );
+    }
+  } else {
+    reitTentativeDollars =
+      reit1099DivDollars > 0
+        ? multiplyDollarsByRateBpsToDollars(reit1099DivDollars, deductionRateBps)
+        : ZERO_DOLLARS;
+  }
 
   const tentativeQbiDeductionDollars = addDollars(
     tentativeBusinessDeductionDollars,
@@ -360,14 +493,20 @@ export function computeForm8995Tier1(
   const qbiDeductionDollars = activeMinimumApplied ? cappedActiveMin : standardQbiDeductionDollars;
 
   if (record !== undefined) {
-    const linePrefix = useForm8995A ? 'f8995a' : 'f8995';
+    const linePrefix = formUsed === 'F8995A' ? 'f8995a' : 'f8995';
     record(
       createDollarLineTrace({
         lineId: `${linePrefix}.totalQbi`,
         outputDollars: totalQualifiedBusinessIncomeDollars,
-        inputs: ['schC.totalNetProfit', 'schSE.halfSeDeduction', 'f7206.sehiDeduction', 'pub560.sepDeduction'],
-        formulaId: useForm8995A ? 'f8995a_total_qbi' : 'f8995_total_qbi',
-        authorityRef: withAuthorityLine(formAuthority, `${useForm8995A ? 'Form 8995-A' : 'Form 8995'} Total QBI`),
+        inputs: [
+          'schC.totalNetProfit',
+          ...(k1Trades.length > 0 ? ['schK1.qbiEligibleIncome'] : []),
+          'schSE.halfSeDeduction',
+          'f7206.sehiDeduction',
+          'pub560.sepDeduction',
+        ],
+        formulaId: formUsed === 'F8995A' ? 'f8995a_total_qbi' : 'f8995_total_qbi',
+        authorityRef: withAuthorityLine(formAuthority, `${formUsed === 'F8995A' ? 'Form 8995-A' : 'Form 8995'} Total QBI`),
       })
     );
     record(
@@ -375,7 +514,7 @@ export function computeForm8995Tier1(
         lineId: `${linePrefix}.tentativeDeduction`,
         outputDollars: tentativeQbiDeductionDollars,
         inputs: [`${linePrefix}.totalQbi`],
-        formulaId: useForm8995A ? 'f8995a_tentative_qbi_deduction' : 'f8995_tentative_qbi_deduction',
+        formulaId: formUsed === 'F8995A' ? 'f8995a_tentative_qbi_deduction' : 'f8995_tentative_qbi_deduction',
         authorityRef: withAuthorityLine(qbiRules.deductionRateBps.authority, 'Tentative QBI Deduction'),
       })
     );
@@ -412,5 +551,8 @@ export function computeForm8995Tier1(
     taxableIncomeLimitationDollars,
     activeMinimumApplied,
     qbiDeductionDollars,
+    ...(usedScheduleBAggregation ? { usedScheduleBAggregation: true } : {}),
+    ...(hasWave6ReitPtp ? { reitAndPtpQbiNetDollars } : {}),
+    ...(reitAndPtpCarryforwardOutDollars > 0 ? { reitAndPtpCarryforwardOutDollars } : {}),
   });
 }

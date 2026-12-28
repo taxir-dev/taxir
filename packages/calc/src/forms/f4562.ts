@@ -132,8 +132,10 @@ function computeMacrsForMethod(params: {
 export interface Form4562Tier5Params {
   readonly input: TaxIRReturnInput;
   readonly ruleset?: TaxYearRuleset;
-  /** Aggregate taxable income from active trades/businesses (incl. W-2 wages) before § 179. */
+  /** Aggregate taxable income from active trades/businesses (incl. W-2 wages & active K-1 income) before § 179. */
   readonly businessIncomeBeforeSec179Dollars?: WholeDollars;
+  /** Optional Schedule K-1 § 179 deduction items sharing Line 5 dollar limit & Line 11 business income limit. */
+  readonly k1Sec179Items?: readonly { readonly k1_ref: string; readonly section179DeductionCents: Cents }[];
   readonly record?: AuditTraceRecorder;
 }
 
@@ -145,19 +147,21 @@ export interface Form4562Tier5Params {
  * - OBBBA `100%` bonus vs legacy pre-Jan-20-2025 `40%`/`20%` bonus with class opt-out
  * - Pub. 946 MACRS depreciation clamped to remaining basis & § 280F auto caps
  * - Form 6251 Line 2l AMT adjustment strictly for non-bonus `GDS_200DB` personal property
- * - Activity routing maps (`byBizRef`, `byRentalRef`, `homeOfficeDepreciationByBizRef`).
+ * - Activity routing maps (`byBizRef`, `byRentalRef`, `homeOfficeDepreciationByBizRef`, `k1Sec179AllowedByRef`).
  */
 export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4562Tier5 {
   const { input, record } = params;
   const ruleset = params.ruleset ?? getRuleset(input.taxYear);
   const rules = ruleset.depreciation4562;
   const f4562 = input.depreciation4562;
+  const k1Sec179Items = (params.k1Sec179Items ?? []).filter((item) => item.section179DeductionCents > 0);
 
   if (
-    f4562 === undefined ||
-    (f4562.assets.length === 0 &&
-      f4562.priorYearSection179CarryoverCents === 0 &&
-      f4562.priorYearMacrsContinuingCents === 0)
+    k1Sec179Items.length === 0 &&
+    (f4562 === undefined ||
+      (f4562.assets.length === 0 &&
+        f4562.priorYearSection179CarryoverCents === 0 &&
+        f4562.priorYearMacrsContinuingCents === 0))
   ) {
     return Object.freeze({
       isAttached: false,
@@ -179,10 +183,10 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
     });
   }
 
-  const sortedAssets = [...f4562.assets].sort((a, b) =>
+  const sortedAssets = [...(f4562?.assets ?? [])].sort((a, b) =>
     compareUtf16CodeUnits(a.dep_asset_ref, b.dep_asset_ref)
   );
-  const electOutClassSet = new Set<MacrsRecoveryClass>(f4562.electOutBonusClasses);
+  const electOutClassSet = new Set<MacrsRecoveryClass>(f4562?.electOutBonusClasses ?? []);
   const minListedBps = rules.listedPropertyMinBusinessUseBps.value;
 
   // Compute Section 179 phaseout basis total (all qualifying personal/QIP property placed in service in taxYear)
@@ -227,7 +231,7 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
     totalPersonalCyBasisBig > 0n &&
     q4PersonalCyBasisBig * 10_000n >
       totalPersonalCyBasisBig * BigInt(rules.midQuarterThresholdBps.value);
-  const usedMidQuarterConvention = f4562.forceMidQuarterConventionInd || autoMidQuarter;
+  const usedMidQuarterConvention = (f4562?.forceMidQuarterConventionInd ?? false) || autoMidQuarter;
 
   const phaseoutThreshold = rules.section179PhaseoutThresholdDollars.value;
   const maxSec179 = rules.section179MaxDollars.value;
@@ -253,7 +257,7 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
     params.businessIncomeBeforeSec179Dollars ?? fallbackBizIncomeDollars
   );
 
-  const priorSec179CarryoverDollars = roundCentsToDollars(f4562.priorYearSection179CarryoverCents);
+  const priorSec179CarryoverDollars = roundCentsToDollars(f4562?.priorYearSection179CarryoverCents ?? ZERO_CENTS);
   let remainingLine5DollarLimit = section179DollarLimitDollars;
   // Allocate prior-year § 179 carryover against Line 11 business income limit (does NOT consume current-year Line 5 dollar cap).
   const priorSec179AllowedDollars = minDollars(
@@ -501,6 +505,29 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
     );
   }
 
+  // Allocate remaining Line 5 dollar limit and Line 11 business-income limit to Schedule K-1 § 179 items
+  const sortedK1Sec179 = [...k1Sec179Items].sort((a, b) =>
+    compareUtf16CodeUnits(a.k1_ref, b.k1_ref)
+  );
+  const k1Sec179AllowedByRefMap = new Map<string, WholeDollars>();
+  for (const item of sortedK1Sec179) {
+    const elected179Dollars = roundCentsToDollars(item.section179DeductionCents);
+    totalElectedSec179Dollars = addDollars(totalElectedSec179Dollars, elected179Dollars);
+    const sec179TentativeLine9 = minDollars(elected179Dollars, remainingLine5DollarLimit);
+    remainingLine5DollarLimit = subDollars(remainingLine5DollarLimit, sec179TentativeLine9);
+    totalSec179TentativeLine9Dollars = addDollars(
+      totalSec179TentativeLine9Dollars,
+      sec179TentativeLine9
+    );
+    const sec179AllowedDollars = minDollars(sec179TentativeLine9, remainingBizIncomePool);
+    remainingBizIncomePool = subDollars(remainingBizIncomePool, sec179AllowedDollars);
+    totalSec179AllowedDollars = addDollars(totalSec179AllowedDollars, sec179AllowedDollars);
+    k1Sec179AllowedByRefMap.set(
+      item.k1_ref,
+      addDollars(k1Sec179AllowedByRefMap.get(item.k1_ref) ?? ZERO_DOLLARS, sec179AllowedDollars)
+    );
+  }
+
   // Only Line 11 business-income-limited § 179 (prior carryover + current tentative Line 9 - Line 12 allowed) carries forward.
   const section179CarryforwardOutDollars = maxDollars(
     ZERO_DOLLARS,
@@ -509,7 +536,9 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
       totalSec179AllowedDollars
     )
   );
-  const priorYearMacrsContinuingDollars = roundCentsToDollars(f4562.priorYearMacrsContinuingCents);
+  const priorYearMacrsContinuingDollars = roundCentsToDollars(
+    f4562?.priorYearMacrsContinuingCents ?? ZERO_CENTS
+  );
   const totalDepreciationLine22Dollars = addDollars(
     totalSec179AllowedDollars,
     totalBonusDepreciationDollars,
@@ -529,6 +558,10 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
   for (const key of Array.from(homeOfficeByBizRefMap.keys()).sort(compareUtf16CodeUnits)) {
     homeOfficeDepreciationByBizRef[key] = homeOfficeByBizRefMap.get(key)!;
   }
+  const k1Sec179AllowedByRef: Record<string, WholeDollars> = {};
+  for (const key of Array.from(k1Sec179AllowedByRefMap.keys()).sort(compareUtf16CodeUnits)) {
+    k1Sec179AllowedByRef[key] = k1Sec179AllowedByRefMap.get(key)!;
+  }
 
   if (record !== undefined) {
     const f4562Auth = ruleset.capabilityManifest.forms.F4562.authority;
@@ -536,7 +569,10 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
       createDollarLineTrace({
         lineId: 'f4562.line22',
         outputDollars: totalDepreciationLine22Dollars,
-        inputs: ['depreciation4562.assets[*]'],
+        inputs: [
+          ...(f4562 !== undefined ? ['depreciation4562.assets[*]'] : []),
+          ...(sortedK1Sec179.length > 0 ? ['income.scheduleK1[*].section179DeductionCents'] : []),
+        ],
         formulaId: 'f4562_total_depreciation_line22',
         authorityRef: withAuthorityLine(f4562Auth, 'Form 4562 Line 22'),
       })
@@ -570,6 +606,9 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
     byBizRef: Object.freeze(byBizRef),
     byRentalRef: Object.freeze(byRentalRef),
     homeOfficeDepreciationByBizRef: Object.freeze(homeOfficeDepreciationByBizRef),
+    ...(k1Sec179AllowedByRefMap.size > 0
+      ? { k1Sec179AllowedByRef: Object.freeze(k1Sec179AllowedByRef) }
+      : {}),
     assets: Object.freeze(computedAssets),
   });
 }

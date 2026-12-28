@@ -53,6 +53,7 @@ import type {
   ComputedForm4797Tier5,
   ComputedForm8829Tier5,
 } from './wave5.js';
+import type { ComputedForm461Tier6, ComputedScheduleK1Tier6 } from './wave6.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -243,6 +244,8 @@ export interface ComputedFederalReturn {
     readonly form4562?: ComputedForm4562Tier5;
     readonly form8829?: ComputedForm8829Tier5;
     readonly form4797?: ComputedForm4797Tier5;
+    readonly scheduleK1?: ComputedScheduleK1Tier6;
+    readonly form461?: ComputedForm461Tier6;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -352,6 +355,16 @@ export const OTHER_LINT_CODES = [
   'INFO_FORM_8829_CARRYOVER_GENERATED',
   'INFO_FORM_4797_SEC1245_RECAPTURE_APPLIED',
   'INFO_FORM_4797_SEC1231_LOOKBACK_RECAPTURED',
+  'ERR_QBI_AGGREGATION_SSTB_PROHIBITED',
+  'ERR_QBI_AGGREGATION_REQUIREMENTS_UNMET',
+  'ERR_K1_QUALIFIED_EXCEEDS_ORDINARY_DIVIDENDS',
+  'WARN_K1_BASIS_NOT_PROVIDED_WITH_LOSS',
+  'WARN_K1_PARTNERSHIP_SE_EARNINGS_MISSING',
+  'INFO_FORM_7203_BASIS_LIMIT_APPLIED',
+  'INFO_SEC_465_AT_RISK_LIMIT_APPLIED',
+  'INFO_K1_PTP_SEPARATE_PAL_BASKET_APPLIED',
+  'INFO_FORM_461_EXCESS_BUSINESS_LOSS_APPLIED',
+  'INFO_QBI_SCHEDULE_B_AGGREGATION_APPLIED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

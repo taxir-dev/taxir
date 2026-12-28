@@ -11,6 +11,7 @@ import {
   DependentSchema,
   Dividends1099Schema,
   EsppDispositionSchema,
+  ExcessBusinessLoss461OptionsSchema,
   Form1099GSchema,
   Form1116SliceSchema,
   Form2555FilingSchema,
@@ -29,10 +30,12 @@ import {
   OtherIncomeSliceSchema,
   PassiveActivityOptionsSchema,
   PaymentsSchema,
+  QbiAggregationGroupSchema,
   Retirement1099RSchema,
   ScheduleBPartIIISchema,
   ScheduleCSchema,
   ScheduleERentalPropertySchema,
+  ScheduleK1Schema,
   ScheduleSEOptionsSchema,
   ScopeTriggersSchema,
   Ssa1099Schema,
@@ -73,6 +76,7 @@ export const TaxIRIncomeSchema = z
     otherIncome: OtherIncomeSliceSchema.optional(),
     scheduleC: z.array(ScheduleCSchema).default([]),
     scheduleERentals: z.array(ScheduleERentalPropertySchema).default([]),
+    scheduleK1: z.array(ScheduleK1Schema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
     esppDispositions: z.array(EsppDispositionSchema).default([]),
   })
@@ -101,6 +105,7 @@ export const TaxIRReturnInputSchema = z
       gamblingW2G: [],
       scheduleC: [],
       scheduleERentals: [],
+      scheduleK1: [],
       esppDispositions: [],
     }),
     selfEmployment: ScheduleSEOptionsSchema.optional(),
@@ -129,6 +134,8 @@ export const TaxIRReturnInputSchema = z
     depreciation4562: Form4562DepreciationSchema.optional(),
     homeOffice8829: z.array(Form8829HomeOfficeSchema).optional(),
     businessPropertySales4797: Form4797SliceSchema.optional(),
+    qbiAggregations: z.array(QbiAggregationGroupSchema).optional(),
+    excessBusinessLoss461: ExcessBusinessLoss461OptionsSchema.optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -453,6 +460,64 @@ export const TaxIRReturnInputSchema = z
         ['businessPropertySales4797', 'dispositions'],
         ctx
       );
+    }
+
+    enforceUniqueRefs(data.income.scheduleK1, 'k1_ref', ['income', 'scheduleK1'], ctx);
+    if (data.header.filingStatus !== 'MFJ') {
+      data.income.scheduleK1.forEach((entry, index) => {
+        if (entry.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'scheduleK1', index, 'owner'],
+            message: 'SPOUSE Schedule K-1 entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+    }
+
+    if (data.qbiAggregations !== undefined) {
+      enforceUniqueRefs(data.qbiAggregations, 'qbi_agg_ref', ['qbiAggregations'], ctx);
+      const validBizRefs = new Set<string>(data.income.scheduleC.map((b) => b.biz_ref));
+      const validK1Refs = new Set<string>(data.income.scheduleK1.map((k) => k.k1_ref));
+      const seenBizInAgg = new Set<string>();
+      const seenK1InAgg = new Set<string>();
+
+      data.qbiAggregations.forEach((group, groupIdx) => {
+        group.bizRefs.forEach((ref, refIdx) => {
+          if (!validBizRefs.has(ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['qbiAggregations', groupIdx, 'bizRefs', refIdx],
+              message: `QBI aggregation group "${group.qbi_agg_ref}" references unknown Schedule C biz_ref "${ref}"`,
+            });
+          } else if (seenBizInAgg.has(ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['qbiAggregations', groupIdx, 'bizRefs', refIdx],
+              message: `Schedule C biz_ref "${ref}" cannot belong to more than one QBI aggregation group`,
+            });
+          } else {
+            seenBizInAgg.add(ref);
+          }
+        });
+        group.k1Refs.forEach((ref, refIdx) => {
+          if (!validK1Refs.has(ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['qbiAggregations', groupIdx, 'k1Refs', refIdx],
+              message: `QBI aggregation group "${group.qbi_agg_ref}" references unknown Schedule K-1 k1_ref "${ref}"`,
+            });
+          } else if (seenK1InAgg.has(ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['qbiAggregations', groupIdx, 'k1Refs', refIdx],
+              message: `Schedule K-1 k1_ref "${ref}" cannot belong to more than one QBI aggregation group`,
+            });
+          } else {
+            seenK1InAgg.add(ref);
+          }
+        });
+      });
     }
 
     if (data.provenance !== undefined) {

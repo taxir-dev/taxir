@@ -2808,6 +2808,7 @@ export function assertUnifiedTy2025AccountingConservation(
     (schedule1.line8dForeignEarnedIncomeExclusionDollars ?? 0) +
     schedule1.line8fTaxableHsaDistributionsDollars +
     (schedule1.line8kStockOptionsDollars ?? 0) +
+    (schedule1.line8pExcessBusinessLossDollars ?? 0) +
     (schedule1.line8zOtherIncomeDollars ?? 0);
   if (
     schedule1.line10TotalAdditionalIncomeDollars !== expectedSch1Line10 ||

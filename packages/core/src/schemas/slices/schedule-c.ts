@@ -55,6 +55,7 @@ export const ScheduleSEOptionsSchema = z
     totalizationCountryCd: IsoCountryCodeSchema.optional(),
     optionalMethodInd: z.boolean().default(false),
     priorYearQbiLossCarryforwardCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    priorYearReitPtpQbiLossCarryforwardCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     electsAggregationScheduleBInd: z.boolean().default(false),
     hasAgCoopScheduleDInd: z.boolean().default(false),
   })

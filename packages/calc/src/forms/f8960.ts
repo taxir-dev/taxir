@@ -22,6 +22,7 @@ import type {
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
+  addCents,
   addDollars,
   getRuleset,
   maxDollars,
@@ -37,6 +38,7 @@ import {
   computeForm2555NiitMagiAddBackDollars,
   computeForm2555Tier3,
 } from './f2555.js';
+import { computeForm461Tier6 } from './f461.js';
 import { computeForm8582Tier2, type Form8582Tier2Result } from './f8582.js';
 import { computeForm8995Tier1 } from './f8995.js';
 import { computePass1Baseline, type ComputedPass1Baseline } from './pass1-baseline.js';
@@ -45,6 +47,7 @@ import { computeBasicNetInvestmentIncomeDollars } from './sch-a.js';
 import { computePass1PostScheduleESequence } from './sch1-adjustments.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleETier2 } from './sch-e.js';
+import { finalizeScheduleK1WithPal } from './sch-k1.js';
 
 /** Input parameters for `computeForm8960Tier2`. */
 export interface Form8960Tier2Params {
@@ -113,7 +116,11 @@ export function computeTier2BaselineIncomeSnapshot(
   const form8582 = computeForm8582Tier2(input, ruleset, scheduleE, {
     roundingMode,
     pass1Baseline: pass1,
+    ...(pass1.k1Layers1And2.hasEntities ? { k1Layers1And2: pass1.k1Layers1And2 } : {}),
   });
+  const scheduleK1 = pass1.k1Layers1And2.hasEntities
+    ? finalizeScheduleK1WithPal(pass1.k1Layers1And2, form8582, ruleset)
+    : undefined;
 
   const netScheduleELine5Dollars =
     overrideNetScheduleEDollars ?? form8582.netScheduleEToSchedule1Line5Dollars;
@@ -123,12 +130,39 @@ export function computeTier2BaselineIncomeSnapshot(
       ? overrideNetScheduleEDollars
       : form8582.netPassiveRentalAndRoyaltiesForNiitDollars;
 
+  let schERoyaltiesFor461Dollars = ZERO_DOLLARS;
+  for (const prop of scheduleE.propertyDetails) {
+    if (prop.propertyType === 'ROYALTIES' && !prop.isDeMinimis15DayExcluded) {
+      schERoyaltiesFor461Dollars = addDollars(
+        schERoyaltiesFor461Dollars,
+        prop.netIncomeOrLossBeforePalDollars
+      );
+    }
+  }
+  const schEBusinessNetFor461Dollars = subDollars(
+    netScheduleELine5Dollars,
+    addDollars(
+      schERoyaltiesFor461Dollars,
+      pass1.k1Layers1And2.k1RoyaltiesTotalDollars,
+      pass1.k1Layers1And2.estate1041PortfolioNetTotalDollars
+    )
+  );
+  const form461 = computeForm461Tier6({
+    input,
+    ruleset,
+    scheduleC: pass1.scheduleC,
+    form4797: pass1.form4797,
+    scheduleEBusinessNetDollars: schEBusinessNetFor461Dollars,
+    scheduleD: pass1.initialScheduleD,
+  });
+
   const postSchE = computePass1PostScheduleESequence({
     input,
     ruleset,
     roundingMode,
     pass1,
     netScheduleELine5Dollars,
+    excessBusinessLossLine8pDollars: form461.excessBusinessLossLine16Dollars,
   });
 
   const line9TotalIncomeDollars = postSchE.line9TotalIncomeDollars;
@@ -154,14 +188,18 @@ export function computeTier2BaselineIncomeSnapshot(
         pass1.scheduleC,
         pass1.scheduleSE,
         tiBeforeQbi,
-        pass1.qbiNetCapitalGainDollars
+        pass1.qbiNetCapitalGainDollars,
+        undefined,
+        scheduleK1
       ).qbiDeductionDollars,
   });
 
   const unflooredTaxableIncomeDollars = subDollars(agiDollars, pass3.line14TotalDeductionsDollars);
+  const k1FanOutSummary = pass1.k1Layers1And2.fanOut.summary;
   const scheduleD = computeScheduleDTier1(input, ruleset, pass1.form8949, {
     unflooredTaxableIncomeDollars,
     ...(pass1.form4797.isAttached ? { form4797: pass1.form4797 } : {}),
+    ...(pass1.k1Layers1And2.hasEntities ? { k1FanOut: k1FanOutSummary } : {}),
   });
 
   const line7aCapitalGainOrLossDollars = scheduleD.isAttached
@@ -228,10 +266,15 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
     params.taxableInterestDollars === undefined ||
     params.ordinaryDividendsDollars === undefined ||
     (params.scheduleD === undefined && params.capitalGainDistributionsDollars === undefined) ||
-    (params.form8582 === undefined && params.scheduleE === undefined && input.income.scheduleERentals.length > 0) ||
+    (params.form8582 === undefined &&
+      params.scheduleE === undefined &&
+      (input.income.scheduleERentals.length > 0 || (input.income.scheduleK1?.length ?? 0) > 0)) ||
     (params.form4797NiitAdjustmentDollars === undefined &&
-      (input.businessPropertySales4797?.dispositions.length ?? 0) > 0) ||
-    (params.scheduleA === undefined && (input.deductions.itemized?.investmentInterestCents ?? 0) > 0);
+      ((input.businessPropertySales4797?.dispositions.length ?? 0) > 0 ||
+        (input.income.scheduleK1 ?? []).some((k) => k.netSec1231GainCents !== 0))) ||
+    (params.scheduleA === undefined &&
+      ((input.deductions.itemized?.investmentInterestCents ?? 0) > 0 ||
+        (input.income.scheduleK1 ?? []).some((k) => k.investmentInterestExpenseCents > 0)));
 
   const snapshot = needsSnapshot
     ? computeTier2BaselineIncomeSnapshot(
@@ -311,8 +354,10 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
         ? snapshot.pass3.selectedMethod === 'ITEMIZED'
         : input.deductions.method === 'ITEMIZED';
 
-  const rawInvestmentInterestCents =
-    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
+  const rawInvestmentInterestCents = addCents(
+    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS,
+    ...(input.income.scheduleK1 ?? []).map((k1) => k1.investmentInterestExpenseCents)
+  );
   const itemizedInvestmentInterestDollars =
     isItemizing && rawInvestmentInterestCents > 0
       ? (params.scheduleA?.deductibleInvestmentInterestDollars ??

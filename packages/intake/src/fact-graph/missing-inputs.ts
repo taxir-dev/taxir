@@ -831,7 +831,6 @@ export function getMissingInputs(
   }
 
   const complexTriggerKeys = [
-    'hasScheduleK1',
     'hasForm3921IsoExercise',
     'hasForm8801PriorYearAmtCredit',
     'hasForm8833TreatyPosition',
@@ -847,6 +846,77 @@ export function getMissingInputs(
       break;
     }
   }
+
+  // Wave 6: Schedule K-1 (1065 / 1120-S / 1041) missing-input checks & narrow exotic hard-blocks
+  const k1List = asArray(income?.scheduleK1);
+  const k1Auth = getFormAuthority(taxYear, 'SCH_K1');
+  if (
+    (scopeTriggers?.hasScheduleK1 === true || signals?.hasScheduleK1 === true) &&
+    k1List.length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/income/scheduleK1',
+      required: true,
+      formId: 'SCH_K1',
+      sourceDocType: 'SCHEDULE_K1',
+      boxRef: 'Schedule K-1 (1065 / 1120-S / 1041)',
+      reason: 'At least one Schedule K-1 entry is required when hasScheduleK1 is true.',
+      authorityRef: k1Auth,
+    });
+  }
+  if (signals?.hasScheduleK1ExoticEdgeCase === true) {
+    blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+  }
+  k1List.forEach((rawK1, i) => {
+    const k1 = asRecord(rawK1);
+    if (!isOpaqueRef(k1?.k1_ref)) {
+      missingInputs.push({
+        pointer: `/income/scheduleK1/${i}/k1_ref`,
+        required: true,
+        formId: 'SCH_K1',
+        sourceDocType: 'SCHEDULE_K1',
+        boxRef: 'Schedule K-1 Ref',
+        reason: 'Opaque k1_ref is required to uniquely identify each Schedule K-1.',
+        authorityRef: k1Auth,
+      });
+    }
+    if (typeof k1?.entityType !== 'string') {
+      missingInputs.push({
+        pointer: `/income/scheduleK1/${i}/entityType`,
+        required: true,
+        formId: 'SCH_K1',
+        sourceDocType: 'SCHEDULE_K1',
+        boxRef: 'Schedule K-1 Form Type',
+        reason: 'entityType (PARTNERSHIP_1065, SCORP_1120S, or ESTATE_TRUST_1041) is required.',
+        authorityRef: k1Auth,
+      });
+    }
+    if (
+      nonNegativeIntOrZero(k1?.foreignTaxesPaidCents) > 0 &&
+      !isIsoCountryCode(k1?.foreignCountryCd)
+    ) {
+      missingInputs.push({
+        pointer: `/income/scheduleK1/${i}/foreignCountryCd`,
+        required: true,
+        formId: 'F1116',
+        sourceDocType: 'SCHEDULE_K1',
+        boxRef: 'K-1 Foreign Country',
+        reason: 'ISO-2 foreignCountryCd is required when Schedule K-1 foreignTaxesPaidCents > 0.',
+        dependsOnPointers: [`/income/scheduleK1/${i}/foreignTaxesPaidCents`],
+        authorityRef: f1116Auth,
+      });
+    }
+    if (
+      k1?.hasSec754ElectionInd === true ||
+      k1?.hasComplexForm6198AtRiskInd === true ||
+      k1?.hasScheduleK3GiltiOrSubpartFInd === true
+    ) {
+      blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
+    if (k1?.hasForm8865ForeignPartnershipInd === true) {
+      blockedSet.add('ERR_INTL_ENTITY_OR_GIFT');
+    }
+  });
 
   // Wave 5: Form 4562, Form 8829, and Form 4797 missing-input checks
   const dep4562Rec = asRecord(partialReturn.depreciation4562);
@@ -1288,6 +1358,25 @@ export function getMissingInputs(
   ) {
     resolvedFormSet.add('F4797');
     resolvedFormSet.add('SCH_1');
+  }
+  if (
+    k1List.length > 0 ||
+    scopeTriggers?.hasScheduleK1 === true ||
+    signals?.hasScheduleK1 === true
+  ) {
+    resolvedFormSet.add('SCH_K1');
+    resolvedFormSet.add('SCH_E');
+    if (
+      k1List.some((raw) => {
+        const k1 = asRecord(raw);
+        return (
+          k1?.entityType === 'SCORP_1120S' &&
+          isNonNegativeInt(k1?.stockOrOutsideBasisBeforeLossCents)
+        );
+      })
+    ) {
+      resolvedFormSet.add('F7203');
+    }
   }
 
   const resolvedForms = [...resolvedFormSet];

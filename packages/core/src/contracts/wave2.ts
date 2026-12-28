@@ -58,6 +58,9 @@ export interface ComputedForm8995Tier1 {
   readonly tentativeQbiDeductionDollars: WholeDollars;
   readonly taxableIncomeLimitationDollars: WholeDollars;
   readonly activeMinimumApplied: boolean;
+  readonly usedScheduleBAggregation?: boolean;
+  readonly reitAndPtpQbiNetDollars?: WholeDollars;
+  readonly reitAndPtpCarryforwardOutDollars?: WholeDollars;
   readonly qbiDeductionDollars: WholeDollars;
 }
 
@@ -221,6 +224,7 @@ export interface ComputedSchedule1Tier1 {
   readonly line8dForeignEarnedIncomeExclusionDollars?: WholeDollars;
   readonly line8fTaxableHsaDistributionsDollars: WholeDollars;
   readonly line8kStockOptionsDollars?: WholeDollars;
+  readonly line8pExcessBusinessLossDollars?: WholeDollars;
   readonly line8zOtherIncomeDollars?: WholeDollars;
   readonly line10TotalAdditionalIncomeDollars: WholeDollars;
   readonly line11EducatorExpensesDollars?: WholeDollars;

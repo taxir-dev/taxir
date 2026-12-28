@@ -37,6 +37,13 @@ export interface ScheduleDTier1Options {
   readonly unflooredTaxableIncomeDollars?: WholeDollars;
   /** Optional Form 4797 § 1231 LTCG (Line 9 -> Sch D Line 11) and Unrecaptured § 1250 (Line 19). */
   readonly form4797?: ComputedForm4797Tier5;
+  /** Optional Schedule K-1 capital gain/loss & preferential-rate bucket fan-out. */
+  readonly k1FanOut?: {
+    readonly netShortTermCapitalGainDollars: WholeDollars;
+    readonly netLongTermCapitalGainDollars: WholeDollars;
+    readonly collectibles28PctGainDollars: WholeDollars;
+    readonly unrecapturedSec1250GainDollars: WholeDollars;
+  };
 }
 
 /** Complete Schedule D Tier 1 calculation output including line-level detail and carryover worksheet. */
@@ -112,6 +119,10 @@ export function computeScheduleDTier1(
     options?.form4797?.partINetLongTermCapitalGainLine9Dollars ?? ZERO_DOLLARS;
   const f4797Line19Dollars =
     options?.form4797?.unrecapturedSec1250GainToScheduleDLine19Dollars ?? ZERO_DOLLARS;
+  const k1StDollars = options?.k1FanOut?.netShortTermCapitalGainDollars ?? ZERO_DOLLARS;
+  const k1LtDollars = options?.k1FanOut?.netLongTermCapitalGainDollars ?? ZERO_DOLLARS;
+  const k1Collectibles28Dollars = options?.k1FanOut?.collectibles28PctGainDollars ?? ZERO_DOLLARS;
+  const k1Sec1250Dollars = options?.k1FanOut?.unrecapturedSec1250GainDollars ?? ZERO_DOLLARS;
 
   const isAttached =
     lots.length > 0 ||
@@ -121,9 +132,13 @@ export function computeScheduleDTier1(
     divSec1250Cents > 0 ||
     divCollectibles28Cents > 0 ||
     f4797Line9Dollars > 0 ||
-    f4797Line19Dollars > 0;
+    f4797Line19Dollars > 0 ||
+    k1StDollars !== 0 ||
+    k1LtDollars !== 0 ||
+    k1Collectibles28Dollars > 0 ||
+    k1Sec1250Dollars > 0;
 
-  // Part I: Short-Term Capital Gains and Losses (Boxes A-C)
+  // Part I: Short-Term Capital Gains and Losses (Boxes A-C + K-1 ST)
   const line1aException1ShortTermDollars = getBoxGainDollars(
     f8949.boxes,
     'A',
@@ -143,12 +158,13 @@ export function computeScheduleDTier1(
       line1aException1ShortTermDollars,
       line1bForm8949BoxADollars,
       line2Form8949BoxBDollars,
-      line3Form8949BoxCDollars
+      line3Form8949BoxCDollars,
+      k1StDollars
     ),
     line6PriorShortTermCarryoverDollars
   );
 
-  // Part II: Long-Term Capital Gains and Losses (Boxes D-F + Form 4797 Line 9 + 1099-DIV Box 2a)
+  // Part II: Long-Term Capital Gains and Losses (Boxes D-F + Form 4797 Line 9 + 1099-DIV Box 2a + K-1 LT)
   const line8aException1LongTermDollars = getBoxGainDollars(
     f8949.boxes,
     'D',
@@ -171,7 +187,8 @@ export function computeScheduleDTier1(
       line9Form8949BoxEDollars,
       line10Form8949BoxFDollars,
       f4797Line9Dollars,
-      line13CapitalGainDistributionsDollars
+      line13CapitalGainDistributionsDollars,
+      k1LtDollars
     ),
     line14PriorLongTermCarryoverDollars
   );
@@ -243,12 +260,14 @@ export function computeScheduleDTier1(
     lotCollectibles28Sum += BigInt(lot.collectibles28PctGainCents);
   }
 
-  const raw28PctGainDollars = roundCentsToDollars(
-    centsFromBigInt(lotCollectibles28Sum + divCollectibles28Sum)
+  const raw28PctGainDollars = addDollars(
+    roundCentsToDollars(centsFromBigInt(lotCollectibles28Sum + divCollectibles28Sum)),
+    k1Collectibles28Dollars
   );
   const rawSec1250GainDollars = addDollars(
     roundCentsToDollars(centsFromBigInt(lotSec1250Sum + divSec1250Sum)),
-    f4797Line19Dollars
+    f4797Line19Dollars,
+    k1Sec1250Dollars
   );
 
   let collectibles28PctGainDollars = ZERO_DOLLARS;

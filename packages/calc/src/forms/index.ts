@@ -36,5 +36,7 @@ export * from './macrs-tables.js';
 export * from './f4562.js';
 export * from './f8829.js';
 export * from './f4797.js';
+export * from './sch-k1.js';
+export * from './f461.js';
 export * from './pass1-baseline.js';
 export * from './f1040.js';

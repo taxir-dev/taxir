@@ -470,17 +470,27 @@ export function assertAccountingConservation(
   const expected2a = roundCentsToDollars(
     addCents(
       sumCents(input.income.interest1099.map((i) => i.box8TaxExemptInterestCents)),
-      sumCents(input.income.dividends1099.map((d) => d.box12ExemptInterestDividendsCents))
+      sumCents(input.income.dividends1099.map((d) => d.box12ExemptInterestDividendsCents)),
+      sumCents((input.income.scheduleK1 ?? []).map((k) => k.taxExemptInterestCents))
     )
   );
   const expected2b = roundCentsToDollars(
-    sumCents(input.income.interest1099.map((i) => i.box1InterestIncomeCents))
+    addCents(
+      sumCents(input.income.interest1099.map((i) => i.box1InterestIncomeCents)),
+      sumCents((input.income.scheduleK1 ?? []).map((k) => k.interestIncomeCents))
+    )
   );
   const expected3a = roundCentsToDollars(
-    sumCents(input.income.dividends1099.map((d) => d.box1bQualifiedDividendsCents))
+    addCents(
+      sumCents(input.income.dividends1099.map((d) => d.box1bQualifiedDividendsCents)),
+      sumCents((input.income.scheduleK1 ?? []).map((k) => k.qualifiedDividendsCents))
+    )
   );
   const expected3b = roundCentsToDollars(
-    sumCents(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents))
+    addCents(
+      sumCents(input.income.dividends1099.map((d) => d.box1aOrdinaryDividendsCents)),
+      sumCents((input.income.scheduleK1 ?? []).map((k) => k.ordinaryDividendsCents))
+    )
   );
   const expected7a = roundCentsToDollars(
     sumCents(input.income.dividends1099.map((d) => d.box2aTotalCapitalGainDistributionsCents))

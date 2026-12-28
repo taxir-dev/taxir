@@ -125,3 +125,9 @@ export const HomeOfficeRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'H
 
 /** Opaque `prop_disp_ref` identifier schema (Form 4797). */
 export const PropDispRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'PropDispRef'>();
+
+/** Opaque `k1_ref` identifier schema (Schedule K-1). */
+export const K1RefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'K1Ref'>();
+
+/** Opaque `qbi_agg_ref` identifier schema (Form 8995-A Schedule B). */
+export const QbiAggRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'QbiAggRef'>();

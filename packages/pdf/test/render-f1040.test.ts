@@ -22,8 +22,10 @@ import {
   f1098tRef,
   f1099gRef,
   homeOfficeRef,
+  k1Ref,
   payerRef,
   propDispRef,
+  qbiAggRef,
   rentalRef,
   schoolRef,
   w2Ref,
@@ -893,6 +895,94 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     expect(computed.forms.form8829?.totalAllowableHomeOfficeDollars).toBe(1_200);
     expect(computed.forms.form4797?.partIIIRecaptureOrdinaryLine13Dollars).toBe(20_000);
     expect(computed.forms.scheduleD?.unrecapturedSec1250GainDollars).toBe(30_000);
+
+    const pdfInput = toForm1040Tier0PdfInput(computed);
+    const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });
+    const page1Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 0);
+    const page2Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 1);
+
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line7aCapitalGainOrLoss));
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line8AdditionalIncome));
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line11aAdjustedGrossIncome));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line16Tax));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line24TotalTax));
+  });
+
+  it('renders Wave 6 Schedule K-1 (1065/1120-S/1041) + QBI Sch B aggregation + Form 461 onto Form 1040 Pages 1 and 2', async () => {
+    const wave6Input = TaxIRReturnInputSchema.parse({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(45_000_000),
+            box2FedTaxWithheldCents: cents(9_000_000),
+          },
+        ],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_1'),
+            principalBusinessActivityCd: '541511',
+            grossReceiptsCents: cents(10_000_000),
+            w2WagesPaidForQbiCents: cents(2_000_000),
+          },
+        ],
+        scheduleK1: [
+          {
+            k1_ref: k1Ref('k1_1065'),
+            owner: 'TAXPAYER',
+            entityType: 'PARTNERSHIP_1065',
+            isGeneralPartnerOrActiveLlcMemberInd: true,
+            ordinaryBusinessIncomeCents: cents(8_000_000),
+            selfEmploymentEarningsBox14ACents: cents(8_000_000),
+            qbiW2WagesCents: cents(4_000_000),
+            qbi_agg_ref: qbiAggRef('agg_1'),
+            stockOrOutsideBasisBeforeLossCents: cents(20_000_000),
+            atRiskAmountBeforeLossCents: cents(20_000_000),
+          },
+          {
+            k1_ref: k1Ref('k1_1120s'),
+            owner: 'TAXPAYER',
+            entityType: 'SCORP_1120S',
+            ordinaryBusinessIncomeCents: cents(-50_000_000),
+            stockOrOutsideBasisBeforeLossCents: cents(45_000_000),
+            atRiskAmountBeforeLossCents: cents(45_000_000),
+          },
+          {
+            k1_ref: k1Ref('k1_1041'),
+            owner: 'TAXPAYER',
+            entityType: 'ESTATE_TRUST_1041',
+            otherPortfolioOrOrdinaryIncomeCents: cents(1_500_000),
+            interestIncomeCents: cents(500_000),
+            ordinaryDividendsCents: cents(600_000),
+            qualifiedDividendsCents: cents(400_000),
+            netLongTermCapitalGainCents: cents(1_000_000),
+          },
+        ],
+      },
+      qbiAggregations: [
+        {
+          qbi_agg_ref: qbiAggRef('agg_1'),
+          bizRefs: [bizRef('biz_1')],
+          k1Refs: [k1Ref('k1_1065')],
+          samePersonOrGroup50PctOwnershipInd: true,
+          meetsAtLeastTwoOperationalFactorsInd: true,
+        },
+      ],
+    });
+
+    const computed = calculateReturn(wave6Input);
+    expect(computed.forms.scheduleK1?.isAttached).toBe(true);
+    expect(computed.forms.form461?.isAttached).toBe(true);
+    expect(computed.forms.form461?.excessBusinessLossLine16Dollars).toBeGreaterThan(0);
+    expect(computed.forms.form8995?.usedScheduleBAggregation).toBe(true);
 
     const pdfInput = toForm1040Tier0PdfInput(computed);
     const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });

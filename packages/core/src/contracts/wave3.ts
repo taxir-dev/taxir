@@ -18,6 +18,8 @@ export interface ComputedScheduleETier2 {
   readonly requiresOverflowStatementPdf: boolean;
   readonly properties: readonly ComputedScheduleEPropertyTier2[];
   readonly totalRentalNetBeforePalDollars: WholeDollars;
+  readonly partIIPartnershipsSCorpsNetDollars?: WholeDollars;
+  readonly partIIIEstatesTrustsNetDollars?: WholeDollars;
 }
 
 /** Form 8582 Passive Activity Loss Limitations calculation output (Tier 2). */

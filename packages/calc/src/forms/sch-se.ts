@@ -65,7 +65,8 @@ export function computeScheduleSETier1(
   ruleset: TaxYearRuleset,
   scheduleC: ComputedScheduleCTier1,
   record?: AuditTraceRecorder,
-  sehiPremiumsOverrideDollars?: WholeDollars
+  sehiPremiumsOverrideDollars?: WholeDollars,
+  k1SeEarningsByOwner?: Readonly<Record<OwnerRole, WholeDollars>>
 ): ComputedScheduleSETier1 {
   const seRules = ruleset.selfEmployment;
   const oasdiWageBaseDollars = ruleset.payroll.oasdiWageBaseDollars.value;
@@ -77,7 +78,14 @@ export function computeScheduleSETier1(
       input.selfEmployment?.exemptForm4029Ind
   );
 
-  const profitByOwner = getScheduleCSeEligibleProfitByOwner(input, scheduleC);
+  const baseProfitByOwner = getScheduleCSeEligibleProfitByOwner(input, scheduleC);
+  const profitByOwner: Readonly<Record<OwnerRole, WholeDollars>> =
+    k1SeEarningsByOwner !== undefined
+      ? Object.freeze({
+          TAXPAYER: addDollars(baseProfitByOwner.TAXPAYER, k1SeEarningsByOwner.TAXPAYER),
+          SPOUSE: addDollars(baseProfitByOwner.SPOUSE, k1SeEarningsByOwner.SPOUSE),
+        })
+      : baseProfitByOwner;
   const w2SsByOwner = sumW2SsWagesAndTipsByOwner(input);
 
   let isAttached = false;

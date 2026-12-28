@@ -53,6 +53,8 @@ export interface IntakeSignalsInput {
   readonly hasForm8962SharedPolicyAllocation?: boolean;
   readonly electsForm8962MarriageAltCalc?: boolean;
   readonly hasScheduleK1OrForeignEntity?: boolean;
+  readonly hasScheduleK1ExoticEdgeCase?: boolean;
+  readonly hasIsoExercise3921?: boolean;
   readonly hasPficExposure?: boolean;
   readonly electsForm8814?: boolean;
   readonly claimsVehicleLoanInterest?: boolean;

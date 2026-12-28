@@ -36,6 +36,7 @@ import {
   type ScheduleEPropertyDetailTier2,
   type ScheduleETier2Result,
 } from './sch-e.js';
+import type { ScheduleK1Layers1And2Result } from './sch-k1.js';
 
 /** Configuration overrides for standalone or Pass-1 Form 8582 computation. */
 export interface Form8582Tier2Options {
@@ -48,6 +49,8 @@ export interface Form8582Tier2Options {
   readonly modifiedAgiForPalCents?: Cents;
   /** Optional precomputed Pass 1 baseline to avoid redundant recomputation inside `f1040.ts` / `f8960.ts`. */
   readonly pass1Baseline?: ComputedPass1Baseline;
+  /** Optional precomputed Schedule K-1 Layers 1–2 state for Layer 3 PAL pooling. */
+  readonly k1Layers1And2?: ScheduleK1Layers1And2Result;
   readonly roundingMode?: RoundingMode;
 }
 
@@ -67,6 +70,7 @@ export interface Form8582Tier2Result extends ComputedForm8582Tier2 {
   readonly passiveScheduleENetBeforePalDollars: WholeDollars;
   readonly reProNonPassiveNetDollars: WholeDollars;
   readonly netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
+  readonly passiveK1AllowedLossByRef: Readonly<Record<string, WholeDollars>>;
 }
 
 function isScheduleETier2Result(
@@ -198,6 +202,45 @@ export function computeForm8582Tier2(
     }
   }
 
+  // Pool non-PTP ongoing passive Schedule K-1 items in a separate loop (keeps Schedule E T2-08 anchor intact).
+  const k1L12 = options?.k1Layers1And2;
+  const k1PassiveItems = k1L12?.passiveK1ItemsForForm8582 ?? [];
+  for (const item of k1PassiveItems) {
+    const net = item.afterLayer2NetDollars;
+    const prior = item.priorPassiveSuspendedLossDollars;
+    sumPropertyPriorLoss = addDollars(sumPropertyPriorLoss, prior);
+    if (item.isActiveRental) {
+      hasActivePassiveRental = true;
+      if (net >= 0) {
+        line1aIncome = addDollars(line1aIncome, net);
+      } else {
+        line1bLossMag = addDollars(line1bLossMag, wholeDollarsFromBigInt(-BigInt(net)));
+      }
+      line1cPriorLossMag = addDollars(line1cPriorLossMag, prior);
+    } else {
+      if (net >= 0) {
+        line3aIncome = addDollars(line3aIncome, net);
+      } else {
+        line3bLossMag = addDollars(line3bLossMag, wholeDollarsFromBigInt(-BigInt(net)));
+      }
+      line3cPriorLossMag = addDollars(line3cPriorLossMag, prior);
+    }
+  }
+  if (k1L12 !== undefined && k1L12.hasEntities) {
+    formerPassivePriorLossAbsorbed = addDollars(
+      formerPassivePriorLossAbsorbed,
+      k1L12.formerPassivePriorAbsorbedTotalDollars
+    );
+    sumPropertyPriorLoss = addDollars(
+      sumPropertyPriorLoss,
+      k1L12.formerPassivePriorAbsorbedTotalDollars,
+      k1L12.leftoverPriorPassiveFor8582Dollars
+    );
+    if (k1L12.leftoverPriorPassiveFor8582Dollars > 0) {
+      line3cPriorLossMag = addDollars(line3cPriorLossMag, k1L12.leftoverPriorPassiveFor8582Dollars);
+    }
+  }
+
   // Coordinate return-level priorYearUnallowedPassiveLossCents without double-counting per-property values.
   const returnLevelPriorDollars = roundCentsToDollars(
     input.passiveActivity?.priorYearUnallowedPassiveLossCents ?? ZERO_CENTS
@@ -242,6 +285,10 @@ export function computeForm8582Tier2(
     reProNonPassiveNet
   );
 
+  const k1PtpAllowedNet = k1L12?.ptpAllowedNetTotalDollars ?? ZERO_DOLLARS;
+  const k1NonPassiveNet = k1L12?.nonPassiveK1NetTotalDollars ?? ZERO_DOLLARS;
+  const k1Royalties = k1L12?.k1RoyaltiesTotalDollars ?? ZERO_DOLLARS;
+
   // Form 8582 Line 7 MAGI: exclude any net passive loss and any § 469(c)(7) RE Pro loss (IRC § 469(i)(3)(F)(iv)).
   let modifiedAgiForPalCents: Cents;
   let modifiedAgiForPalDollars: WholeDollars;
@@ -258,7 +305,10 @@ export function computeForm8582Tier2(
       computePass1Baseline({ input, ruleset, roundingMode });
     const nonPassiveIncomeAddBack = addDollars(
       nonPassivePortfolioOrSelfRentalNet,
-      maxDollars(ZERO_DOLLARS, reProNonPassiveNet)
+      maxDollars(ZERO_DOLLARS, reProNonPassiveNet),
+      k1PtpAllowedNet,
+      k1NonPassiveNet,
+      k1Royalties
     );
     const netPassiveIncomeAddBack = maxDollars(ZERO_DOLLARS, line4Dollars);
     modifiedAgiForPalDollars = addDollars(
@@ -315,6 +365,52 @@ export function computeForm8582Tier2(
     allowablePassiveLossDollars
   );
 
+  // Allocate allowed passive losses proportionally across Line 1 and Line 3 loss pools to derive per-K1 PAL allowances
+  const passiveK1AllowedLossByRef: Record<string, WholeDollars> = {};
+  if (k1PassiveItems.length > 0) {
+    const totalLine1Loss = addDollars(line1bLossMag, line1cPriorLossMag);
+    const totalLine3Loss = addDollars(line3bLossMag, line3cPriorLossMag);
+    const line1OwnIncomeUsed = minDollars(line1aIncome, totalLine1Loss);
+    const line3OwnIncomeUsed = minDollars(line3aIncome, totalLine3Loss);
+    const excessLine1Income = subDollars(line1aIncome, line1OwnIncomeUsed);
+    const excessLine3Income = subDollars(line3aIncome, line3OwnIncomeUsed);
+    const line1LossAfterOwn = subDollars(totalLine1Loss, line1OwnIncomeUsed);
+    const line3LossAfterOwn = subDollars(totalLine3Loss, line3OwnIncomeUsed);
+    const line1FromCrossIncome = minDollars(line1LossAfterOwn, excessLine3Income);
+    const line3FromCrossIncome = minDollars(line3LossAfterOwn, excessLine1Income);
+    const line1FromSpecial = minDollars(
+      subDollars(line1LossAfterOwn, line1FromCrossIncome),
+      specialAllowanceAllowedDollars
+    );
+    const line1TotalAllowed = addDollars(line1OwnIncomeUsed, line1FromCrossIncome, line1FromSpecial);
+    const line3TotalAllowed = addDollars(line3OwnIncomeUsed, line3FromCrossIncome);
+
+    for (const item of k1PassiveItems) {
+      const lossMag =
+        item.afterLayer2NetDollars < 0
+          ? wholeDollarsFromBigInt(-BigInt(item.afterLayer2NetDollars))
+          : ZERO_DOLLARS;
+      const lossPool = addDollars(lossMag, item.priorPassiveSuspendedLossDollars);
+      if (lossPool <= 0) {
+        passiveK1AllowedLossByRef[item.k1_ref] = ZERO_DOLLARS;
+        continue;
+      }
+      const bucketLoss = item.isActiveRental ? totalLine1Loss : totalLine3Loss;
+      const bucketAllowed = item.isActiveRental ? line1TotalAllowed : line3TotalAllowed;
+      if (bucketAllowed >= bucketLoss) {
+        passiveK1AllowedLossByRef[item.k1_ref] = lossPool;
+      } else {
+        const share = minDollars(
+          lossPool,
+          wholeDollarsFromBigInt(
+            (BigInt(bucketAllowed) * BigInt(lossPool) + BigInt(bucketLoss) / 2n) / BigInt(bucketLoss)
+          )
+        );
+        passiveK1AllowedLossByRef[item.k1_ref] = share;
+      }
+    }
+  }
+
   const priorYearUnallowedPassiveLossAppliedDollars = addDollars(
     formerPassivePriorLossAbsorbed,
     minDollars(totalPassivePriorPoolDollars, allowablePassiveLossDollars)
@@ -326,12 +422,64 @@ export function computeForm8582Tier2(
   );
   const netScheduleEToSchedule1Line5Dollars = addDollars(
     netPassiveScheduleEDollars,
-    nonPassiveScheduleENetDollars
+    nonPassiveScheduleENetDollars,
+    k1PtpAllowedNet,
+    k1NonPassiveNet,
+    k1Royalties
   );
-  const netPassiveRentalAndRoyaltiesForNiitDollars = subDollars(
-    netScheduleEToSchedule1Line5Dollars,
-    reProNonPassiveNet
-  );
+
+  let netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
+  if (k1L12 !== undefined && k1L12.hasEntities) {
+    let pooledPassiveK1NetAllowed = ZERO_DOLLARS;
+    for (const item of k1PassiveItems) {
+      const allowedLoss = passiveK1AllowedLossByRef[item.k1_ref] ?? ZERO_DOLLARS;
+      pooledPassiveK1NetAllowed = addDollars(
+        pooledPassiveK1NetAllowed,
+        subDollars(maxDollars(ZERO_DOLLARS, item.afterLayer2NetDollars), allowedLoss)
+      );
+    }
+    let k1NiitPassiveNetDollars = k1Royalties;
+    for (const e of k1L12.entities) {
+      if (e.entityType === 'ESTATE_TRUST_1041') {
+        if (e.isPassiveActivityInd) {
+          const allowed = e.isPooledInForm8582
+            ? subDollars(
+                maxDollars(ZERO_DOLLARS, e.afterLayer2NetDollars),
+                passiveK1AllowedLossByRef[e.k1_ref] ?? ZERO_DOLLARS
+              )
+            : e.nonPassiveAllowedNetDollars;
+          k1NiitPassiveNetDollars = addDollars(k1NiitPassiveNetDollars, allowed);
+        } else {
+          k1NiitPassiveNetDollars = addDollars(
+            k1NiitPassiveNetDollars,
+            e.estate1041PortfolioNetDollars
+          );
+        }
+      } else if (e.isPubliclyTradedPartnershipInd) {
+        k1NiitPassiveNetDollars = addDollars(k1NiitPassiveNetDollars, e.ptpAllowedNetDollars);
+      } else if (e.isPassiveActivityInd) {
+        const allowed = e.isPooledInForm8582
+          ? subDollars(
+              maxDollars(ZERO_DOLLARS, e.afterLayer2NetDollars),
+              passiveK1AllowedLossByRef[e.k1_ref] ?? ZERO_DOLLARS
+            )
+          : subDollars(e.nonPassiveAllowedNetDollars, e.guaranteedPaymentsTotalDollars);
+        k1NiitPassiveNetDollars = addDollars(k1NiitPassiveNetDollars, allowed);
+      }
+    }
+    netPassiveRentalAndRoyaltiesForNiitDollars = addDollars(
+      subDollars(
+        addDollars(netPassiveScheduleEDollars, nonPassivePortfolioOrSelfRentalNet),
+        pooledPassiveK1NetAllowed
+      ),
+      k1NiitPassiveNetDollars
+    );
+  } else {
+    netPassiveRentalAndRoyaltiesForNiitDollars = subDollars(
+      netScheduleEToSchedule1Line5Dollars,
+      reProNonPassiveNet
+    );
+  }
 
   const isAttached =
     totalPassiveLossPoolDollars > 0 || formerPassivePriorLossAbsorbed > 0;
@@ -432,6 +580,7 @@ export function computeForm8582Tier2(
     passiveScheduleENetBeforePalDollars,
     reProNonPassiveNetDollars: reProNonPassiveNet,
     netPassiveRentalAndRoyaltiesForNiitDollars,
+    passiveK1AllowedLossByRef: Object.freeze(passiveK1AllowedLossByRef),
   });
 }
 

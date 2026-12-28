@@ -1,6 +1,7 @@
 import {
   cents,
   employerRef,
+  k1Ref,
   multiplyCentsByRateBps,
   payerRef,
   rateBps,
@@ -328,9 +329,9 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: true,
     taxYear: 2026,
-    title: 'Out-of-scope Schedule K-1 hard-stop',
+    title: 'Out-of-scope exotic Schedule K-1 hard-stop',
     description:
-      'Presence of Schedule K-1 triggers ERR_UNSUPPORTED_COMPLEX_FORM (also covers 4562/5329/8833/3921).',
+      'Exotic Schedule K-1 (§ 754 election / Schedule K-3 GILTI or Subpart F) triggers ERR_UNSUPPORTED_COMPLEX_FORM (also covers 5329/8833/3921).',
     authorityCitation: 'Form 1040 Schedule E Part II / Closed-World Scope Gate',
     expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
     expectedBlockedFormIds: ['SCH_K1'],
@@ -339,16 +340,21 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
       income: {
         w2: [makeStandardW2('w2_1', 'emp_1', 10_000_000, 1_500_000)],
-      },
-      scopeTriggers: {
-        hasScheduleK1: true,
+        scheduleK1: [
+          {
+            k1_ref: k1Ref('k1_exotic'),
+            entityType: 'PARTNERSHIP_1065',
+            hasSec754ElectionInd: true,
+            hasScheduleK3GiltiOrSubpartFInd: true,
+          },
+        ],
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasScheduleK1OrForeignEntity: true,
+      hasScheduleK1ExoticEdgeCase: true,
       residencyStatus: 'US_CITIZEN_OR_RESIDENT',
     },
   },
@@ -557,7 +563,7 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasScheduleK1OrForeignEntity: true,
+      hasIsoExercise3921: true,
     },
   },
 ];

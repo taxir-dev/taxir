@@ -247,7 +247,15 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
         doc: {
           header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          scopeTriggers: { hasScheduleK1: true },
+          income: {
+            scheduleK1: [
+              {
+                k1_ref: 'k1_exotic',
+                entityType: 'PARTNERSHIP_1065',
+                hasSec754ElectionInd: true,
+              },
+            ],
+          },
         },
       },
     ];

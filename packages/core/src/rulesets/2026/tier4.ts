@@ -2,6 +2,7 @@ import { rateBps, wholeDollars } from '../../types/index.js';
 import type {
   Depreciation4562Rules,
   EitcScheduleRules,
+  PassThroughLossRules,
   SaversCredit8880Rules,
   Schedule1AParts2To4Rules,
   Schedule1CommonRules,
@@ -478,4 +479,37 @@ export const DEPRECIATION_4562_2026: Depreciation4562Rules = {
     authority: f4562RevProcAuth2026,
   },
   homeOfficeDepreciationRecoveryYears: { value: 39, authority: f4562ObbbaAuth2026 },
+};
+
+const f461Auth2026 = auth2026({
+  citation: 'Rev. Proc. 2025-32 § 4.31; IRC § 461(l)(3)(A)(ii)(II) (TY 2026 Excess Business Loss reset)',
+  sourceId: 'rev-proc-2025-32',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 461 Line 15 / Schedule 1 Line 8p',
+});
+
+const f461PermAuth2026 = auth2026({
+  citation: 'P.L. 119-21 (OBBBA); IRC § 461(l) permanent limitation',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 461 / Schedule 1 Line 8p',
+});
+
+const k1SeAuth2026 = auth2026({
+  citation: 'IRC § 1402(a)(13); Form 1065 Schedule K-1 Box 14A / Form 1040 (2026 Draft) Instructions',
+  sourceId: 'irs-f1040-2026-draft',
+  status: 'IRS_DRAFT',
+  irsFormLine: 'Schedule K-1 (1065) Box 14A / Schedule SE',
+});
+
+export const PASS_THROUGH_LOSS_2026: PassThroughLossRules = {
+  excessBusinessLossLimitByStatus: {
+    SINGLE: { value: wholeDollars(256_000), authority: f461Auth2026 },
+    MFJ: { value: wholeDollars(512_000), authority: f461Auth2026 },
+    HOH: { value: wholeDollars(256_000), authority: f461Auth2026 },
+    MFS: { value: wholeDollars(256_000), authority: f461Auth2026 },
+    QSS: { value: wholeDollars(256_000), authority: f461Auth2026 },
+  },
+  excessBusinessLossPermanentInd: { value: true, authority: f461PermAuth2026 },
+  scheduleK1PartIISeTaxAppliesToGeneralPartner: { value: true, authority: k1SeAuth2026 },
 };

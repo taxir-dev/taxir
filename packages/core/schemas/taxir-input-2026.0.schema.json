@@ -199,6 +199,7 @@
         "gamblingW2G": [],
         "scheduleC": [],
         "scheduleERentals": [],
+        "scheduleK1": [],
         "esppDispositions": []
       },
       "type": "object",
@@ -1221,6 +1222,316 @@
             "additionalProperties": false
           }
         },
+        "scheduleK1": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "k1_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "entityType": {
+                "type": "string",
+                "enum": [
+                  "PARTNERSHIP_1065",
+                  "SCORP_1120S",
+                  "ESTATE_TRUST_1041"
+                ]
+              },
+              "isPassiveActivityInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isActiveParticipationRentalInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isGeneralPartnerOrActiveLlcMemberInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isPubliclyTradedPartnershipInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isFinalK1Ind": {
+                "default": false,
+                "type": "boolean"
+              },
+              "isSstbInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "qbi_agg_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "ordinaryBusinessIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "netRentalRealEstateIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "otherNetRentalIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "guaranteedPaymentsServicesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "guaranteedPaymentsCapitalCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unreimbursedPartnershipExpensesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "otherPortfolioOrOrdinaryIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "interestIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "taxExemptInterestCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ordinaryDividendsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "qualifiedDividendsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "royaltiesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "netShortTermCapitalGainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "netLongTermCapitalGainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "collectibles28PctGainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unrecapturedSec1250GainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "netSec1231GainCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "section179DeductionCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cashCharitableContributionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "nonCashCharitableContributionsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "investmentInterestExpenseCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "selfEmploymentEarningsBox14ACents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "amtAdjustmentCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "privateActivityBondInterestCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "foreignTaxesPaidCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "foreignGrossIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "foreignTaxBasket": {
+                "default": "PASSIVE",
+                "type": "string",
+                "enum": [
+                  "PASSIVE",
+                  "GENERAL",
+                  "FOREIGN_BRANCH"
+                ]
+              },
+              "foreignCountryCd": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "qbiQualifiedIncomeCents": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "qbiW2WagesCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "qbiUbiaQualifiedPropertyCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "qbiSec199AReitDividendsCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "qbiPtpIncomeCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "stockOrOutsideBasisBeforeLossCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "shareholderDebtBasisBeforeLossCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearBasisSuspendedLossCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "atRiskAmountBeforeLossCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearAtRiskSuspendedLossCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "priorYearPassiveSuspendedLossCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "hasSec754ElectionInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "hasComplexForm6198AtRiskInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "hasScheduleK3GiltiOrSubpartFInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "hasForm8865ForeignPartnershipInd": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "k1_ref",
+              "entityType"
+            ],
+            "additionalProperties": false
+          }
+        },
         "capitalAssets": {
           "type": "object",
           "properties": {
@@ -1503,6 +1814,12 @@
           "type": "boolean"
         },
         "priorYearQbiLossCarryforwardCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearReitPtpQbiLossCarryforwardCents": {
           "default": 0,
           "type": "integer",
           "minimum": 0,
@@ -3672,6 +3989,64 @@
           }
         },
         "prior5YearNonrecapturedSec1231LossesCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "qbiAggregations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "qbi_agg_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "bizRefs": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,23}$"
+            }
+          },
+          "k1Refs": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,23}$"
+            }
+          },
+          "samePersonOrGroup50PctOwnershipInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "meetsAtLeastTwoOperationalFactorsInd": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "qbi_agg_ref"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "excessBusinessLoss461": {
+      "type": "object",
+      "properties": {
+        "otherBusinessIncomeOrLossCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "businessNetCapitalGainCents": {
           "default": 0,
           "type": "integer",
           "minimum": 0,

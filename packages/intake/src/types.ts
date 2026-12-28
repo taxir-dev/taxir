@@ -202,6 +202,7 @@ export interface IntakeSignals {
   readonly hasForm4797BusinessPropertySale?: boolean;
   readonly hasNoncashCharityOver500Form8283?: boolean;
   readonly hasForm3800GeneralBusinessCredit?: boolean;
+  readonly hasScheduleK1ExoticEdgeCase?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */
@@ -277,6 +278,7 @@ export type BoxCatalogDocType =
   | '1095_A'
   | '1099_B'
   | 'FORM_3922'
+  | 'SCHEDULE_K1'
   | 'CHARITABLE_RECEIPT'
   | 'PAYMENT_RECORD';
 

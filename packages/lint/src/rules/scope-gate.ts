@@ -532,6 +532,12 @@ export function checkIntlEntityOrGiftGate(
     pointers.push('/scopeTriggers/ownsForeignPartnership10PctOr100k');
     blockedForms.push('F8865');
   }
+  (input.income.scheduleK1 ?? []).forEach((k1, idx) => {
+    if (k1.hasForm8865ForeignPartnershipInd === true) {
+      pointers.push(`/income/scheduleK1/${idx}/hasForm8865ForeignPartnershipInd`);
+      blockedForms.push('F8865');
+    }
+  });
   if (input.scheduleB?.hasForeignTrust === true) {
     pointers.push('/scheduleB/hasForeignTrust');
     blockedForms.push('F3520');
@@ -778,10 +784,10 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'hasForm4562Depreciation'
     | 'hasForm8829HomeOffice'
     | 'hasForm4797BusinessPropertySale'
+    | 'hasScheduleK1'
   >;
   readonly forms: readonly FormId[];
 }> = [
-  { key: 'hasScheduleK1', forms: ['SCH_K1'] },
   { key: 'hasForm3921IsoExercise', forms: ['F3921'] },
   { key: 'hasForm8801PriorYearAmtCredit', forms: ['F8801'] },
   { key: 'hasForm8833TreatyPosition', forms: ['F8833'] },
@@ -806,16 +812,35 @@ export function checkUnsupportedComplexFormsGate(
     }
   });
 
-  const rawInvestmentInterestCents =
-    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
+  const k1List = input.income.scheduleK1 ?? [];
+  k1List.forEach((k1, idx) => {
+    if (k1.hasSec754ElectionInd === true) {
+      pointers.push(`/income/scheduleK1/${idx}/hasSec754ElectionInd`);
+      blockedForms.push('SCH_K1');
+    }
+    if (k1.hasComplexForm6198AtRiskInd === true) {
+      pointers.push(`/income/scheduleK1/${idx}/hasComplexForm6198AtRiskInd`);
+      blockedForms.push('SCH_K1');
+    }
+    if (k1.hasScheduleK3GiltiOrSubpartFInd === true) {
+      pointers.push(`/income/scheduleK1/${idx}/hasScheduleK3GiltiOrSubpartFInd`);
+      blockedForms.push('SCH_K1');
+    }
+  });
+
+  const rawInvestmentInterestCents = addCents(
+    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS,
+    ...k1List.map((k1) => k1.investmentInterestExpenseCents)
+  );
   if (rawInvestmentInterestCents > 0) {
     const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
     const basicNiiDollars = computeBasicNetInvestmentIncomeDollars(input);
     const hasOtherInvestmentExpenses =
       (input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS) > 0;
-    const hasPrivateActivityBondInterest = input.income.interest1099.some(
-      (slip) => slip.box9SpecifiedPrivateActivityBondInterestCents > 0
-    );
+    const hasPrivateActivityBondInterest =
+      input.income.interest1099.some(
+        (slip) => slip.box9SpecifiedPrivateActivityBondInterestCents > 0
+      ) || k1List.some((k1) => k1.privateActivityBondInterestCents > 0);
     // IRS Form 4952 Page 2 "Who Must File — Exception" requires basic investment income
     // (interest + non-qualified ordinary dividends) to be strictly "more than" investment
     // interest expense (whereas Schedule A Line 9 Instructions say "not more than"). The
@@ -827,7 +852,14 @@ export function checkUnsupportedComplexFormsGate(
       hasOtherInvestmentExpenses ||
       hasPrivateActivityBondInterest
     ) {
-      pointers.push('/deductions/itemized/investmentInterestCents');
+      if ((input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS) > 0) {
+        pointers.push('/deductions/itemized/investmentInterestCents');
+      }
+      k1List.forEach((k1, idx) => {
+        if (k1.investmentInterestExpenseCents > 0) {
+          pointers.push(`/income/scheduleK1/${idx}/investmentInterestExpenseCents`);
+        }
+      });
       blockedForms.push('F4952');
     }
   }

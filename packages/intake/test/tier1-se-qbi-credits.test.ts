@@ -120,11 +120,9 @@ describe('Wave 2A Form 1099-R Box Catalog & Tier 1 Triggers', () => {
       ])
     );
     expect(assessment.blockedLintCodes).toEqual(
-      expect.arrayContaining([
-        'ERR_QBI_AGGREGATION_UNSUPPORTED',
-        'ERR_1099R_PENALTY_FORM5329_REQUIRED',
-      ])
+      expect.arrayContaining(['ERR_1099R_PENALTY_FORM5329_REQUIRED'])
     );
+    expect(assessment.blockedLintCodes).not.toContain('ERR_QBI_AGGREGATION_UNSUPPORTED');
 
     const missing = getTier1SeQbiCreditsMissingInputs(
       { taxYear: 2026 },

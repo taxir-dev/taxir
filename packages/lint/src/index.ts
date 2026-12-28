@@ -170,6 +170,11 @@ import {
   type Wave5LintCode,
 } from './rules/wave5-business-assets.js';
 import {
+  WAVE6_LINT_CODES,
+  evaluateWave6PassThroughLint,
+  type Wave6LintCode,
+} from './rules/wave6-pass-through.js';
+import {
   explainIrsReject,
   IRS_REJECT_CATALOG,
   IRS_REJECT_CODES,
@@ -249,6 +254,7 @@ export function lintReturn(
   const wave3Findings = evaluateWave3Lint(input, ruleset, computed);
   const wave4Findings = evaluateWave4Lint(input, ruleset, computed);
   const wave5Findings = evaluateWave5BusinessAssetsLint(input, ruleset, computed);
+  const wave6Findings = evaluateWave6PassThroughLint(input, ruleset, computed);
 
   const findings: LintFinding[] = [...scopeFindings, ...anomalyFindings];
   for (const finding of [
@@ -264,6 +270,7 @@ export function lintReturn(
     ...wave3Findings,
     ...wave4Findings,
     ...wave5Findings,
+    ...wave6Findings,
   ]) {
     appendFindingWithMerge(findings, finding);
   }
@@ -398,6 +405,8 @@ export {
   evaluateWave4Lint,
   WAVE5_LINT_CODES,
   evaluateWave5BusinessAssetsLint,
+  WAVE6_LINT_CODES,
+  evaluateWave6PassThroughLint,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,
@@ -435,5 +444,6 @@ export type {
   Wave3LintCode,
   Wave4LintCode,
   Wave5LintCode,
+  Wave6LintCode,
   IrsRejectCode,
 };

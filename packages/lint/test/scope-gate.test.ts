@@ -10,6 +10,7 @@ import {
   cents,
   employerRef,
   getRuleset,
+  k1Ref,
   payerRef,
   w2Ref,
   wholeDollars,
@@ -769,6 +770,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasForm4562Depreciation',
       'hasForm8829HomeOffice',
       'hasForm4797BusinessPropertySale',
+      'hasScheduleK1',
     ] as const;
 
     for (const flag of promotedTier1And2Flags) {
@@ -777,7 +779,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
 
     const tier3To4Flags = [
-      'hasScheduleK1',
       'hasForm3921IsoExercise',
       'hasForm8801PriorYearAmtCredit',
       'hasForm8833TreatyPosition',
@@ -820,6 +821,13 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
               },
             ],
             dividends1099: [],
+            scheduleK1: [
+              {
+                k1_ref: k1Ref('k1_exotic_1'),
+                entityType: 'PARTNERSHIP_1065',
+                hasSec754ElectionInd: true,
+              },
+            ],
           },
           scheduleB: { hasForeignTrust: true },
           scopeTriggers: {
@@ -828,7 +836,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
             hasPriorEitcDisallowanceForm8862: true,
             hasForm8962SharedPolicyAllocation: true,
             hasForm4137UnreportedTips: true,
-            hasScheduleK1: true,
           },
         })
       );
