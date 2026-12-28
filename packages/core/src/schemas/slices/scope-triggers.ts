@@ -62,6 +62,8 @@ export const ScopeTriggersSchema = z
     hasNoncashCharityOver500Form8283: z.boolean().default(false),
     hasForm3800GeneralBusinessCredit: z.boolean().default(false),
     hasSocialSecurityLumpSumElection: z.boolean().default(false),
+    hasForm4137UnreportedTips: z.boolean().default(false),
+    hasSchedule1APossessionExclusion: z.boolean().default(false),
   })
   .strict();
 

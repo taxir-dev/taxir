@@ -15,6 +15,7 @@ import {
 } from '@taxir/core';
 import {
   F1098_BOX_CATALOG,
+  F1098_VLI_BOX_CATALOG,
   F1099_B_BOX_CATALOG,
   F1099_DIV_BOX_CATALOG,
   F1099_INT_BOX_CATALOG,
@@ -26,6 +27,7 @@ import {
   getBoxesForDocument,
   TIER0_BOX_CATALOG,
   TIER1_BOX_CATALOG,
+  TIER4_BOX_CATALOG,
   W2_BOX_CATALOG,
 } from '../src/index.js';
 
@@ -53,7 +55,7 @@ function collectLeafPointersFromSchema(
   }
 
   if (schemaNode.type === 'array' && schemaNode.items !== undefined) {
-    const indexToken = prefix.split('/').filter(Boolean).length <= 2 ? '{i}' : '{j}';
+    const indexToken = prefix.includes('{i}') ? '{j}' : '{i}';
     collectLeafPointersFromSchema(
       schemaNode.items as Record<string, unknown>,
       `${prefix}/${indexToken}`,
@@ -156,12 +158,13 @@ describe('Tier 0 authoritative box catalog', () => {
 
   it('encodes required guardrails on W-2 Box 12/14, 1099-INT Box 4/6/9, and 1099-DIV Box 1b/4/5/7', () => {
     const box12Code = getBoxByPointerPattern('/income/w2/{i}/box12/{j}/code');
-    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TP'))).toBe(true);
-    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TT'))).toBe(true);
+    expect(box12Code?.targetForms).toContain('SCH_1A');
+    expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')).toBe(false);
     expect(box12Code?.guardrails.some((g) => g.lintCode === 'ERR_HSA_BOX12W_DOUBLE_COUNT' && g.triggerCodes?.includes('W'))).toBe(true);
 
     const box14Code = getBoxByPointerPattern('/income/w2/{i}/box14/{j}/code');
-    expect(box14Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED' && g.triggerCodes?.includes('TTOC'))).toBe(true);
+    expect(box14Code?.targetForms).toContain('SCH_1A');
+    expect(box14Code?.guardrails.some((g) => g.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')).toBe(false);
 
     const intBox6 = getBoxByPointerPattern('/income/interest1099/{i}/box6ForeignTaxPaidCents');
     expect(intBox6?.guardrails.some((g) => g.lintCode === 'INFO_FORM_1116_SEC904J_DIRECT_BYPASS')).toBe(true);
@@ -183,11 +186,15 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('1099_R')).toHaveLength(F1099_R_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_B')).toHaveLength(F1099_B_BOX_CATALOG.length);
     expect(getBoxesForDocument('FORM_3922')).toHaveLength(F3922_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1098_VLI')).toHaveLength(F1098_VLI_BOX_CATALOG.length);
     expect(TIER1_BOX_CATALOG).toHaveLength(
       F1099_R_BOX_CATALOG.length +
         F1098_BOX_CATALOG.length +
         F1099_B_BOX_CATALOG.length +
         F3922_BOX_CATALOG.length
+    );
+    expect(TIER4_BOX_CATALOG).toHaveLength(
+      SSA_1099_BOX_CATALOG.length + F1098_VLI_BOX_CATALOG.length
     );
 
     for (const year of [2025, 2026] as const) {
@@ -234,6 +241,58 @@ describe('Tier 0 authoritative box catalog', () => {
       if (resolved.ok) {
         expect(resolved.isLeaf).toBe(true);
       }
+    }
+  });
+
+  it('maps 100% of Form 1098-VLI leaf fields, resolves pointers, and carries disqualification guardrails', () => {
+    const jsonSchema = buildTaxIRInputJsonSchema() as Record<string, unknown>;
+    const rootProps = jsonSchema.properties as Record<string, Record<string, unknown>>;
+    const dedProps = rootProps.deductions!.properties as Record<string, Record<string, unknown>>;
+    const sch1AProps = dedProps.schedule1A!.properties as Record<string, Record<string, unknown>>;
+
+    const expectedVliPointers: string[] = [];
+    collectLeafPointersFromSchema(
+      sch1AProps.vehicleLoanInterest!,
+      '/deductions/schedule1A/vehicleLoanInterest',
+      expectedVliPointers
+    );
+    expect(expectedVliPointers).toHaveLength(8);
+    expect(F1098_VLI_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
+      expectedVliPointers.sort()
+    );
+
+    const sampleReturn = TaxIRReturnInputSchema.parse({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        schedule1A: {
+          vehicleLoanInterest: [
+            {
+              vehicle_ref: 'veh_1',
+              lender_ref: 'lender_1',
+              box1InterestPaidCents: cents(350_000),
+            },
+          ],
+        },
+      },
+    });
+    for (const entry of F1098_VLI_BOX_CATALOG) {
+      const concrete = entry.pointerPattern.replace('{i}', '0');
+      const resolved = resolveJsonPointer(sampleReturn, concrete);
+      expect(resolved.ok, `Expected ${concrete} to resolve`).toBe(true);
+      if (resolved.ok) {
+        expect(resolved.isLeaf).toBe(true);
+      }
+    }
+
+    for (const pointer of [
+      '/deductions/schedule1A/vehicleLoanInterest/{i}/originalUseStartsWithTaxpayerInd',
+      '/deductions/schedule1A/vehicleLoanInterest/{i}/finalAssemblyInUsInd',
+      '/deductions/schedule1A/vehicleLoanInterest/{i}/loanOriginatedAfter2024Ind',
+    ]) {
+      const entry = getBoxByPointerPattern(pointer);
+      expect(
+        entry?.guardrails.some((g) => g.lintCode === 'WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED')
+      ).toBe(true);
     }
   });
 });

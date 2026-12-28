@@ -30,6 +30,7 @@ export type SourceDocumentType =
   | '1099_R'
   | 'SSA_1099'
   | '1098'
+  | '1098_VLI'
   | '1098_SA'
   | '5498_SA'
   | '1095_A'
@@ -81,6 +82,9 @@ export interface IntakeSignals {
   readonly hasScheduleK1OrForeignEntity?: boolean;
   readonly hasScheduleK1?: boolean;
   readonly claimsSelfEmployedTipsOrOvertimeOrAutoInterest?: boolean;
+  readonly hasForm4137UnreportedTips?: boolean;
+  readonly hasSchedule1APossessionExclusion?: boolean;
+  readonly hasVehicleLoanInterest1098Vli?: boolean;
   readonly claimsSeniorDeductionSchedule1A?: boolean;
   readonly hasUnearnedIncomeOverKiddieThreshold?: boolean;
   readonly unearnedIncomeUsd?: number;
@@ -249,6 +253,7 @@ export type BoxCatalogDocType =
   | '1099_R'
   | 'SSA_1099'
   | '1098'
+  | '1098_VLI'
   | '1099_B'
   | 'FORM_3922'
   | 'CHARITABLE_RECEIPT'

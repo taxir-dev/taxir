@@ -474,19 +474,12 @@ function referenceTier0LintReturn(
     ]);
   }
 
-  const hasObbbaW2 = input.income.w2.some(
-    (w) =>
-      w.box12.some((b) => b.code === 'TP' || b.code === 'TT') ||
-      w.box14.some((b) => b.code === 'TTOC')
-  );
   if (
-    hasObbbaW2 ||
-    triggers?.claimsSelfEmployedTipsDeduction ||
-    triggers?.claimsOvertimeDeduction ||
-    triggers?.claimsVehicleLoanInterestDeduction
+    triggers?.hasForm4137UnreportedTips ||
+    triggers?.hasSchedule1APossessionExclusion
   ) {
-    pushHardStop('ERR_OBBBA_SCH1A_UNSUPPORTED', 'OBBBA Schedule 1-A II-IV unsupported', [
-      '/income/w2',
+    pushHardStop('ERR_OBBBA_SCH1A_UNSUPPORTED', 'OBBBA Schedule 1-A Form 4137 / possession exclusion unsupported', [
+      '/scopeTriggers',
     ]);
   }
 
@@ -591,8 +584,8 @@ function referenceAssessIntake(
     blocked.push({ formId: 'F8962', lintCode: 'ERR_ACA_8962_UNSUPPORTED' });
   }
   if (
-    signals.hasW2Box12Codes?.some((c) => c === 'TP' || c === 'TT') ||
-    signals.claimsVehicleLoanInterest
+    signals.hasForm4137UnreportedTips ||
+    signals.hasSchedule1APossessionExclusion
   ) {
     blocked.push({ formId: 'SCH_1A', lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED' });
   }
@@ -726,12 +719,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(383);
+    expect(leaves.length).toBe(404);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(383);
-    expect(report.classifiedCount).toBe(383);
+    expect(report.totalSchemaLeaves).toBe(404);
+    expect(report.classifiedCount).toBe(404);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

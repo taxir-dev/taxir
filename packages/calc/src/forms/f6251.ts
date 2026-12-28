@@ -154,7 +154,7 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
   // The Enhanced Senior Deduction is disallowed for AMT; negative Line 1b values are preserved.
   const seniorDeductionAddBackDollars = maxDollars(
     ZERO_DOLLARS,
-    pass3.line13aSchedule1APartVDollars
+    pass3.schedule1APartV.allowableSeniorDeductionDollars
   );
   const line1aDeductionsExcludingSeniorDollars = subDollars(
     pass3.line14TotalDeductionsDollars,

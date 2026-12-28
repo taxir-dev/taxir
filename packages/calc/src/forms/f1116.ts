@@ -289,7 +289,9 @@ export function computeForm1116Tier3(
 
   const seniorDeductionLine18AddBackDollars = maxDollars(
     ZERO_DOLLARS,
-    params.seniorDeductionLine13aDollars ?? resolvedPass3?.line13aSchedule1APartVDollars ?? ZERO_DOLLARS
+    params.seniorDeductionLine13aDollars ??
+      resolvedPass3?.schedule1APartV.allowableSeniorDeductionDollars ??
+      ZERO_DOLLARS
   );
 
   const rawWorldwideQdDollars =

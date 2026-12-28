@@ -2678,7 +2678,7 @@ export async function runTier23EsppMutationAudit(
     const mod = await importMutatedDistModuleStrict<{ computeForm6251Tier2: typeof computeForm6251Tier2 }>(
       '@taxir/calc',
       './forms/f6251.js',
-      `const seniorDeductionAddBackDollars = maxDollars(ZERO_DOLLARS, pass3.line13aSchedule1APartVDollars);`,
+      `const seniorDeductionAddBackDollars = maxDollars(ZERO_DOLLARS, pass3.schedule1APartV.allowableSeniorDeductionDollars);`,
       `const seniorDeductionAddBackDollars = ZERO_DOLLARS;`
     );
     recordResult(

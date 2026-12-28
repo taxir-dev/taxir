@@ -37,6 +37,7 @@ import type {
   ComputedForm2555Tier3,
   ComputedForm8606Tier3,
   ComputedForm8938Tier3,
+  ComputedSchedule1ATier4,
   ComputedSocialSecuritySummary,
 } from './wave4.js';
 
@@ -186,6 +187,7 @@ export interface ComputedFederalReturn {
     readonly schedule2?: ComputedSchedule2Tier1;
     readonly scheduleA?: ComputedScheduleATier1;
     readonly schedule1APartV?: ComputedSchedule1APartVTier1;
+    readonly schedule1A?: ComputedSchedule1ATier4;
     readonly pass3?: ComputedPass3DeductionsTier1;
     readonly scheduleC?: ComputedScheduleCTier1;
     readonly scheduleSE?: ComputedScheduleSETier1;
@@ -290,6 +292,9 @@ export const OTHER_LINT_CODES = [
   'ERR_FORM_8606_EXCESS_IRA_CONTRIBUTION',
   'INFO_FORM_8606_1099R_RECONCILED',
   'WARN_FORM_8606_1099R_MISMATCH',
+  'INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME',
+  'WARN_SCH1A_TIPS_SSTB_DISQUALIFIED',
+  'WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

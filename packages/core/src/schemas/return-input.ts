@@ -204,6 +204,54 @@ export const TaxIRReturnInputSchema = z
       }
     }
 
+    if (data.deductions.schedule1A !== undefined) {
+      const sch1A = data.deductions.schedule1A;
+      enforceUniqueRefs(
+        sch1A.vehicleLoanInterest,
+        'vehicle_ref',
+        ['deductions', 'schedule1A', 'vehicleLoanInterest'],
+        ctx
+      );
+      if (sch1A.tips !== undefined) {
+        enforceUniqueRefs(
+          sch1A.tips.businessTips,
+          'biz_ref',
+          ['deductions', 'schedule1A', 'tips', 'businessTips'],
+          ctx
+        );
+        const scheduleCBizRefs = new Set<string>(data.income.scheduleC.map((b) => b.biz_ref));
+        sch1A.tips.businessTips.forEach((entry, index) => {
+          if (!scheduleCBizRefs.has(entry.biz_ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['deductions', 'schedule1A', 'tips', 'businessTips', index, 'biz_ref'],
+              message: `Schedule 1-A businessTips biz_ref "${entry.biz_ref}" must reference an existing income.scheduleC business`,
+            });
+          }
+        });
+      }
+      if (data.header.filingStatus !== 'MFJ') {
+        sch1A.overtime?.nonEmployeeOvertime.forEach((entry, index) => {
+          if (entry.owner === 'SPOUSE') {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['deductions', 'schedule1A', 'overtime', 'nonEmployeeOvertime', index, 'owner'],
+              message: 'SPOUSE Schedule 1-A non-employee overtime entry is only allowed when filingStatus is MFJ',
+            });
+          }
+        });
+        sch1A.vehicleLoanInterest.forEach((entry, index) => {
+          if (entry.owner === 'SPOUSE') {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['deductions', 'schedule1A', 'vehicleLoanInterest', index, 'owner'],
+              message: 'SPOUSE Form 1098-VLI vehicle loan interest entry is only allowed when filingStatus is MFJ',
+            });
+          }
+        });
+      }
+    }
+
     if (data.provenance !== undefined) {
       validateProvenanceAgainstPayload(data, data.provenance, ctx, ['provenance']);
     }

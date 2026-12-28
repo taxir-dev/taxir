@@ -9,6 +9,7 @@ export * from './f1099-r.js';
 export * from './social-security.js';
 export * from './sch-a.js';
 export * from './sch-1a-part5.js';
+export * from './sch-1a.js';
 export * from './pass3-deductions.js';
 export * from './f8949.js';
 export * from './espp.js';

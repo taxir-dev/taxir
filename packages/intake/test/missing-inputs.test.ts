@@ -242,16 +242,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
         doc: {
           header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          income: {
-            w2: [
-              {
-                w2_ref: 'w2_1',
-                employer_ref: 'emp_1',
-                box1WagesCents: 5_000_000,
-                box14: [{ code: 'TTOC', amountCents: 0 }],
-              },
-            ],
-          },
+          scopeTriggers: { hasForm4137UnreportedTips: true },
         },
       },
       {
@@ -321,5 +312,41 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         'ERR_UNSUPPORTED_COMPLEX_FORM'
       );
     }
+  });
+
+  it('allows W-2 TP/TT/TTOC without hard-block and surfaces missing Form 1098-VLI fields', () => {
+    const w2Obbba = getMissingInputs({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: 'w2_1',
+            employer_ref: 'emp_1',
+            box1WagesCents: 6_000_000,
+            box12: [
+              { code: 'TP', amountCents: 300_000 },
+              { code: 'TT', amountCents: 200_000 },
+            ],
+            box14: [{ code: 'TTOC', amountCents: 0 }],
+          },
+        ],
+      },
+    });
+    expect(w2Obbba.activeBlockedCodes).not.toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+    expect(w2Obbba.resolvedForms).toContain('SCH_1A');
+
+    const missingVli = getMissingInputs({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        schedule1A: {
+          vehicleLoanInterest: [{}],
+        },
+      },
+    });
+    const pointers = missingVli.missingInputs.map((m) => m.pointer);
+    expect(pointers).toContain('/deductions/schedule1A/vehicleLoanInterest/0/vehicle_ref');
+    expect(pointers).toContain('/deductions/schedule1A/vehicleLoanInterest/0/lender_ref');
+    expect(pointers).toContain('/deductions/schedule1A/vehicleLoanInterest/0/box1InterestPaidCents');
+    expect(missingVli.isCompleteForCalculation).toBe(false);
   });
 });

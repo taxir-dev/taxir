@@ -289,34 +289,33 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
     },
   },
 
-  // 7. OBBBA Schedule 1-A Parts II-IV (W-2 Box 12 TP / TT / Box 14 TTOC / Auto Loan Interest)
+  // 7. OBBBA Schedule 1-A narrowed hard-stop (Form 4137 unreported tips & IRC §§ 931/933/937 possession exclusion)
   {
     id: 'S6-07',
     stratum: 6,
     isPrimary: true,
     taxYear: 2026,
-    title: 'OBBBA W-2 Box 12 code TP (Qualified Tips) Schedule 1-A hard-stop',
+    title: 'OBBBA Schedule 1-A Form 4137 unreported tips hard-stop',
     description:
-      'W-2 Box 12 code TP triggers ERR_OBBBA_SCH1A_UNSUPPORTED so taxpayer never silently forfeits IRC § 224 deduction.',
-    authorityCitation: 'P.L. 119-21 § 70201; IRC § 224; Schedule 1-A Part II',
+      'hasForm4137UnreportedTips triggers ERR_OBBBA_SCH1A_UNSUPPORTED so unreported tips requiring Form 4137 are never silently dropped.',
+    authorityCitation: 'P.L. 119-21 § 70201; IRC § 224; Schedule 1-A Part II / Form 4137',
     expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     expectedBlockedFormIds: ['SCH_1A'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
       income: {
-        w2: [
-          makeStandardW2('w2_1', 'emp_1', 5_000_000, 400_000, {
-            box12: [{ code: 'TP', amountCents: 600_000 }],
-          }),
-        ],
+        w2: [makeStandardW2('w2_1', 'emp_1', 5_000_000, 400_000)],
+      },
+      scopeTriggers: {
+        hasForm4137UnreportedTips: true,
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasW2Box12Codes: ['TP'],
+      hasForm4137UnreportedTips: true,
       residencyStatus: 'US_CITIZEN_OR_RESIDENT',
     },
   },
@@ -474,27 +473,27 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: false,
     taxYear: 2026,
-    title: 'OBBBA W-2 Box 12 code TT (Qualified Overtime) hard-stop',
-    description: 'W-2 Box 12 code TT triggers ERR_OBBBA_SCH1A_UNSUPPORTED.',
-    authorityCitation: 'P.L. 119-21 § 70202; IRC § 225; Schedule 1-A Part III',
+    title: 'OBBBA Schedule 1-A possession-income exclusion hard-stop',
+    description:
+      'hasSchedule1APossessionExclusion triggers ERR_OBBBA_SCH1A_UNSUPPORTED for IRC §§ 931/933/937 exclusions.',
+    authorityCitation: 'P.L. 119-21 §§ 70201-70203; IRC §§ 931/933/937; Schedule 1-A',
     expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     expectedBlockedFormIds: ['SCH_1A'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
       income: {
-        w2: [
-          makeStandardW2('w2_1', 'emp_1', 6_500_000, 600_000, {
-            box12: [{ code: 'TT', amountCents: 400_000 }],
-          }),
-        ],
+        w2: [makeStandardW2('w2_1', 'emp_1', 6_500_000, 600_000)],
+      },
+      scopeTriggers: {
+        hasSchedule1APossessionExclusion: true,
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasW2Box12Codes: ['TT'],
+      hasSchedule1APossessionExclusion: true,
     },
   },
   {
@@ -502,26 +501,32 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: false,
     taxYear: 2026,
-    title: 'OBBBA Vehicle Loan Interest (Schedule 1-A Part IV) hard-stop',
-    description: 'claimsVehicleLoanInterestDeduction triggers ERR_OBBBA_SCH1A_UNSUPPORTED.',
-    authorityCitation: 'P.L. 119-21 § 70203; IRC § 163(h)(4); Schedule 1-A Part IV',
+    title: 'OBBBA Schedule 1-A Form 4137 alongside supported W-2 TP hard-stop',
+    description:
+      'hasForm4137UnreportedTips still triggers ERR_OBBBA_SCH1A_UNSUPPORTED even when supported W-2 Box 12 TP is present.',
+    authorityCitation: 'P.L. 119-21 § 70201; IRC § 224; Schedule 1-A Part II / Form 4137',
     expectedHardStopCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     expectedBlockedFormIds: ['SCH_1A'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
       income: {
-        w2: [makeStandardW2('w2_1', 'emp_1', 7_000_000, 750_000)],
+        w2: [
+          makeStandardW2('w2_1', 'emp_1', 7_000_000, 750_000, {
+            box12: [{ code: 'TP', amountCents: 400_000 }],
+          }),
+        ],
       },
       scopeTriggers: {
-        claimsVehicleLoanInterestDeduction: true,
+        hasForm4137UnreportedTips: true,
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      claimsVehicleLoanInterest: true,
+      hasW2Box12Codes: ['TP'],
+      hasForm4137UnreportedTips: true,
     },
   },
   {

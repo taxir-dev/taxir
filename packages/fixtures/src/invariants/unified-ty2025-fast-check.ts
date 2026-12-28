@@ -3483,15 +3483,19 @@ export function assertUnifiedTy2025Phase1Invariants(
     }
   }
 
-  const seniorDed = f1040.line13aSchedule1APartV ?? 0;
+  const seniorDed =
+    computed.forms.schedule1APartV?.allowableSeniorDeductionDollars ??
+    (f1040.line13aSchedule1APartV ?? 0);
   if (seniorDed > 0) {
     if (form6251.seniorDeductionAddBackDollars !== seniorDed) {
       failUnified(
-        `Form 6251 seniorDeductionAddBackDollars (${form6251.seniorDeductionAddBackDollars}) !== Line 13a (${seniorDed})`
+        `Form 6251 seniorDeductionAddBackDollars (${form6251.seniorDeductionAddBackDollars}) !== Part V Senior Deduction (${seniorDed})`
       );
     }
   } else if (form6251.seniorDeductionAddBackDollars !== undefined) {
-    failUnified('Form 6251 seniorDeductionAddBackDollars must be undefined when Line 13a is 0');
+    failUnified(
+      'Form 6251 seniorDeductionAddBackDollars must be undefined when Part V Senior Deduction is 0'
+    );
   }
   const expectedUnflooredTi =
     f1040.line11AdjustedGrossIncome - (f1040.line14TotalDeductions - seniorDed);

@@ -171,6 +171,7 @@ export function computeTier2BaselineIncomeSnapshot(
     ruleset,
     agiDollars,
     magiDollars: magiWithForm2555AddBackDollars,
+    scheduleC: pass1.scheduleC,
     form2555ExcludedDollars,
     earnedIncomeDollars: pass1.dependentEarnedIncomeDollars,
     roundingMode,

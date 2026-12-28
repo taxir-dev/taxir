@@ -117,3 +117,47 @@ export interface ComputedSocialSecuritySummary {
   readonly mfsLivedWithSpouseApplied: boolean;
   readonly withholdingBox6Dollars: WholeDollars;
 }
+
+/** Computed Schedule 1-A Part II Qualified Tips deduction (IRC § 224). */
+export interface ComputedSchedule1APartIITips {
+  readonly line5EmployeeTipsDollars: WholeDollars;
+  readonly line7BusinessTipsDollars: WholeDollars;
+  readonly line8TotalQualifiedTipsDollars: WholeDollars;
+  readonly line9CappedQualifiedTipsDollars: WholeDollars;
+  readonly line14PhaseoutReductionDollars: WholeDollars;
+  readonly line15QualifiedTipsDeductionDollars: WholeDollars;
+  readonly mfsDisqualified: boolean;
+  readonly sstbDisqualifiedCount: number;
+}
+
+/** Computed Schedule 1-A Part III Qualified Overtime deduction (IRC § 225). */
+export interface ComputedSchedule1APartIIIOvertime {
+  readonly line17EmployeeOvertimeDollars: WholeDollars;
+  readonly line19NonEmployeeOvertimeDollars: WholeDollars;
+  readonly line20TotalQualifiedOvertimeDollars: WholeDollars;
+  readonly line21CappedQualifiedOvertimeDollars: WholeDollars;
+  readonly line26PhaseoutReductionDollars: WholeDollars;
+  readonly line27QualifiedOvertimeDeductionDollars: WholeDollars;
+  readonly mfsDisqualified: boolean;
+}
+
+/** Computed Schedule 1-A Part IV Qualified Passenger Vehicle Loan Interest (IRC § 163(h)(4)). */
+export interface ComputedSchedule1APartIVCarLoanInterest {
+  readonly line29QualifiedInterestDollars: WholeDollars;
+  readonly line30CappedInterestDollars: WholeDollars;
+  readonly line35PhaseoutReductionDollars: WholeDollars;
+  readonly line36QualifiedVehicleLoanInterestDeductionDollars: WholeDollars;
+  readonly disqualifiedVehicleCount: number;
+}
+
+/** Unified Schedule 1-A (Form 1040) Parts I–VI Additional Deductions output. */
+export interface ComputedSchedule1ATier4 {
+  readonly isAttached: boolean;
+  readonly hasPartsIIThroughIVActivity: boolean;
+  readonly line3MagiDollars: WholeDollars;
+  readonly partII: ComputedSchedule1APartIITips;
+  readonly partIII: ComputedSchedule1APartIIIOvertime;
+  readonly partIV: ComputedSchedule1APartIVCarLoanInterest;
+  readonly partVLine43SeniorDeductionDollars: WholeDollars;
+  readonly line44TotalAdditionalDeductionsDollars: WholeDollars;
+}

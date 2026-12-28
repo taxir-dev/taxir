@@ -79,7 +79,7 @@ describe('Wave 2B Stratum 2 OBBBA Golden Matrix (Schedule A, Schedule 1-A Part V
     }
   });
 
-  it('verifies OBBBA Schedule 1-A Parts II-IV hard-stops (Box 12 TP/TT & auto loan interest) across lint & intake', () => {
+  it('supports Schedule 1-A Parts II-IV (TP/TT/1098-VLI) and gates only Form 4137 unreported tips & possession exclusions', () => {
     const tpW2 = TaxIRReturnInputSchema.parse({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older' },
@@ -114,7 +114,65 @@ describe('Wave 2B Stratum 2 OBBBA Golden Matrix (Schedule A, Schedule 1-A Part V
       scopeTriggers: { claimsVehicleLoanInterestDeduction: true },
     });
 
-    for (const blockedInput of [tpW2, ttW2, autoInterest]) {
+    for (const supportedInput of [tpW2, ttW2, autoInterest]) {
+      const lint = lintReturn(supportedInput);
+      expect(lint.blockedCodes).not.toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+
+      const missingPlan = getObbbaItemizedMissingInputs(
+        supportedInput as unknown as Record<string, unknown>
+      );
+      expect(missingPlan.activeBlockedCodes).not.toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+      expect(missingPlan.resolvedForms).toContain('SCH_1A');
+    }
+
+    const intakeTp = assessObbbaItemizedIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '65_or_older',
+      hasW2Box12Codes: ['TP'],
+    });
+    expect(intakeTp.supported).toBe(true);
+    expect(intakeTp.requiredForms.some((f) => f.formId === 'SCH_1A')).toBe(true);
+
+    const intakeAuto = assessObbbaItemizedIntake({
+      filingStatus: 'SINGLE',
+      ageBand: '24_to_54',
+      hasVehicleLoanInterest1098Vli: true,
+    });
+    expect(intakeAuto.supported).toBe(true);
+    expect(intakeAuto.requiredDocuments.some((d) => d.docType === '1098_VLI' && d.required)).toBe(
+      true
+    );
+
+    const form4137Blocked = TaxIRReturnInputSchema.parse({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(6_000_000),
+          },
+        ],
+      },
+      scopeTriggers: { hasForm4137UnreportedTips: true },
+    });
+    const possessionBlocked = TaxIRReturnInputSchema.parse({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(6_000_000),
+          },
+        ],
+      },
+      scopeTriggers: { hasSchedule1APossessionExclusion: true },
+    });
+
+    for (const blockedInput of [form4137Blocked, possessionBlocked]) {
       const lint = lintReturn(blockedInput);
       expect(lint.hardBlocked).toBe(true);
       expect(lint.blockedCodes).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
@@ -126,24 +184,24 @@ describe('Wave 2B Stratum 2 OBBBA Golden Matrix (Schedule A, Schedule 1-A Part V
       expect(missingPlan.isCompleteForCalculation).toBe(false);
     }
 
-    const intakeTp = assessObbbaItemizedIntake({
+    const intake4137 = assessObbbaItemizedIntake({
       filingStatus: 'SINGLE',
-      ageBand: '65_or_older',
-      hasW2Box12Codes: ['TP'],
+      ageBand: '24_to_54',
+      hasForm4137UnreportedTips: true,
     });
-    expect(intakeTp.supported).toBe(false);
-    expect(intakeTp.blockedForms.some((b) => b.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')).toBe(
+    expect(intake4137.supported).toBe(false);
+    expect(intake4137.blockedForms.some((b) => b.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')).toBe(
       true
     );
 
-    const intakeAuto = assessObbbaItemizedIntake({
+    const intakePossession = assessObbbaItemizedIntake({
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
-      claimsSelfEmployedTipsOrOvertimeOrAutoInterest: true,
+      hasSchedule1APossessionExclusion: true,
     });
-    expect(intakeAuto.supported).toBe(false);
-    expect(intakeAuto.blockedForms.some((b) => b.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')).toBe(
-      true
-    );
+    expect(intakePossession.supported).toBe(false);
+    expect(
+      intakePossession.blockedForms.some((b) => b.lintCode === 'ERR_OBBBA_SCH1A_UNSUPPORTED')
+    ).toBe(true);
   });
 });

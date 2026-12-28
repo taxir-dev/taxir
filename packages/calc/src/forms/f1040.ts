@@ -19,6 +19,7 @@ import type {
   ComputedForm8995Tier1,
   ComputedPass3DeductionsTier1,
   ComputedSchedule1APartVTier1,
+  ComputedSchedule1ATier4,
   ComputedSchedule1Tier1,
   ComputedSchedule2Tier1,
   ComputedSchedule3Tier0,
@@ -148,6 +149,7 @@ interface CalcWorkingState {
   line15TaxableIncome: WholeDollars;
   scheduleA?: ComputedScheduleATier1;
   schedule1APartV?: ComputedSchedule1APartVTier1;
+  schedule1A?: ComputedSchedule1ATier4;
   pass3?: ComputedPass3DeductionsTier1;
   form8995?: ComputedForm8995Tier1;
 
@@ -678,6 +680,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         ruleset,
         agiDollars: state.line11AdjustedGrossIncome,
         magiDollars: magiWithForm2555AddBack,
+        scheduleC: schC,
         form2555ExcludedDollars,
         earnedIncomeDollars: dependentEarnedIncome,
         roundingMode,
@@ -717,6 +720,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       state.pass3 = pass3;
       state.scheduleA = pass3.scheduleA;
       state.schedule1APartV = pass3.schedule1APartV;
+      state.schedule1A = pass3.schedule1A;
       state.line12eStandardDeduction = pass3.line12eDeductionDollars;
       state.line12eDeductionMethod = pass3.selectedMethod;
       state.line12fNonItemizerCharitableDeduction = pass3.line12fNonItemizerCharitableDollars;
@@ -1585,6 +1589,7 @@ export function calculateReturn(
     form8606,
     ...(espp.isAttached ? { espp } : {}),
     ...(socialSecurity.hasBenefits ? { socialSecurity } : {}),
+    ...(s.schedule1A !== undefined ? { schedule1A: s.schedule1A } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];
@@ -1597,7 +1602,7 @@ export function calculateReturn(
   if (schedule1.isAttached) {
     attachedFormsList.push('SCH_1');
   }
-  if (schedule1APartV.isAttached) {
+  if (schedule1APartV.isAttached || (s.schedule1A?.isAttached ?? false)) {
     attachedFormsList.push('SCH_1A');
   }
   if (schedule2.isAttached) {

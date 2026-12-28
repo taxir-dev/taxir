@@ -595,7 +595,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
   });
 
-  it('blocks ERR_OBBBA_SCH1A_UNSUPPORTED on Box 12 TP/TT, Box 14 TTOC, and Schedule 1-A flags', () => {
+  it('allows Schedule 1-A Parts II-IV inputs and blocks ERR_OBBBA_SCH1A_UNSUPPORTED only on Form 4137 / possession exclusion', () => {
     const w2Cases: TaxIRReturnInput[] = [
       makeCleanReturn({
         income: {
@@ -657,18 +657,21 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
 
     for (const input of w2Cases) {
       const report = lintReturn(input);
-      expect(report.blockedCodes).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+      expect(report.blockedCodes).not.toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
     }
 
-    expect(
-      lintReturn(makeCleanReturn({ scopeTriggers: { claimsSeniorDeductionSchedule1A: true } }))
-        .blockedCodes
-    ).toEqual([]);
-
     for (const scopeTriggers of [
+      { claimsSeniorDeductionSchedule1A: true },
       { claimsSelfEmployedTipsDeduction: true },
       { claimsOvertimeDeduction: true },
       { claimsVehicleLoanInterestDeduction: true },
+    ]) {
+      expect(lintReturn(makeCleanReturn({ scopeTriggers })).blockedCodes).toEqual([]);
+    }
+
+    for (const scopeTriggers of [
+      { hasForm4137UnreportedTips: true },
+      { hasSchedule1APossessionExclusion: true },
     ]) {
       const report = lintReturn(makeCleanReturn({ scopeTriggers }));
       expect(report.blockedCodes).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
@@ -899,6 +902,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
             ownsForeignPooledFundPfic: true,
             hasPficSaleOrDistribution: true,
             hasForm1095A: true,
+            hasForm4137UnreportedTips: true,
             hasScheduleK1: true,
           },
         })

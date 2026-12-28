@@ -131,14 +131,14 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
   ERR_OBBBA_SCH1A_UNSUPPORTED: {
     code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     severity: 'HARD_BLOCK',
-    title: 'OBBBA Schedule 1-A Parts II–IV Deductions (Tips / Overtime / Auto Loan Interest)',
+    title: 'OBBBA Schedule 1-A Out-of-Scope Edge Cases (Form 4137 / Possession Exclusions)',
     summary:
-      'Schedule 1-A Parts II–IV deductions under P.L. 119-21 (Qualified Tips TP/TTOC, Overtime TT, or Auto Loan Interest) remain blocked; Part V Senior Deduction is supported in Tier 1.',
+      'Schedule 1-A Parts I–VI (Qualified Tips § 224, Qualified Overtime § 225, Vehicle Loan Interest § 163(h)(4), and Senior Deduction § 151(d)(5)) are supported; Form 4137 unreported tips and Puerto Rico / Form 4563 possession exclusions remain blocked.',
     blockedFormIds: ['SCH_1A'],
     authorityRef: obbbaSch1AAuthority(
       TAX_YEAR,
-      'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A Parts II–IV / Form 1040 (2026) Line 13a (Schedule 1-A Line 44)'
+      'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Final)',
+      'Schedule 1-A Part I Lines 2a/2d & Part II Line 4 Col (iv)'
     ),
   },
   ERR_UNSUPPORTED_COMPLEX_FORM: {
@@ -673,36 +673,18 @@ export function checkAca8962Gate(
   };
 }
 
-/** Evaluates `ERR_OBBBA_SCH1A_UNSUPPORTED` for Schedule 1-A Parts II–IV deductions and W-2 TP/TT/TTOC codes. */
+/** Evaluates `ERR_OBBBA_SCH1A_UNSUPPORTED` for narrowed out-of-scope Schedule 1-A edge cases (Form 4137 / possession exclusions). */
 export function checkObbbaSch1AGate(
   input: TaxIRReturnInput,
   _ruleset: TaxYearRuleset
 ): LintFinding | null {
   const pointers: string[] = [];
-
-  input.income.w2.forEach((slip, w2Idx) => {
-    slip.box12.forEach((entry, boxIdx) => {
-      if (entry.code === 'TP' || entry.code === 'TT') {
-        pointers.push(`/income/w2/${w2Idx}/box12/${boxIdx}/code`);
-      }
-    });
-    slip.box14.forEach((entry, boxIdx) => {
-      const normalized = entry.code.trim().toUpperCase();
-      if (normalized === 'TTOC' || /^TTOC(?:[\s:_-]|$)/.test(normalized)) {
-        pointers.push(`/income/w2/${w2Idx}/box14/${boxIdx}/code`);
-      }
-    });
-  });
-
   const triggers = input.scopeTriggers;
-  if (triggers?.claimsSelfEmployedTipsDeduction === true) {
-    pointers.push('/scopeTriggers/claimsSelfEmployedTipsDeduction');
+  if (triggers?.hasForm4137UnreportedTips === true) {
+    pointers.push('/scopeTriggers/hasForm4137UnreportedTips');
   }
-  if (triggers?.claimsOvertimeDeduction === true) {
-    pointers.push('/scopeTriggers/claimsOvertimeDeduction');
-  }
-  if (triggers?.claimsVehicleLoanInterestDeduction === true) {
-    pointers.push('/scopeTriggers/claimsVehicleLoanInterestDeduction');
+  if (triggers?.hasSchedule1APossessionExclusion === true) {
+    pointers.push('/scopeTriggers/hasSchedule1APossessionExclusion');
   }
 
   if (pointers.length === 0) {
@@ -713,13 +695,13 @@ export function checkObbbaSch1AGate(
     code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
     severity: 'HARD_BLOCK',
     message:
-      'OBBBA Schedule 1-A Parts II–IV deductions (Qualified Tips TP/TTOC, Overtime TT, or Vehicle Loan Interest) are not supported yet; Part V Senior Deduction is supported in Tier 1.',
+      'Form 4137 unreported tips and Puerto Rico / Form 4563 possession exclusions on Schedule 1-A remain out of scope.',
     pointers,
     blockedFormIds: ['SCH_1A'],
     authorityRef: obbbaSch1AAuthority(
       input.taxYear,
-      'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Draft)',
-      'Schedule 1-A Parts II–IV / Form 1040 (2026) Line 13a (Schedule 1-A Line 44)'
+      'P.L. 119-21 (OBBBA); IRC § 224, § 225, § 163(h)(4); Schedule 1-A (2026 Final)',
+      'Schedule 1-A Part I Lines 2a/2d & Part II Line 4 Col (iv)'
     ),
   };
 }
@@ -747,6 +729,8 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'claimsSelfEmployedTipsDeduction'
     | 'claimsOvertimeDeduction'
     | 'claimsVehicleLoanInterestDeduction'
+    | 'hasForm4137UnreportedTips'
+    | 'hasSchedule1APossessionExclusion'
     | 'hasScheduleC'
     | 'hasCapitalAssetSales'
     | 'hasRetirementDistributions1099R'

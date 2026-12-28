@@ -1603,6 +1603,158 @@
             }
           },
           "additionalProperties": false
+        },
+        "schedule1A": {
+          "type": "object",
+          "properties": {
+            "tips": {
+              "type": "object",
+              "properties": {
+                "taxpayerHasValidSsnForTipsInd": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "spouseHasValidSsnForTipsInd": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "w2EmployerIsSstbDisqualifiedInd": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "businessTips": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "biz_ref": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                      },
+                      "qualifiedTipsReportedCents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "otherAllocableDeductionsCents": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "biz_ref",
+                      "qualifiedTipsReportedCents"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "overtime": {
+              "type": "object",
+              "properties": {
+                "taxpayerHasValidSsnForOvertimeInd": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "spouseHasValidSsnForOvertimeInd": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "nonEmployeeOvertime": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "payer_ref": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                      },
+                      "owner": {
+                        "default": "TAXPAYER",
+                        "type": "string",
+                        "enum": [
+                          "TAXPAYER",
+                          "SPOUSE"
+                        ]
+                      },
+                      "qualifiedOvertimeCents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "payer_ref",
+                      "qualifiedOvertimeCents"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "vehicleLoanInterest": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "vehicle_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "lender_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "owner": {
+                    "default": "TAXPAYER",
+                    "type": "string",
+                    "enum": [
+                      "TAXPAYER",
+                      "SPOUSE"
+                    ]
+                  },
+                  "box1InterestPaidCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "businessDeductedInterestCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "originalUseStartsWithTaxpayerInd": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "finalAssemblyInUsInd": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "loanOriginatedAfter2024Ind": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "vehicle_ref",
+                  "lender_ref",
+                  "box1InterestPaidCents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -2445,6 +2597,14 @@
           "type": "boolean"
         },
         "hasSocialSecurityLumpSumElection": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm4137UnreportedTips": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasSchedule1APossessionExclusion": {
           "default": false,
           "type": "boolean"
         }

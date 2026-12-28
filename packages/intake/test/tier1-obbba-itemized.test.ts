@@ -113,7 +113,7 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
     expect(seniorItemizer.requiredForms.map((f) => f.formId)).toEqual(['F1040', 'SCH_A', 'SCH_1A']);
     expect(seniorItemizer.requiredDocuments.map((d) => d.docType)).toContain('1098');
 
-    const mfsBlockedWorker = assessObbbaItemizedIntake(
+    const mfsSupportedTipWorker = assessObbbaItemizedIntake(
       {
         filingStatus: 'MFS',
         ageBand: '65_or_older',
@@ -122,12 +122,37 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
       },
       2026
     );
-    expect(mfsBlockedWorker.supported).toBe(false);
-    expect(mfsBlockedWorker.requiredForms.map((f) => f.formId)).toEqual(['F1040', 'SCH_A']);
-    expect(mfsBlockedWorker.blockedForms[0]?.lintCode).toBe('ERR_OBBBA_SCH1A_UNSUPPORTED');
-    expect(mfsBlockedWorker.warnings.map((w) => w.code)).toContain(
+    expect(mfsSupportedTipWorker.supported).toBe(true);
+    expect(mfsSupportedTipWorker.requiredForms.map((f) => f.formId)).toEqual([
+      'F1040',
+      'SCH_A',
+      'SCH_1A',
+    ]);
+    expect(mfsSupportedTipWorker.warnings.map((w) => w.code)).toContain(
       'INFO_MFS_SPOUSE_ITEMIZES_ZERO_STD_DED'
     );
+
+    const form4137Blocked = assessObbbaItemizedIntake(
+      {
+        filingStatus: 'SINGLE',
+        ageBand: '24_to_54',
+        hasForm4137UnreportedTips: true,
+      },
+      2026
+    );
+    expect(form4137Blocked.supported).toBe(false);
+    expect(form4137Blocked.blockedForms[0]?.lintCode).toBe('ERR_OBBBA_SCH1A_UNSUPPORTED');
+
+    const possessionBlocked = assessObbbaItemizedIntake(
+      {
+        filingStatus: 'SINGLE',
+        ageBand: '24_to_54',
+        hasSchedule1APossessionExclusion: true,
+      },
+      2026
+    );
+    expect(possessionBlocked.supported).toBe(false);
+    expect(possessionBlocked.blockedForms[0]?.lintCode).toBe('ERR_OBBBA_SCH1A_UNSUPPORTED');
 
     const triggers = buildTier1ObbbaItemizedFormTriggers(2026);
     expect(triggers.some((t) => t.formId === 'SCH_A' && t.disposition === 'REQUIRED')).toBe(true);
@@ -215,5 +240,35 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
     });
     expect(f4952Exempt.activeBlockedCodes).toEqual([]);
     expect(f4952Exempt.isCompleteForCalculation).toBe(true);
+
+    // Wave 2: Schedule 1-A Part IV Form 1098-VLI missing-input prompts
+    const emptyVliClaim = getObbbaItemizedMissingInputs({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      scopeTriggers: { claimsVehicleLoanInterestDeduction: true },
+    });
+    expect(emptyVliClaim.activeBlockedCodes).toEqual([]);
+    expect(emptyVliClaim.resolvedForms).toContain('SCH_1A');
+    expect(emptyVliClaim.missingInputs.map((m) => m.pointer)).toContain(
+      '/deductions/schedule1A/vehicleLoanInterest/0/box1InterestPaidCents'
+    );
+
+    const partialVli = getObbbaItemizedMissingInputs({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        schedule1A: {
+          vehicleLoanInterest: [{}],
+        },
+      },
+    });
+    expect(partialVli.isCompleteForCalculation).toBe(false);
+    expect(partialVli.missingInputs.map((m) => m.pointer)).toEqual(
+      expect.arrayContaining([
+        '/deductions/schedule1A/vehicleLoanInterest/0/vehicle_ref',
+        '/deductions/schedule1A/vehicleLoanInterest/0/lender_ref',
+        '/deductions/schedule1A/vehicleLoanInterest/0/box1InterestPaidCents',
+      ])
+    );
   });
 });

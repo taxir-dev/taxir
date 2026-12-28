@@ -315,13 +315,6 @@ export function getW2BoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalo
       targetFormLines: ['Form 8889 Line 9', 'Schedule 1-A Parts II–III'],
       guardrails: [
         {
-          lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
-          severity: 'HARD_BLOCK',
-          condition: "code === 'TP' || code === 'TT' (OBBBA Qualified Tips / FLSA Overtime)",
-          blockedFormIds: ['SCH_1A'],
-          triggerCodes: ['TP', 'TT'],
-        },
-        {
           lintCode: 'ERR_HSA_BOX12W_DOUBLE_COUNT',
           severity: 'ERROR',
           condition: "code === 'W' (Employer HSA contributions route to Form 8889 Line 9; do not double-count in direct contributions)",
@@ -342,13 +335,6 @@ export function getW2BoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalo
       targetFormLines: ['Form 8889 Line 9', 'Schedule 1-A Parts II–III'],
       guardrails: [
         {
-          lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
-          severity: 'HARD_BLOCK',
-          condition: "Sibling code is 'TP' or 'TT' with amountCents > 0",
-          blockedFormIds: ['SCH_1A'],
-          triggerCodes: ['TP', 'TT'],
-        },
-        {
           lintCode: 'ERR_HSA_BOX12W_DOUBLE_COUNT',
           severity: 'ERROR',
           condition: "Sibling code is 'W' (routes to Form 8889 Line 9 with double-count guard)",
@@ -367,15 +353,7 @@ export function getW2BoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalo
       required: false,
       targetForms: ['SCH_1A'],
       targetFormLines: ['Schedule 1-A Part II'],
-      guardrails: [
-        {
-          lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
-          severity: 'HARD_BLOCK',
-          condition: "code === 'TTOC' (OBBBA Treasury Tipped Occupation Code)",
-          blockedFormIds: ['SCH_1A'],
-          triggerCodes: ['TTOC'],
-        },
-      ],
+      guardrails: [],
       authorityRef: sch1aAuth,
     },
     {
@@ -388,15 +366,7 @@ export function getW2BoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalo
       required: false,
       targetForms: ['SCH_1A'],
       targetFormLines: ['Schedule 1-A Part II'],
-      guardrails: [
-        {
-          lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
-          severity: 'HARD_BLOCK',
-          condition: "Sibling code === 'TTOC'",
-          blockedFormIds: ['SCH_1A'],
-          triggerCodes: ['TTOC'],
-        },
-      ],
+      guardrails: [],
       authorityRef: sch1aAuth,
     },
     {

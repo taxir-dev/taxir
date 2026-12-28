@@ -507,4 +507,26 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     expect(page1Tokens).toContain('40,000');
     expect(page1Tokens).toContain('34,000');
   });
+
+  it('renders combined Schedule 1-A Parts II-V total on Form 1040 Line 13b and flattens cleanly', async () => {
+    // Combined Part II Tips ($10,000) + Part III Overtime ($8,000) + Part IV Vehicle Loan ($3,500)
+    // + Part V Senior ($6,000) = $27,500 total additional deductions flowing to Line 13b.
+    const sch1AInput: Form1040Tier0PdfInput = {
+      ...buildCompleteTier0Input('SINGLE'),
+      line12eDeductions: 18150,
+      line13aQbiDeduction: 0,
+      line13bAdditionalDeductions: 27500,
+      line14TotalDeductions: 45650,
+      line15TaxableIncome: 39482,
+    };
+
+    const flattened = await renderForm1040Pdf(sch1AInput, { mode: 'clean_flattened' });
+    expect(flattened.primaryPdfBytes.byteLength).toBeGreaterThan(0);
+    const page1Tokens = await extractPageTextTokens(flattened.primaryPdfBytes, 0);
+    const page2Tokens = await extractPageTextTokens(flattened.primaryPdfBytes, 1);
+    const allTokens = [...page1Tokens, ...page2Tokens];
+    expect(allTokens).toContain('27,500');
+    expect(allTokens).toContain('45,650');
+    expect(allTokens).toContain('39,482');
+  });
 });

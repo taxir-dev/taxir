@@ -3,6 +3,7 @@ import type {
   CapitalGainTerm,
   Form8949BoxCategory,
 } from '../schemas/slices/capital-assets.js';
+import type { ComputedSchedule1ATier4 } from './wave4.js';
 
 /** Convergence metadata emitted by `@taxir/calc` bounded fixed-point solvers (max 10 iterations). */
 export interface FixedPointConvergenceResult {
@@ -131,6 +132,7 @@ export interface ComputedPass3DeductionsTier1 {
   readonly line14TotalDeductionsDollars: WholeDollars;
   readonly scheduleA: ComputedScheduleATier1;
   readonly schedule1APartV: ComputedSchedule1APartVTier1;
+  readonly schedule1A?: ComputedSchedule1ATier4;
   readonly convergence: FixedPointConvergenceResult;
 }
 

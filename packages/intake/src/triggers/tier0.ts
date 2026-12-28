@@ -353,19 +353,41 @@ export function assessIntake(
     );
   }
 
-  // 8. OBBBA Schedule 1-A Parts II–IV Worker / Auto Deductions -> ERR_OBBBA_SCH1A_UNSUPPORTED
-  // (Part V Senior Deduction is handled as SUPPORTED Tier 1 by assessObbbaItemizedIntake)
+  // 8. OBBBA Schedule 1-A Parts II–IV Worker / Auto Deductions (SUPPORTED)
+  // Only Form 4137 unreported tips and IRC § 931/933/937 possession exclusions remain gated.
   const hasObbbaW2Codes =
     box12Codes.has('TP') || box12Codes.has('TT') || box14Codes.has('TTOC');
 
   if (
     hasObbbaW2Codes ||
-    signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true
+    signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true ||
+    signals.hasVehicleLoanInterest1098Vli === true
+  ) {
+    addRequiredForm(
+      'SCH_1A',
+      'Schedule 1-A Parts II–IV (Qualified Tips, Qualified Overtime, and Passenger Vehicle Loan Interest) flow to Form 1040 Line 13a.',
+      getFormAuthority(taxYear, 'SCH_1A')
+    );
+  }
+
+  if (signals.hasVehicleLoanInterest1098Vli === true) {
+    addDocument(
+      '1098_VLI',
+      true,
+      ['SCH_1A'],
+      'Form 1098-VLI passenger vehicle loan interest statement for Schedule 1-A Part IV.',
+      ruleset.schedule1A.vehicleLoanInterest.enabled.authority
+    );
+  }
+
+  if (
+    signals.hasForm4137UnreportedTips === true ||
+    signals.hasSchedule1APossessionExclusion === true
   ) {
     addBlockedForm(
       'SCH_1A',
       'ERR_OBBBA_SCH1A_UNSUPPORTED',
-      'Schedule 1-A Parts II–IV OBBBA deductions (W-2 Box 12 TP/TT, Box 14 TTOC, auto loan interest) are gated until Tier 4 implementation.',
+      'Schedule 1-A Form 4137 unreported tips and IRC §§ 931/933/937 possession-income exclusions remain hard-stopped.',
       getFormAuthority(taxYear, 'SCH_1A')
     );
   }
@@ -787,16 +809,28 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'F8962'),
     },
     {
+      triggerId: 'wave2_sch1a_parts_2_to_4',
+      formId: 'SCH_1A',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        "hasW2Box12Codes includes 'TP' | 'TT'",
+        "hasW2Box14Codes includes 'TTOC'",
+        'claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true',
+        'hasVehicleLoanInterest1098Vli === true',
+      ],
+      reason: 'Schedule 1-A Parts II–IV (Qualified Tips, Qualified Overtime, and Passenger Vehicle Loan Interest) flow to Form 1040 Line 13a.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_1A'),
+    },
+    {
       triggerId: 'gate_obbba_sch1a',
       formId: 'SCH_1A',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
       signalPredicates: [
-        "hasW2Box12Codes includes 'TP' | 'TT'",
-        "hasW2Box14Codes includes 'TTOC'",
-        'claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true',
+        'hasForm4137UnreportedTips === true',
+        'hasSchedule1APossessionExclusion === true',
       ],
-      reason: 'Schedule 1-A Parts II–IV OBBBA deductions (Tips, Overtime, Auto Loan Interest) remain gated; Part V Senior Deduction is supported.',
+      reason: 'Schedule 1-A Form 4137 unreported tips and IRC §§ 931/933/937 possession-income exclusions remain hard-stopped.',
       authorityRef: getFormAuthority(taxYear, 'SCH_1A'),
     },
     {

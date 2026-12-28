@@ -194,8 +194,123 @@ export function checkScheduleALine8bLenderRef(
 }
 
 /**
+ * Emits `INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME` when an MFS return carries Qualified Tips
+ * (Part II) or Qualified Overtime (Part III) inputs, which are disallowed for MFS (unlike Part IV).
+ */
+export function checkSchedule1AMfsDisqualifiedTipsOrOvertime(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset
+): ObbbaItemizedLintFinding | null {
+  if (input.header.filingStatus !== 'MFS') {
+    return null;
+  }
+  const pointers: string[] = [];
+  input.income.w2.forEach((slip, w2Idx) => {
+    slip.box12.forEach((entry, boxIdx) => {
+      if ((entry.code === 'TP' || entry.code === 'TT') && entry.amountCents > 0) {
+        pointers.push(`/income/w2/${w2Idx}/box12/${boxIdx}/amountCents`);
+      }
+    });
+  });
+  const sch1A = input.deductions.schedule1A;
+  if ((sch1A?.tips?.businessTips.length ?? 0) > 0) {
+    pointers.push('/deductions/schedule1A/tips/businessTips');
+  }
+  if ((sch1A?.overtime?.nonEmployeeOvertime.length ?? 0) > 0) {
+    pointers.push('/deductions/schedule1A/overtime/nonEmployeeOvertime');
+  }
+  if (pointers.length === 0) {
+    return null;
+  }
+  return {
+    code: 'INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME',
+    severity: 'INFO',
+    message:
+      'Married Filing Separately (MFS) disqualifies Schedule 1-A Part II Qualified Tips (IRC § 224) and Part III Qualified Overtime (IRC § 225); Part IV Passenger Vehicle Loan Interest remains eligible.',
+    pointers,
+    authorityRef: ruleset.schedule1A.tips.enabled.authority,
+  };
+}
+
+/**
+ * Emits `WARN_SCH1A_TIPS_SSTB_DISQUALIFIED` when W-2 employer or Schedule C business tips are
+ * excluded because the underlying trade or business is a disqualified SSTB.
+ */
+export function checkSchedule1ATipsSstbDisqualified(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset
+): ObbbaItemizedLintFinding | null {
+  const pointers: string[] = [];
+  const sch1ATips = input.deductions.schedule1A?.tips;
+  if (sch1ATips?.w2EmployerIsSstbDisqualifiedInd === true) {
+    input.income.w2.forEach((slip, w2Idx) => {
+      if (slip.box12.some((entry) => entry.code === 'TP' && entry.amountCents > 0)) {
+        pointers.push(`/income/w2/${w2Idx}/box12`);
+      }
+    });
+    if (pointers.length > 0) {
+      pointers.push('/deductions/schedule1A/tips/w2EmployerIsSstbDisqualifiedInd');
+    }
+  }
+
+  const sstbBizRefs = new Set(
+    input.income.scheduleC.filter((biz) => biz.isSstbInd).map((biz) => biz.biz_ref)
+  );
+  sch1ATips?.businessTips.forEach((entry, idx) => {
+    if (sstbBizRefs.has(entry.biz_ref)) {
+      pointers.push(`/deductions/schedule1A/tips/businessTips/${idx}/biz_ref`);
+    }
+  });
+
+  if (pointers.length === 0) {
+    return null;
+  }
+  return {
+    code: 'WARN_SCH1A_TIPS_SSTB_DISQUALIFIED',
+    severity: 'WARNING',
+    message:
+      'One or more Qualified Tips entries were excluded from Schedule 1-A Part II because the employer or Schedule C trade/business is a disqualified SSTB under IRC § 224.',
+    pointers,
+    authorityRef: ruleset.schedule1A.tips.enabled.authority,
+  };
+}
+
+/**
+ * Emits `WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED` when a Form 1098-VLI entry fails the
+ * original-use, U.S. final assembly, or post-2024 loan origination requirements.
+ */
+export function checkSchedule1AVehicleLoanDisqualified(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset
+): ObbbaItemizedLintFinding | null {
+  const pointers: string[] = [];
+  (input.deductions.schedule1A?.vehicleLoanInterest ?? []).forEach((loan, idx) => {
+    if (!loan.originalUseStartsWithTaxpayerInd) {
+      pointers.push(`/deductions/schedule1A/vehicleLoanInterest/${idx}/originalUseStartsWithTaxpayerInd`);
+    }
+    if (!loan.finalAssemblyInUsInd) {
+      pointers.push(`/deductions/schedule1A/vehicleLoanInterest/${idx}/finalAssemblyInUsInd`);
+    }
+    if (!loan.loanOriginatedAfter2024Ind) {
+      pointers.push(`/deductions/schedule1A/vehicleLoanInterest/${idx}/loanOriginatedAfter2024Ind`);
+    }
+  });
+  if (pointers.length === 0) {
+    return null;
+  }
+  return {
+    code: 'WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED',
+    severity: 'WARNING',
+    message:
+      'One or more Form 1098-VLI vehicle loans were excluded from Schedule 1-A Part IV for failing original-use, U.S. final assembly, or post-2024 origination requirements (IRC § 163(h)(4)).',
+    pointers,
+    authorityRef: ruleset.schedule1A.vehicleLoanInterest.enabled.authority,
+  };
+}
+
+/**
  * Evaluates all Wave 2B OBBBA itemized deduction, SALT phaseout, `IRC § 68`, charitable floor
- * carryover add-back, MFS `spouseItemizes`, and Line 8b lender ref lint rules.
+ * carryover add-back, MFS `spouseItemizes`, Line 8b lender ref, and Schedule 1-A Parts II–IV rules.
  */
 export function evaluateObbbaItemizedLint(
   input: TaxIRReturnInput,
@@ -210,6 +325,9 @@ export function evaluateObbbaItemizedLint(
     checkCharitableFloorCarryoverAddBack(input, ruleset, resolvedPass3),
     checkMfsSpouseItemizesValidation(input, ruleset, resolvedPass3),
     checkScheduleALine8bLenderRef(input, ruleset),
+    checkSchedule1AMfsDisqualifiedTipsOrOvertime(input, ruleset),
+    checkSchedule1ATipsSstbDisqualified(input, ruleset),
+    checkSchedule1AVehicleLoanDisqualified(input, ruleset),
   ];
 
   return candidates.filter((finding): finding is ObbbaItemizedLintFinding => finding !== null);

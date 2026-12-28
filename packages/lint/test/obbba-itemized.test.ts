@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   TaxIRReturnInputSchema,
+  bizRef,
   cents,
   employerRef,
   getRuleset,
   line8bLenderRef,
   lotRef,
+  payerRef,
+  vehicleRef,
   w2Ref,
   wholeDollars,
   type TaxIRReturnInput,
@@ -257,6 +260,166 @@ describe('@taxir/lint Wave 2B: OBBBA Itemized Lint Rules', () => {
     );
     expect(evaluateObbbaItemizedLint(capGainSalt, ruleset2026).map((f) => f.code)).toEqual([
       'INFO_SALT_CAP_PHASEOUT_APPLIED',
+    ]);
+  });
+
+  it('emits INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME for MFS tips/overtime only, never for MFS car loan interest alone', () => {
+    const ruleset2026 = getRuleset(2026);
+
+    const mfsTipsAndOt = makeInput({
+      taxYear: 2026,
+      header: { filingStatus: 'MFS', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(6_000_000),
+            box12: [
+              { code: 'TP', amountCents: cents(300_000) },
+              { code: 'TT', amountCents: cents(200_000) },
+            ],
+          },
+        ],
+      },
+      deductions: {
+        schedule1A: {
+          overtime: {
+            nonEmployeeOvertime: [
+              { payer_ref: payerRef('pay_1'), qualifiedOvertimeCents: cents(100_000) },
+            ],
+          },
+        },
+      },
+    });
+    const mfsFindings = evaluateObbbaItemizedLint(mfsTipsAndOt, ruleset2026);
+    expect(mfsFindings.map((f) => f.code)).toEqual(['INFO_SCH1A_MFS_DISQUALIFIED_TIPS_OR_OVERTIME']);
+    expect(mfsFindings[0]?.severity).toBe('INFO');
+    expect(mfsFindings[0]?.pointers).toEqual([
+      '/income/w2/0/box12/0/amountCents',
+      '/income/w2/0/box12/1/amountCents',
+      '/deductions/schedule1A/overtime/nonEmployeeOvertime',
+    ]);
+
+    // MFS with ONLY qualifying Form 1098-VLI vehicle loan interest must NOT emit the MFS tips/OT notice
+    const mfsCarOnly = makeInput({
+      taxYear: 2026,
+      header: { filingStatus: 'MFS', taxpayerAgeBand: '24_to_54' },
+      deductions: {
+        schedule1A: {
+          vehicleLoanInterest: [
+            {
+              vehicle_ref: vehicleRef('veh_1'),
+              lender_ref: payerRef('lend_1'),
+              box1InterestPaidCents: cents(300_000),
+            },
+          ],
+        },
+      },
+    });
+    expect(evaluateObbbaItemizedLint(mfsCarOnly, ruleset2026)).toEqual([]);
+  });
+
+  it('emits WARN_SCH1A_TIPS_SSTB_DISQUALIFIED for W-2 employer SSTB and Schedule C SSTB business tips', () => {
+    const ruleset2026 = getRuleset(2026);
+
+    const w2Sstb = makeInput({
+      taxYear: 2026,
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(7_000_000),
+            box12: [{ code: 'TP', amountCents: cents(400_000) }],
+          },
+        ],
+      },
+      deductions: {
+        schedule1A: {
+          tips: {
+            w2EmployerIsSstbDisqualifiedInd: true,
+          },
+        },
+      },
+    });
+    const w2Findings = evaluateObbbaItemizedLint(w2Sstb, ruleset2026);
+    expect(w2Findings.map((f) => f.code)).toEqual(['WARN_SCH1A_TIPS_SSTB_DISQUALIFIED']);
+    expect(w2Findings[0]?.severity).toBe('WARNING');
+    expect(w2Findings[0]?.pointers).toEqual([
+      '/income/w2/0/box12',
+      '/deductions/schedule1A/tips/w2EmployerIsSstbDisqualifiedInd',
+    ]);
+
+    const schCSstb = makeInput({
+      taxYear: 2026,
+      income: {
+        w2: [],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_1'),
+            principalBusinessActivityCd: '722511',
+            grossReceiptsCents: cents(5_000_000),
+            isSstbInd: true,
+          },
+        ],
+      },
+      deductions: {
+        schedule1A: {
+          tips: {
+            businessTips: [
+              {
+                biz_ref: bizRef('biz_1'),
+                qualifiedTipsReportedCents: cents(800_000),
+              },
+            ],
+          },
+        },
+      },
+    });
+    const schCFindings = evaluateObbbaItemizedLint(schCSstb, ruleset2026);
+    expect(schCFindings.map((f) => f.code)).toEqual(['WARN_SCH1A_TIPS_SSTB_DISQUALIFIED']);
+    expect(schCFindings[0]?.pointers).toEqual([
+      '/deductions/schedule1A/tips/businessTips/0/biz_ref',
+    ]);
+  });
+
+  it('emits WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED for used, non-US-assembled, or pre-2025 vehicle loans', () => {
+    const ruleset2026 = getRuleset(2026);
+    const input = makeInput({
+      taxYear: 2026,
+      deductions: {
+        schedule1A: {
+          vehicleLoanInterest: [
+            {
+              vehicle_ref: vehicleRef('veh_used'),
+              lender_ref: payerRef('l_1'),
+              box1InterestPaidCents: cents(250_000),
+              originalUseStartsWithTaxpayerInd: false,
+            },
+            {
+              vehicle_ref: vehicleRef('veh_import'),
+              lender_ref: payerRef('l_2'),
+              box1InterestPaidCents: cents(300_000),
+              finalAssemblyInUsInd: false,
+            },
+            {
+              vehicle_ref: vehicleRef('veh_old'),
+              lender_ref: payerRef('l_3'),
+              box1InterestPaidCents: cents(200_000),
+              loanOriginatedAfter2024Ind: false,
+            },
+          ],
+        },
+      },
+    });
+    const findings = evaluateObbbaItemizedLint(input, ruleset2026);
+    expect(findings.map((f) => f.code)).toEqual(['WARN_SCH1A_VEHICLE_LOAN_DISQUALIFIED']);
+    expect(findings[0]?.severity).toBe('WARNING');
+    expect(findings[0]?.pointers).toEqual([
+      '/deductions/schedule1A/vehicleLoanInterest/0/originalUseStartsWithTaxpayerInd',
+      '/deductions/schedule1A/vehicleLoanInterest/1/finalAssemblyInUsInd',
+      '/deductions/schedule1A/vehicleLoanInterest/2/loanOriginatedAfter2024Ind',
     ]);
   });
 });

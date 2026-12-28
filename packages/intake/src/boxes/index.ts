@@ -1,6 +1,7 @@
 import { TAX_YEAR, type TaxYear } from '@taxir/core';
 import type { BoxCatalogDocType, BoxCatalogEntry } from '../types.js';
 import { F1098_BOX_CATALOG, getForm1098BoxCatalog, getForm1098BoxesByDocType } from './f1098.js';
+import { F1098_VLI_BOX_CATALOG, getForm1098VliBoxCatalog } from './f1098-vli.js';
 import { F1099_B_BOX_CATALOG, get1099BBoxCatalog } from './f1099-b.js';
 import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
@@ -33,6 +34,11 @@ export {
   type ItemizedBoxLintCode,
 } from './f1098.js';
 export {
+  F1098_VLI_BOX_CATALOG,
+  getForm1098VliBoxCatalog,
+  type Form1098VliBoxCatalogEntry,
+} from './f1098-vli.js';
+export {
   F1099_B_BOX_CATALOG,
   get1099BBoxCatalog,
   type Form1099BBoxCatalogEntry,
@@ -53,7 +59,7 @@ export {
   type ScheduleEBoxUnitSemantic,
 } from './schedule-e.js';
 
-/** Returns the complete Tier 0 + Tier 1 + Tier 2 box catalog for `taxYear`. */
+/** Returns the complete Tier 0 + Tier 1 + Tier 2 + Tier 4 box catalog for `taxYear`. */
 export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogEntry[] {
   return [
     ...getW2BoxCatalog(taxYear),
@@ -62,6 +68,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...get1099RBoxCatalog(taxYear),
     ...getSsa1099BoxCatalog(taxYear),
     ...getForm1098BoxCatalog(taxYear),
+    ...getForm1098VliBoxCatalog(taxYear),
     ...get1099BBoxCatalog(taxYear),
     ...getForm3922BoxCatalog(taxYear),
     ...getScheduleEBoxCatalog(taxYear),
@@ -86,8 +93,11 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
 /** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
 export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SCHEDULE_E_BOX_CATALOG];
 
-/** Default TY 2026 Tier 4 box catalog for SSA-1099 / RRB-1099 Social Security benefits. */
-export const TIER4_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SSA_1099_BOX_CATALOG];
+/** Default TY 2026 Tier 4 box catalog for SSA-1099 / RRB-1099 Social Security benefits and Form 1098-VLI. */
+export const TIER4_BOX_CATALOG: readonly BoxCatalogEntry[] = [
+  ...SSA_1099_BOX_CATALOG,
+  ...F1098_VLI_BOX_CATALOG,
+];
 
 /** Returns catalog entries for a single information return or itemized receipt type. */
 export function getBoxesForDocument(
@@ -105,6 +115,8 @@ export function getBoxesForDocument(
       return get1099RBoxCatalog(taxYear);
     case 'SSA_1099':
       return getSsa1099BoxCatalog(taxYear);
+    case '1098_VLI':
+      return getForm1098VliBoxCatalog(taxYear);
     case '1098':
     case 'CHARITABLE_RECEIPT':
     case 'PAYMENT_RECORD':

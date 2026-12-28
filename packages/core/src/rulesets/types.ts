@@ -269,6 +269,22 @@ export interface SocialSecurityRules {
   readonly tier2RateBps: AuthoritativeValue<RateBps>;
 }
 
+/** Single-part Schedule 1-A (Parts II–IV) phaseout and statutory cap parameters. */
+export interface Schedule1APartPhaseoutRules {
+  readonly enabled: AuthoritativeValue<boolean>;
+  readonly maxDeductionByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>>;
+  readonly magiThresholdByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>>;
+  readonly phaseoutIncrementDollars: AuthoritativeValue<WholeDollars>;
+  readonly phaseoutReductionPerIncrementDollars: AuthoritativeValue<WholeDollars>;
+}
+
+/** OBBBA Schedule 1-A Parts II–IV parameters (Tips § 224, Overtime § 225, Vehicle Loan § 163(h)(4)). */
+export interface Schedule1AParts2To4Rules {
+  readonly tips: Schedule1APartPhaseoutRules;
+  readonly overtime: Schedule1APartPhaseoutRules;
+  readonly vehicleLoanInterest: Schedule1APartPhaseoutRules;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -281,6 +297,7 @@ export interface TaxYearRuleset {
   readonly scopeGates: ScopeGateThresholds;
   readonly scheduleA: ScheduleARules;
   readonly seniorDeduction: SeniorDeductionRules;
+  readonly schedule1A: Schedule1AParts2To4Rules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

@@ -1,6 +1,7 @@
 import type {
   ComputedPass3DeductionsTier1,
   ComputedScheduleATier1,
+  ComputedScheduleCTier1,
   FixedPointConvergenceResult,
   RoundingMode,
   TaxIRReturnInput,
@@ -26,7 +27,7 @@ import {
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
 import { DEFAULT_ROUNDING_MODE, sumCentsArray } from '../engine/rounding.js';
-import { computeSchedule1APartVTier1 } from './sch-1a-part5.js';
+import { computeSchedule1ATier4 } from './sch-1a.js';
 import { computeScheduleATier1, getScheduleASec68Authority } from './sch-a.js';
 
 /** Default bounded iteration cap for Pass 3 fixed-point convergence. */
@@ -41,6 +42,7 @@ export interface Pass3DeductionsTier1Params {
   readonly ruleset: TaxYearRuleset;
   readonly agiDollars: WholeDollars;
   readonly magiDollars: WholeDollars;
+  readonly scheduleC?: ComputedScheduleCTier1;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly earnedIncomeDollars?: WholeDollars;
   readonly roundingMode?: RoundingMode;
@@ -127,6 +129,7 @@ export function computePass3DeductionsTier1(
     ruleset,
     agiDollars,
     magiDollars,
+    scheduleC,
     form2555ExcludedDollars = ZERO_DOLLARS,
     earnedIncomeDollars,
     roundingMode = DEFAULT_ROUNDING_MODE,
@@ -143,8 +146,16 @@ export function computePass3DeductionsTier1(
   const { filingStatus } = header;
   const f1040Auth = ruleset.capabilityManifest.forms.F1040.authority;
 
-  const schedule1APartV = computeSchedule1APartVTier1(input, ruleset, magiDollars);
-  const line13aSchedule1APartVDollars = schedule1APartV.allowableSeniorDeductionDollars;
+  const schedule1AResult = computeSchedule1ATier4({
+    input,
+    ruleset,
+    magiDollars,
+    scheduleC,
+    roundingMode,
+  });
+  const schedule1APartV = schedule1AResult.partV;
+  const schedule1A = schedule1AResult.summary;
+  const line13aSchedule1APartVDollars = schedule1A.line44TotalAdditionalDeductionsDollars;
   const standardDeductionDollars = computeStandardDeductionTier1(
     input,
     ruleset,
@@ -253,7 +264,14 @@ export function computePass3DeductionsTier1(
   });
 
   if (record !== undefined) {
-    computeSchedule1APartVTier1(input, ruleset, magiDollars, record);
+    computeSchedule1ATier4({
+      input,
+      ruleset,
+      magiDollars,
+      scheduleC,
+      roundingMode,
+      record,
+    });
     computeScheduleATier1(
       input,
       ruleset,
@@ -308,11 +326,17 @@ export function computePass3DeductionsTier1(
       createDollarLineTrace({
         lineId: 'f1040.line13a',
         outputDollars: line13aSchedule1APartVDollars,
-        inputs: ['sch1a.partV.allowable'],
-        formulaId: 'sch1a_partV_to_line13a',
+        inputs: schedule1A.hasPartsIIThroughIVActivity
+          ? ['sch1a.partVI.total']
+          : ['sch1a.partV.allowable'],
+        formulaId: schedule1A.hasPartsIIThroughIVActivity
+          ? 'sch1a_partVI_to_line13a'
+          : 'sch1a_partV_to_line13a',
         authorityRef: withAuthorityLine(
-          ruleset.seniorDeduction.enabled.authority,
-          'Form 1040 (2026 Draft) Line 13a'
+          schedule1A.hasPartsIIThroughIVActivity
+            ? ruleset.schedule1A.vehicleLoanInterest.enabled.authority
+            : ruleset.seniorDeduction.enabled.authority,
+          'Form 1040 (2026) Line 13a'
         ),
       })
     );
@@ -350,6 +374,7 @@ export function computePass3DeductionsTier1(
     line14TotalDeductionsDollars,
     scheduleA: normalizedScheduleA,
     schedule1APartV,
+    ...(schedule1A.hasPartsIIThroughIVActivity ? { schedule1A } : {}),
     convergence,
   });
 }

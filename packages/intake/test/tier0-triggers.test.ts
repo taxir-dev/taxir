@@ -156,7 +156,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
-        signals: { hasW2Wages: true, hasW2Box12Codes: ['TP'] },
+        signals: { hasForm4137UnreportedTips: true },
       },
       {
         code: 'ERR_UNSUPPORTED_COMPLEX_FORM',
@@ -178,16 +178,28 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
     expect(Array.from(reached).sort()).toEqual([...HARD_STOP_LINT_CODES].sort());
   });
 
-  it('handles secondary triggers for OBBBA (TT/TTOC), dual-status, Kiddie 19-to-23 student, and complex forms', () => {
+  it('handles supported Schedule 1-A Parts II-IV (TP/TT/TTOC/1098-VLI), possession exclusion gate, dual-status, Kiddie 19-to-23 student, and complex forms', () => {
     expect(assessIntake({ residencyStatus: 'DUAL_STATUS' }).blockedForms[0]?.lintCode).toBe(
       'ERR_1040NR_OR_DUAL_STATUS'
     );
     expect(
-      assessIntake({ hasW2Box12Codes: ['tt'] }).blockedForms.map((b) => b.lintCode)
+      assessIntake({ hasSchedule1APossessionExclusion: true }).blockedForms.map((b) => b.lintCode)
     ).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
-    expect(
-      assessIntake({ hasW2Box14Codes: ['TTOC'] }).blockedForms.map((b) => b.lintCode)
-    ).toContain('ERR_OBBBA_SCH1A_UNSUPPORTED');
+
+    for (const signals of [
+      { hasW2Wages: true, hasW2Box12Codes: ['TP'] },
+      { hasW2Wages: true, hasW2Box12Codes: ['tt'] },
+      { hasW2Wages: true, hasW2Box14Codes: ['TTOC'] },
+    ]) {
+      const res = assessIntake(signals);
+      expect(res.supported).toBe(true);
+      expect(res.requiredForms.some((f) => f.formId === 'SCH_1A')).toBe(true);
+    }
+
+    const vliRes = assessIntake({ hasVehicleLoanInterest1098Vli: true });
+    expect(vliRes.supported).toBe(true);
+    expect(vliRes.requiredForms.some((f) => f.formId === 'SCH_1A')).toBe(true);
+    expect(vliRes.requiredDocuments.some((d) => d.docType === '1098_VLI' && d.required)).toBe(true);
     expect(
       assessIntake({
         ageBand: '19_to_23',

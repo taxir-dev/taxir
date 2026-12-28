@@ -297,22 +297,6 @@ export function getMissingInputs(
       if (nonNegativeIntOrZero(slip?.box10DependentCareBenefitsCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       }
-
-      for (const rawEntry of asArray(slip?.box12)) {
-        const entry = asRecord(rawEntry);
-        const code = typeof entry?.code === 'string' ? entry.code.trim().toUpperCase() : '';
-        if (code === 'TP' || code === 'TT') {
-          blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
-        }
-      }
-
-      for (const rawEntry of asArray(slip?.box14)) {
-        const entry = asRecord(rawEntry);
-        const code = typeof entry?.code === 'string' ? entry.code.trim().toUpperCase() : '';
-        if (code === 'TTOC') {
-          blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
-        }
-      }
     });
   } else if (signals?.hasW2Wages === true) {
     const w2Auth = makeFormLineAuthority(
@@ -845,9 +829,8 @@ export function getMissingInputs(
   }
 
   if (
-    scopeTriggers?.claimsSelfEmployedTipsDeduction === true ||
-    scopeTriggers?.claimsOvertimeDeduction === true ||
-    scopeTriggers?.claimsVehicleLoanInterestDeduction === true
+    scopeTriggers?.hasForm4137UnreportedTips === true ||
+    scopeTriggers?.hasSchedule1APossessionExclusion === true
   ) {
     blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
   }

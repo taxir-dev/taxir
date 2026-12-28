@@ -60,6 +60,10 @@ export const ALLOWED_NON_IDENTITY_INDICATOR_KEYS: ReadonlySet<string> = new Set(
   'spousehasvalidssnforseniordeduction',
   'taxpayerhasvalidworkssnind',
   'spousehasvalidworkssnind',
+  'taxpayerhasvalidssnfortipsind',
+  'spousehasvalidssnfortipsind',
+  'taxpayerhasvalidssnforovertimeind',
+  'spousehasvalidssnforovertimeind',
 ]);
 
 /** Single forbidden identity-key violation discovered during payload inspection. */

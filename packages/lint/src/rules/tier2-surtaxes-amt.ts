@@ -352,7 +352,7 @@ export function checkForm6251SaltDrivenAmtApplied(
   };
   const line1aDeductionsExcludingSeniorDollars = subDollars(
     resolvedPass3.line14TotalDeductionsDollars,
-    resolvedPass3.line13aSchedule1APartVDollars
+    resolvedPass3.schedule1APartV.allowableSeniorDeductionDollars
   );
   const counterfactualAgiDollars = addDollars(
     form6251WithSalt.regularTaxableIncomeUnflooredDollars,

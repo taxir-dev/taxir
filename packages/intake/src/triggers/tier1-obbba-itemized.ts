@@ -222,18 +222,43 @@ export function assessObbbaItemizedIntake(
     );
   }
 
-  // Schedule 1-A Parts II-IV remain hard-stopped in Tier 1
+  // Schedule 1-A Parts II-IV (Qualified Tips, Qualified Overtime, Passenger Vehicle Loan Interest)
   const hasObbbaWorkerCodes =
     box12Codes.has('TP') || box12Codes.has('TT') || box14Codes.has('TTOC');
-  if (hasObbbaWorkerCodes || signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true) {
+  if (
+    hasObbbaWorkerCodes ||
+    signals.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true ||
+    signals.hasVehicleLoanInterest1098Vli === true
+  ) {
+    addRequiredForm(
+      'SCH_1A',
+      'Schedule 1-A Parts II-IV (Qualified Tips TP/TTOC, Overtime TT, and Passenger Vehicle Loan Interest) are computed on Schedule 1-A and flow to Form 1040 Line 13a.',
+      ruleset.schedule1A.tips.enabled.authority
+    );
+  }
+
+  if (signals.hasVehicleLoanInterest1098Vli === true) {
+    addDocument(
+      '1098_VLI',
+      true,
+      ['SCH_1A'],
+      'Form 1098-VLI passenger vehicle loan interest statement for Schedule 1-A Part IV.',
+      ruleset.schedule1A.vehicleLoanInterest.enabled.authority
+    );
+  }
+
+  if (
+    signals.hasForm4137UnreportedTips === true ||
+    signals.hasSchedule1APossessionExclusion === true
+  ) {
     addBlockedForm(
       'SCH_1A',
       'ERR_OBBBA_SCH1A_UNSUPPORTED',
-      'Schedule 1-A Parts II-IV (Qualified Tips TP/TTOC, Overtime TT, and Passenger Vehicle Loan Interest) remain out of scope and hard-stopped.',
+      'Schedule 1-A Form 4137 unreported tips and IRC §§ 931/933/937 possession-income exclusions remain out of scope and hard-stopped.',
       makeFormLineAuthority(
         taxYear,
-        'P.L. 119-21 §§ 70201-70203; IRC §§ 224, 225, 163(h)(4); Schedule 1-A Parts II-IV',
-        'Schedule 1-A Parts II-IV',
+        'P.L. 119-21 §§ 70201-70203; IRC §§ 224, 225, 163(h)(4); Schedule 1-A (Form 4137 / Possession Exclusion)',
+        'Schedule 1-A',
         'sch1a'
       )
     );
@@ -400,21 +425,34 @@ export function buildTier1ObbbaItemizedFormTriggers(
       authorityRef: ruleset.seniorDeduction.enabled.authority,
     },
     {
+      triggerId: 'tier1_sch1a_parts_2_to_4',
+      formId: 'SCH_1A',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        "hasW2Box12Codes includes 'TP' | 'TT'",
+        "hasW2Box14Codes includes 'TTOC'",
+        'claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true',
+        'hasVehicleLoanInterest1098Vli === true',
+      ],
+      reason:
+        'Schedule 1-A Parts II-IV compute Qualified Tips (IRC § 224), Qualified Overtime (IRC § 225), and Passenger Vehicle Loan Interest (IRC § 163(h)(4)).',
+      authorityRef: ruleset.schedule1A.tips.enabled.authority,
+    },
+    {
       triggerId: 'gate_obbba_sch1a_parts_2_to_4',
       formId: 'SCH_1A',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
       signalPredicates: [
-        "hasW2Box12Codes includes 'TP' | 'TT'",
-        "hasW2Box14Codes includes 'TTOC'",
-        'claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true',
+        'hasForm4137UnreportedTips === true',
+        'hasSchedule1APossessionExclusion === true',
       ],
       reason:
-        'Schedule 1-A Parts II-IV (Tips TP/TTOC, Overtime TT, and Vehicle Loan Interest) are hard-stopped in Tier 1.',
+        'Schedule 1-A Form 4137 unreported tips and IRC §§ 931/933/937 possession-income exclusions remain hard-stopped.',
       authorityRef: makeFormLineAuthority(
         taxYear,
-        'P.L. 119-21 §§ 70201-70203; Schedule 1-A Parts II-IV',
-        'Schedule 1-A Parts II-IV',
+        'P.L. 119-21 §§ 70201-70203; Schedule 1-A (Form 4137 / Possession Exclusion)',
+        'Schedule 1-A',
         'sch1a'
       ),
     },
@@ -655,39 +693,117 @@ export function getObbbaItemizedMissingInputs(
     }
   }
 
-  // 4. Hard-stop detection for OBBBA Schedule 1-A Parts II-IV
+  // 4. Schedule 1-A Parts II-IV missing-input validation & narrowed hard-stop detection
   const box12SignalCodes = normalizeCodes(signals?.hasW2Box12Codes);
   const box14SignalCodes = normalizeCodes(signals?.hasW2Box14Codes);
-  if (
-    box12SignalCodes.has('TP') ||
-    box12SignalCodes.has('TT') ||
-    box14SignalCodes.has('TTOC') ||
-    signals?.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true ||
-    scopeTriggers?.claimsSelfEmployedTipsDeduction === true ||
-    scopeTriggers?.claimsOvertimeDeduction === true ||
-    scopeTriggers?.claimsVehicleLoanInterestDeduction === true
-  ) {
-    blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
-  }
+  const sch1A = asRecord(deductions?.schedule1A);
+  const vehicleLoans = asArray(sch1A?.vehicleLoanInterest);
+  const sch1ATips = asRecord(sch1A?.tips);
+  const sch1AOvertime = asRecord(sch1A?.overtime);
 
+  let hasW2ObbbaCode =
+    box12SignalCodes.has('TP') || box12SignalCodes.has('TT') || box14SignalCodes.has('TTOC');
   for (const rawSlip of asArray(income?.w2)) {
     const slip = asRecord(rawSlip);
     for (const rawBox12 of asArray(slip?.box12)) {
-      const code = typeof asRecord(rawBox12)?.code === 'string'
-        ? (asRecord(rawBox12)!.code as string).trim().toUpperCase()
-        : '';
+      const code =
+        typeof asRecord(rawBox12)?.code === 'string'
+          ? (asRecord(rawBox12)!.code as string).trim().toUpperCase()
+          : '';
       if (code === 'TP' || code === 'TT') {
-        blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
+        hasW2ObbbaCode = true;
       }
     }
     for (const rawBox14 of asArray(slip?.box14)) {
-      const code = typeof asRecord(rawBox14)?.code === 'string'
-        ? (asRecord(rawBox14)!.code as string).trim().toUpperCase()
-        : '';
+      const code =
+        typeof asRecord(rawBox14)?.code === 'string'
+          ? (asRecord(rawBox14)!.code as string).trim().toUpperCase()
+          : '';
       if (code === 'TTOC' || /^TTOC(?:[\s:_-]|$)/.test(code)) {
-        blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
+        hasW2ObbbaCode = true;
       }
     }
+  }
+
+  const hasParts2To4Activity =
+    hasW2ObbbaCode ||
+    signals?.claimsSelfEmployedTipsOrOvertimeOrAutoInterest === true ||
+    signals?.hasVehicleLoanInterest1098Vli === true ||
+    scopeTriggers?.claimsSelfEmployedTipsDeduction === true ||
+    scopeTriggers?.claimsOvertimeDeduction === true ||
+    scopeTriggers?.claimsVehicleLoanInterestDeduction === true ||
+    asArray(sch1ATips?.businessTips).length > 0 ||
+    asArray(sch1AOvertime?.nonEmployeeOvertime).length > 0 ||
+    vehicleLoans.length > 0;
+
+  if (hasParts2To4Activity && !resolvedForms.includes('SCH_1A')) {
+    resolvedForms.push('SCH_1A');
+  }
+
+  const vliAuth = ruleset.schedule1A.vehicleLoanInterest.enabled.authority;
+  if (
+    vehicleLoans.length === 0 &&
+    (scopeTriggers?.claimsVehicleLoanInterestDeduction === true ||
+      signals?.hasVehicleLoanInterest1098Vli === true)
+  ) {
+    missingInputs.push({
+      pointer: '/deductions/schedule1A/vehicleLoanInterest/0/box1InterestPaidCents',
+      formId: 'SCH_1A',
+      sourceDocType: '1098_VLI',
+      boxRef: '1098-VLI Box 1',
+      required: true,
+      reason:
+        'Form 1098-VLI Box 1 passenger vehicle loan interest paid in cents is required when claiming Schedule 1-A Part IV.',
+      authorityRef: vliAuth,
+    });
+  } else {
+    vehicleLoans.forEach((rawLoan, i) => {
+      const loan = asRecord(rawLoan);
+      if (!isOpaqueRef(loan?.vehicle_ref)) {
+        missingInputs.push({
+          pointer: `/deductions/schedule1A/vehicleLoanInterest/${i}/vehicle_ref`,
+          formId: 'SCH_1A',
+          sourceDocType: '1098_VLI',
+          boxRef: '1098-VLI Vehicle Ref',
+          required: true,
+          reason:
+            'Opaque vehicle_ref identifier is required for each Form 1098-VLI entry under the zero-identity boundary.',
+          authorityRef: vliAuth,
+        });
+      }
+      if (!isOpaqueRef(loan?.lender_ref)) {
+        missingInputs.push({
+          pointer: `/deductions/schedule1A/vehicleLoanInterest/${i}/lender_ref`,
+          formId: 'SCH_1A',
+          sourceDocType: '1098_VLI',
+          boxRef: '1098-VLI Lender Ref',
+          required: true,
+          reason: 'Opaque lender_ref identifier is required for each Form 1098-VLI entry.',
+          authorityRef: vliAuth,
+        });
+      }
+      if (!isNonNegativeInt(loan?.box1InterestPaidCents)) {
+        missingInputs.push({
+          pointer: `/deductions/schedule1A/vehicleLoanInterest/${i}/box1InterestPaidCents`,
+          formId: 'SCH_1A',
+          sourceDocType: '1098_VLI',
+          boxRef: '1098-VLI Box 1',
+          required: true,
+          reason:
+            'Form 1098-VLI Box 1 passenger vehicle loan interest paid in integer cents is required.',
+          authorityRef: vliAuth,
+        });
+      }
+    });
+  }
+
+  if (
+    signals?.hasForm4137UnreportedTips === true ||
+    signals?.hasSchedule1APossessionExclusion === true ||
+    scopeTriggers?.hasForm4137UnreportedTips === true ||
+    scopeTriggers?.hasSchedule1APossessionExclusion === true
+  ) {
+    blockedSet.add('ERR_OBBBA_SCH1A_UNSUPPORTED');
   }
 
   // 5. Closed-world Form 4952 hard-block check when Schedule A Line 9 investment interest > $0

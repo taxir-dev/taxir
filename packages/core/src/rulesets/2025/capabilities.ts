@@ -31,7 +31,18 @@ export const CAPABILITY_MANIFEST_2025: CapabilityManifest = {
     F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, SSA-1099 Lines 6a/6b, Std Ded)'),
     SCH_B: entry('SCH_B', 'SUPPORTED', 0, 'Interest & ordinary dividends > $1,500 and Part III flags'),
     SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist, Line 8k stock options / ESPP) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
-    SCH_1A: entry('SCH_1A', 'HARD_BLOCK', 1, 'Part V Senior Deduction supported in Tier 1; Parts II–IV (Tips TP/TTOC, Overtime TT, Auto Interest) gated until Tier 4', 'ERR_OBBBA_SCH1A_UNSUPPORTED'),
+    SCH_1A: {
+      formId: 'SCH_1A',
+      status: 'SUPPORTED',
+      tier: 1,
+      note: 'Parts I–VI supported (Qualified Tips § 224, Qualified Overtime § 225, Passenger Vehicle Loan Interest § 163(h)(4), Enhanced Senior Deduction § 151(d)(5)); Form 4137 unreported tips & possession exclusions remain gated',
+      authority: auth2025({
+        citation: 'P.L. 119-21 §§ 70103, 70201–70203; IRC §§ 151(d)(5), 163(h)(4), 224, 225',
+        sourceId: 'pl-119-21-obbba',
+        status: 'STATUTORY_FINAL',
+        irsFormLine: 'Schedule 1-A Parts I–VI',
+      }),
+    },
     SCH_2: entry('SCH_2', 'SUPPORTED', 1, 'Part I Line 1 (Form 6251 Core AMT) and Part II Lines 4 (SE), 11 (Form 8959), and 12 (Form 8960) supported in Tier 2'),
     SCH_3: entry(
       'SCH_3',

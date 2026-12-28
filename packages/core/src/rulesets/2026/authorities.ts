@@ -15,6 +15,7 @@ export function auth2026(params: {
     | 'ssa-2026-oasdi'
     | 'irs-f1040-2026-draft'
     | 'irs-sch1a-2026-draft'
+    | 'irs-sch1a-2026-final'
     | 'irs-pub-1436-2026'
     | 'rev-proc-2025-19'
     | 'irs-notice-2025-67'
