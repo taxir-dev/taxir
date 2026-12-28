@@ -350,21 +350,14 @@ export function getScheduleEBoxCatalog(
     {
       id: 'sche_new_current_year_depreciable_asset_ind',
       docType: 'PAYMENT_RECORD',
-      boxRef: 'Form 4562 Scope Gate',
+      boxRef: 'Form 4562 Trigger',
       label: 'Indicates new property placed in service during tax year requiring Form 4562',
       pointerPattern: '/income/scheduleERentals/{i}/newCurrentYearDepreciableAssetInd',
       unit: 'boolean',
       required: false,
       targetForms: ['SCH_E', 'F4562'],
       targetFormLines: ['Schedule E Part I Line 18 / Form 4562'],
-      guardrails: [
-        {
-          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-          severity: 'HARD_BLOCK',
-          condition: 'newCurrentYearDepreciableAssetInd === true triggers Form 4562 scope gate',
-          blockedFormIds: ['F4562'],
-        },
-      ],
+      guardrails: [],
       authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
     },
     {

@@ -527,12 +527,32 @@ export function assessIntake(
     );
   }
 
+  if (signals.hasForm4562Depreciation === true) {
+    addRequiredForm(
+      'F4562',
+      'Form 4562 computes depreciation, § 179 expensing, bonus depreciation, and AMT Line 2l adjustments.',
+      getFormAuthority(taxYear, 'F4562')
+    );
+  }
+
+  if (signals.hasForm8829HomeOffice === true) {
+    addRequiredForm(
+      'F8829',
+      'Form 8829 computes actual expenses for business use of a home (Schedule C Line 30).',
+      getFormAuthority(taxYear, 'F8829')
+    );
+  }
+
   if (signals.hasForm4797BusinessPropertySale === true) {
-    addBlockedForm(
+    addRequiredForm(
       'F4797',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Sales of business property (Form 4797) are hard-stopped until Wave 5.',
+      'Form 4797 computes ordinary recapture (§ 1245/§ 1250) and § 1231 netting flowing to Schedule 1 Line 4 and Schedule D.',
       getFormAuthority(taxYear, 'F4797')
+    );
+    addRequiredForm(
+      'SCH_1',
+      'Schedule 1 Line 4 reports ordinary gains or losses carried from Form 4797 Line 18b.',
+      getFormAuthority(taxYear, 'SCH_1')
     );
   }
 
@@ -991,7 +1011,6 @@ export function buildTier0FormTriggers(
       signalPredicates: [
         'hasScheduleK1 === true',
         'hasIsoExercise3921 === true',
-        'hasNewDepreciableRentalAsset === true',
       ],
       reason: 'Tier 4 forms and schedules outside Tier 0–3 scope are deterministically blocked.',
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
@@ -1005,12 +1024,27 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'F8880'),
     },
     {
+      triggerId: 'wave5_f4562_depreciation',
+      formId: 'F4562',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasForm4562Depreciation === true'],
+      reason: 'Form 4562 computes depreciation, § 179, bonus, § 280F limits, and AMT Line 2l.',
+      authorityRef: getFormAuthority(taxYear, 'F4562'),
+    },
+    {
+      triggerId: 'wave5_f8829_home_office',
+      formId: 'F8829',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasForm8829HomeOffice === true'],
+      reason: 'Form 8829 computes actual expenses for business use of a home.',
+      authorityRef: getFormAuthority(taxYear, 'F8829'),
+    },
+    {
       triggerId: 'wave0_f4797_business_property',
       formId: 'F4797',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: ['hasForm4797BusinessPropertySale === true'],
-      reason: 'Sales of business property (Form 4797) are hard-stopped until Wave 5.',
+      reason: 'Sales of business property (Form 4797) flow to Schedule 1 Line 4 and Schedule D.',
       authorityRef: getFormAuthority(taxYear, 'F4797'),
     },
     {

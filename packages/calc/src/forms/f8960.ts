@@ -61,6 +61,7 @@ export interface Form8960Tier2Params {
   readonly netPassiveRentalAndRoyaltiesDollars?: WholeDollars;
   readonly scheduleA?: ComputedScheduleATier1;
   readonly form2555ExcludedDollars?: WholeDollars;
+  readonly form4797NiitAdjustmentDollars?: WholeDollars;
   readonly record?: AuditTraceRecorder;
 }
 
@@ -108,7 +109,7 @@ export function computeTier2BaselineIncomeSnapshot(
   overrideNetScheduleEDollars?: WholeDollars
 ): Tier2BaselineIncomeSnapshot {
   const pass1 = computePass1Baseline({ input, ruleset, roundingMode });
-  const scheduleE = computeScheduleETier2(input, ruleset);
+  const scheduleE = computeScheduleETier2(input, ruleset, undefined, pass1.form4562);
   const form8582 = computeForm8582Tier2(input, ruleset, scheduleE, {
     roundingMode,
     pass1Baseline: pass1,
@@ -141,6 +142,7 @@ export function computeTier2BaselineIncomeSnapshot(
     agiDollars,
     magiDollars: magiWithForm2555AddBackDollars,
     scheduleC: pass1.scheduleC,
+    form8829: pass1.form8829,
     form2555ExcludedDollars,
     gamblingWinningsLine8bDollars: pass1.schedule1Line8bGamblingIncomeDollars,
     earnedIncomeDollars: pass1.dependentEarnedIncomeDollars,
@@ -159,6 +161,7 @@ export function computeTier2BaselineIncomeSnapshot(
   const unflooredTaxableIncomeDollars = subDollars(agiDollars, pass3.line14TotalDeductionsDollars);
   const scheduleD = computeScheduleDTier1(input, ruleset, pass1.form8949, {
     unflooredTaxableIncomeDollars,
+    ...(pass1.form4797.isAttached ? { form4797: pass1.form4797 } : {}),
   });
 
   const line7aCapitalGainOrLossDollars = scheduleD.isAttached
@@ -226,6 +229,8 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
     params.ordinaryDividendsDollars === undefined ||
     (params.scheduleD === undefined && params.capitalGainDistributionsDollars === undefined) ||
     (params.form8582 === undefined && params.scheduleE === undefined && input.income.scheduleERentals.length > 0) ||
+    (params.form4797NiitAdjustmentDollars === undefined &&
+      (input.businessPropertySales4797?.dispositions.length ?? 0) > 0) ||
     (params.scheduleA === undefined && (input.deductions.itemized?.investmentInterestCents ?? 0) > 0);
 
   const snapshot = needsSnapshot
@@ -286,11 +291,17 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
     netPassiveRentalDollars = snapshot?.netPassiveRentalAndRoyaltiesForNiitDollars ?? ZERO_DOLLARS;
   }
 
+  const form4797NiitAdjDollars =
+    params.form4797NiitAdjustmentDollars ??
+    snapshot?.pass1.form4797.niitForm8960AdjustmentDollars ??
+    ZERO_DOLLARS;
+
   const grossInvestmentIncomeDollars = addDollars(
     taxableInterestDollars,
     ordinaryDividendsDollars,
     netPassiveRentalDollars,
-    capitalGainOrLossDollars
+    capitalGainOrLossDollars,
+    form4797NiitAdjDollars
   );
 
   const isItemizing =

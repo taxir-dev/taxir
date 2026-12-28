@@ -348,8 +348,20 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
     expect(eicEligible.supported).toBe(true);
     expect(eicEligible.requiredForms.some((f) => f.formId === 'SCH_EIC')).toBe(true);
 
+    const wave5F4797 = assessIntake({ hasForm4797BusinessPropertySale: true });
+    expect(wave5F4797.supported).toBe(true);
+    expect(wave5F4797.requiredForms.some((f) => f.formId === 'F4797')).toBe(true);
+    expect(wave5F4797.requiredForms.some((f) => f.formId === 'SCH_1')).toBe(true);
+
+    const wave5F4562 = assessIntake({ hasForm4562Depreciation: true });
+    expect(wave5F4562.supported).toBe(true);
+    expect(wave5F4562.requiredForms.some((f) => f.formId === 'F4562')).toBe(true);
+
+    const wave5F8829 = assessIntake({ hasForm8829HomeOffice: true });
+    expect(wave5F8829.supported).toBe(true);
+    expect(wave5F8829.requiredForms.some((f) => f.formId === 'F8829')).toBe(true);
+
     const wave0Cases = [
-      [{ hasForm4797BusinessPropertySale: true }, 'F4797'],
       [{ hasNoncashCharityOver500Form8283: true }, 'F8283'],
       [{ hasForm3800GeneralBusinessCredit: true }, 'F3800'],
     ] as const;

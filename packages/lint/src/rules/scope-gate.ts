@@ -155,14 +155,11 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'F8606',
       'F3921',
       'F8801',
-      'F4562',
       'F4952',
-      'F8829',
       'F8833',
       'SCH_F',
       'SCH_H',
       'SCH_K1',
-      'F4797',
       'F8283',
       'F3800',
     ],
@@ -778,17 +775,17 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'claimsSaversCredit8880'
     | 'hasPriorEitcDisallowanceForm8862'
     | 'electsCombatPayForEitc'
+    | 'hasForm4562Depreciation'
+    | 'hasForm8829HomeOffice'
+    | 'hasForm4797BusinessPropertySale'
   >;
   readonly forms: readonly FormId[];
 }> = [
   { key: 'hasScheduleK1', forms: ['SCH_K1'] },
   { key: 'hasForm3921IsoExercise', forms: ['F3921'] },
   { key: 'hasForm8801PriorYearAmtCredit', forms: ['F8801'] },
-  { key: 'hasForm4562Depreciation', forms: ['F4562'] },
-  { key: 'hasForm8829HomeOffice', forms: ['F8829'] },
   { key: 'hasForm8833TreatyPosition', forms: ['F8833'] },
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
-  { key: 'hasForm4797BusinessPropertySale', forms: ['F4797'] },
   { key: 'hasNoncashCharityOver500Form8283', forms: ['F8283'] },
   { key: 'hasForm3800GeneralBusinessCredit', forms: ['F3800'] },
   { key: 'hasSocialSecurityLumpSumElection', forms: ['F1040'] },
@@ -806,13 +803,6 @@ export function checkUnsupportedComplexFormsGate(
     if (slip.electsLumpSumPriorYearInd === true) {
       pointers.push(`/income/ssa1099/${idx}/electsLumpSumPriorYearInd`);
       blockedForms.push('F1040');
-    }
-  });
-
-  input.income.scheduleERentals.forEach((prop, idx) => {
-    if (prop.newCurrentYearDepreciableAssetInd === true) {
-      pointers.push(`/income/scheduleERentals/${idx}/newCurrentYearDepreciableAssetInd`);
-      blockedForms.push('F4562');
     }
   });
 

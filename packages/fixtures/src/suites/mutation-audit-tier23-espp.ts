@@ -3209,6 +3209,7 @@ export async function runTier23EsppMutationAudit(
                 form1116,
                 form2555,
                 worldwideGrossIncomeDollars,
+                form4562AmtDepreciationAdjustmentDollars: state.form4562.amtDepreciationAdjustmentLine2lDollars,
                 record,
             });
             state.form6251 = form6251;
@@ -3228,6 +3229,7 @@ export async function runTier23EsppMutationAudit(
                 regularTaxLine16Dollars: state.line16Tax,
                 form2555,
                 worldwideGrossIncomeDollars,
+                form4562AmtDepreciationAdjustmentDollars: state.form4562.amtDepreciationAdjustmentLine2lDollars,
                 record,
             });
             state.form6251 = form6251;

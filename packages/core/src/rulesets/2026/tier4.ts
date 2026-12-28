@@ -1,5 +1,6 @@
 import { rateBps, wholeDollars } from '../../types/index.js';
 import type {
+  Depreciation4562Rules,
   EitcScheduleRules,
   SaversCredit8880Rules,
   Schedule1AParts2To4Rules,
@@ -443,3 +444,38 @@ export const ADDITIONAL_TAXES_5329_2026 = {
   missedRmdStandardRateBps: { value: rateBps(2_500), authority: f5329Auth2026 },
   missedRmdTimelyCorrectedRateBps: { value: rateBps(1_000), authority: f5329Auth2026 },
 } as const;
+
+const f4562RevProcAuth2026 = auth2026({
+  citation: 'Rev. Proc. 2025-32; IRC §§ 179, 280F (TY 2026 inflation-adjusted § 179 & auto caps)',
+  sourceId: 'rev-proc-2025-32',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 4562 Parts I & V',
+});
+
+const f4562ObbbaAuth2026 = auth2026({
+  citation: 'P.L. 119-21 § 70301; IRC §§ 168(k), 168(d), 280F (TY 2026 100% / legacy 20% bonus)',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 4562 Parts II–V / Form 8829 Line 30 / Form 6251 Line 2l',
+});
+
+export const DEPRECIATION_4562_2026: Depreciation4562Rules = {
+  section179MaxDollars: { value: wholeDollars(2_560_000), authority: f4562RevProcAuth2026 },
+  section179PhaseoutThresholdDollars: { value: wholeDollars(4_090_000), authority: f4562RevProcAuth2026 },
+  section179HeavySuvCapDollars: { value: wholeDollars(32_000), authority: f4562RevProcAuth2026 },
+  obbbaBonusRateBps: { value: rateBps(10_000), authority: f4562ObbbaAuth2026 },
+  legacyPreJan202025BonusRateBps: { value: rateBps(2_000), authority: f4562ObbbaAuth2026 },
+  midQuarterThresholdBps: { value: rateBps(4_000), authority: f4562ObbbaAuth2026 },
+  listedPropertyMinBusinessUseBps: { value: rateBps(5_000), authority: f4562ObbbaAuth2026 },
+  sec280FAutoLimitsDollars: {
+    value: {
+      year1WithBonus: wholeDollars(20_400),
+      year1WithoutBonus: wholeDollars(12_400),
+      year2: wholeDollars(19_900),
+      year3: wholeDollars(11_900),
+      year4Plus: wholeDollars(7_160),
+    },
+    authority: f4562RevProcAuth2026,
+  },
+  homeOfficeDepreciationRecoveryYears: { value: 39, authority: f4562ObbbaAuth2026 },
+};

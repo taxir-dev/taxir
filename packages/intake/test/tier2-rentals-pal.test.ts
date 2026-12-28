@@ -151,11 +151,7 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
     const newAssetBox = getScheduleEBoxByPointer(
       '/income/scheduleERentals/{i}/newCurrentYearDepreciableAssetInd'
     );
-    expect(
-      newAssetBox?.guardrails.some(
-        (g) => g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' && g.blockedFormIds?.includes('F4562')
-      )
-    ).toBe(true);
+    expect(newAssetBox?.guardrails).toEqual([]);
   });
 
   it('validates AuthorityRefs against sources/{2025,2026}/manifest.json across box catalog, triggers, and all 4 rule-fact topics', () => {
@@ -199,7 +195,7 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
     }
   });
 
-  it('assesses intake forms, overflow PDF threshold (> 3), warnings, and F4562 block', () => {
+  it('assesses intake forms, overflow PDF threshold (> 3), warnings, and F4562 requirement', () => {
     const underLimit = assessTier2RentalsPalIntake({
       hasRentalRealEstate: true,
       rentalPropertyCount: 3,
@@ -222,7 +218,8 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
       hasNewDepreciableRentalAsset: true,
     });
     expect(overflowAndFlags.requiresOverflowStatementPdf).toBe(true);
-    expect(overflowAndFlags.blockedForms.map((b) => b.formId)).toEqual(['F4562']);
+    expect(overflowAndFlags.blockedForms).toEqual([]);
+    expect(overflowAndFlags.requiredForms.map((f) => f.formId)).toContain('F4562');
     expect(overflowAndFlags.warnings.map((w) => w.code)).toEqual([
       'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
       'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
@@ -268,9 +265,11 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
     expect(mfsIncomplete.missingInputs.map((m) => m.pointer)).toEqual([
       '/passiveActivity/mfsLivedApartAllYearInd',
       '/income/scheduleERentals/0/rentsReceivedCents',
+      '/depreciation4562/assets',
       '/passiveActivity/priorYearUnallowedPassiveLossCents',
     ]);
-    expect(mfsIncomplete.activeBlockedCodes).toEqual(['ERR_UNSUPPORTED_COMPLEX_FORM']);
+    expect(mfsIncomplete.activeBlockedCodes).toEqual([]);
+    expect(mfsIncomplete.resolvedForms).toContain('F4562');
     expect(mfsIncomplete.activeLintCodes).toEqual([
       'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
       'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',

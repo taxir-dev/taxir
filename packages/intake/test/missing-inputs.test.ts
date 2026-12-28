@@ -311,6 +311,9 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
       'hasGamblingW2G',
       'hasOtherIncomeSch1Line8z',
       'claimsSaversCredit8880',
+      'hasForm4562Depreciation',
+      'hasForm8829HomeOffice',
+      'hasForm4797BusinessPropertySale',
     ] as const) {
       const plan = getMissingInputs({
         header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -322,7 +325,6 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     }
 
     for (const key of [
-      'hasForm4797BusinessPropertySale',
       'hasNoncashCharityOver500Form8283',
       'hasForm3800GeneralBusinessCredit',
       'hasSocialSecurityLumpSumElection',

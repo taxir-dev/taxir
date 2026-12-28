@@ -48,6 +48,11 @@ import type {
   ComputedStudentLoanInterestTier4,
   ComputedTraditionalIraTier4,
 } from './wave4.js';
+import type {
+  ComputedForm4562Tier5,
+  ComputedForm4797Tier5,
+  ComputedForm8829Tier5,
+} from './wave5.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -235,6 +240,9 @@ export interface ComputedFederalReturn {
     readonly form8863?: ComputedForm8863Tier4;
     readonly form8962?: ComputedForm8962Tier4;
     readonly form5329?: ComputedForm5329Tier4;
+    readonly form4562?: ComputedForm4562Tier5;
+    readonly form8829?: ComputedForm8829Tier5;
+    readonly form4797?: ComputedForm4797Tier5;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -334,6 +342,16 @@ export const OTHER_LINT_CODES = [
   'INFO_FORM_8962_TY2026_CLIFF_FULL_REPAYMENT',
   'INFO_FORM_5329_ADDITIONAL_TAX_APPLIED',
   'INFO_FORM_5329_RMD_WAIVER_STATEMENT_REQUIRED',
+  'ERR_FORM_8829_CONFLICTS_WITH_SIMPLIFIED',
+  'ERR_FORM_8829_INVALID_SQFT',
+  'WARN_FORM_4562_LISTED_PROPERTY_50_PCT_OR_LESS',
+  'INFO_FORM_4562_MID_QUARTER_CONVENTION_APPLIED',
+  'INFO_FORM_4562_SEC179_CARRYFORWARD_GENERATED',
+  'INFO_FORM_4562_AMT_ADJUSTMENT_APPLIED',
+  'INFO_FORM_8829_SCHEDULE_A_SPLIT_APPLIED',
+  'INFO_FORM_8829_CARRYOVER_GENERATED',
+  'INFO_FORM_4797_SEC1245_RECAPTURE_APPLIED',
+  'INFO_FORM_4797_SEC1231_LOOKBACK_RECAPTURED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

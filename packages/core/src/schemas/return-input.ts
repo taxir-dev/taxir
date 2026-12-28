@@ -14,10 +14,13 @@ import {
   Form1099GSchema,
   Form1116SliceSchema,
   Form2555FilingSchema,
+  Form4562DepreciationSchema,
+  Form4797SliceSchema,
   Form4868ExtensionSchema,
   Form5329AdditionalTaxesSchema,
   Form6251CoreAmtOptionsSchema,
   Form8606FilingSchema,
+  Form8829HomeOfficeSchema,
   Form8938SliceSchema,
   Form8960OptionsSchema,
   GamblingW2GSchema,
@@ -123,6 +126,9 @@ export const TaxIRReturnInputSchema = z
     form8938: Form8938SliceSchema.optional(),
     form8606: z.array(Form8606FilingSchema).max(2).optional(),
     form5329: Form5329AdditionalTaxesSchema.optional(),
+    depreciation4562: Form4562DepreciationSchema.optional(),
+    homeOffice8829: z.array(Form8829HomeOfficeSchema).optional(),
+    businessPropertySales4797: Form4797SliceSchema.optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -424,6 +430,29 @@ export const TaxIRReturnInputSchema = z
           });
         }
       });
+    }
+
+    if (data.depreciation4562 !== undefined) {
+      enforceUniqueRefs(
+        data.depreciation4562.assets,
+        'dep_asset_ref',
+        ['depreciation4562', 'assets'],
+        ctx
+      );
+    }
+
+    if (data.homeOffice8829 !== undefined) {
+      enforceUniqueRefs(data.homeOffice8829, 'home_office_ref', ['homeOffice8829'], ctx);
+      enforceUniqueRefs(data.homeOffice8829, 'biz_ref', ['homeOffice8829'], ctx);
+    }
+
+    if (data.businessPropertySales4797 !== undefined) {
+      enforceUniqueRefs(
+        data.businessPropertySales4797.dispositions,
+        'prop_disp_ref',
+        ['businessPropertySales4797', 'dispositions'],
+        ctx
+      );
     }
 
     if (data.provenance !== undefined) {

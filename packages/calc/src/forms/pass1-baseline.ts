@@ -3,7 +3,10 @@ import type {
   ComputedEsppSummaryTier1,
   ComputedForm2441PartIIIDcap,
   ComputedForm2555Tier3,
+  ComputedForm4562Tier5,
+  ComputedForm4797Tier5,
   ComputedForm8606Tier3,
+  ComputedForm8829Tier5,
   ComputedForm8889Tier1,
   ComputedForm8949Tier1,
   ComputedScheduleCTier1,
@@ -41,7 +44,10 @@ import {
   computeForm2441PartIIIDcap,
 } from './f2441.js';
 import { computeForm2555Tier3 } from './f2555.js';
+import { computeForm4562Tier5 } from './f4562.js';
+import { computeForm4797Tier5 } from './f4797.js';
 import { computeForm8606Tier3 } from './f8606.js';
+import { computeForm8829Tier5 } from './f8829.js';
 import { computeForm8889Tier1 } from './f8889.js';
 import { computeForm8949Tier1 } from './f8949.js';
 import { computeEducatorExpensesTier4 } from './sch1-adjustments.js';
@@ -97,6 +103,9 @@ export interface ComputedPass1Baseline {
   readonly initialScheduleD: ComputedScheduleDTier1;
   readonly scheduleC: ComputedScheduleCTier1;
   readonly scheduleSE: ComputedScheduleSETier1;
+  readonly form4562: ComputedForm4562Tier5;
+  readonly form8829: ComputedForm8829Tier5;
+  readonly form4797: ComputedForm4797Tier5;
   readonly form8889: ComputedForm8889Tier1;
   readonly form2555: ComputedForm2555Tier3;
   readonly form2441PartIII: ComputedForm2441PartIIIDcap;
@@ -105,6 +114,7 @@ export interface ComputedPass1Baseline {
   // Schedule 1 pre-Schedule-E lines
   readonly schedule1Line1TaxableRefundsDollars: WholeDollars;
   readonly schedule1Line3BusinessIncomeDollars: WholeDollars;
+  readonly schedule1Line4OtherGainsOrLossesDollars: WholeDollars;
   readonly schedule1Line7UnemploymentDollars: WholeDollars;
   readonly schedule1Line8bGamblingIncomeDollars: WholeDollars;
   readonly schedule1Line8dForeignExclusionDollars: WholeDollars;
@@ -266,12 +276,57 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     }
   }
 
-  const initialScheduleDResult = computeScheduleDTier1(input, ruleset, form8949Result.summary);
+  const form4797 = computeForm4797Tier5({ input, ruleset, record });
+  const initialScheduleDResult = computeScheduleDTier1(
+    input,
+    ruleset,
+    form8949Result.summary,
+    form4797.isAttached ? { form4797 } : undefined
+  );
   const line7aCapitalGainOrLossDollars = initialScheduleDResult.isAttached
     ? initialScheduleDResult.form1040Line7aCapitalGainOrLossDollars
     : line7aDivOnlyDistributionsDollars;
 
-  const scheduleC = computeScheduleCTier1(input, ruleset, record);
+  const hasWave5BusinessSlices =
+    input.depreciation4562 !== undefined || (input.homeOffice8829?.length ?? 0) > 0;
+  const prelimScheduleC = hasWave5BusinessSlices
+    ? computeScheduleCTier1(input, ruleset)
+    : undefined;
+  const businessIncomeBeforeSec179Dollars = maxDollars(
+    ZERO_DOLLARS,
+    addDollars(line1aWagesDollars, prelimScheduleC?.totalNetProfitOrLossDollars ?? ZERO_DOLLARS)
+  );
+  const form4562 = computeForm4562Tier5({
+    input,
+    ruleset,
+    businessIncomeBeforeSec179Dollars,
+    record,
+  });
+
+  const tentativeProfitByBizRef: Record<string, WholeDollars> = {};
+  if (prelimScheduleC !== undefined) {
+    for (const biz of prelimScheduleC.businesses) {
+      tentativeProfitByBizRef[biz.biz_ref] = subDollars(
+        biz.grossIncomeDollars,
+        addDollars(
+          biz.totalExpensesExcludingHomeOfficeDollars,
+          form4562.byBizRef[biz.biz_ref] ?? ZERO_DOLLARS
+        )
+      );
+    }
+  }
+  const form8829 = computeForm8829Tier5({
+    input,
+    ruleset,
+    form4562,
+    tentativeProfitByBizRef,
+    record,
+  });
+
+  const scheduleC =
+    form4562.isAttached || form8829.isAttached
+      ? computeScheduleCTier1(input, ruleset, record, { form4562, form8829 })
+      : computeScheduleCTier1(input, ruleset, record);
   const scheduleSE = computeScheduleSETier1(input, ruleset, scheduleC, record);
   const form8889 = computeForm8889Tier1(input, ruleset, record);
   const form2555 = computeForm2555Tier3(input, ruleset, roundingMode, record);
@@ -324,6 +379,7 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
   );
 
   const schedule1Line3BusinessIncomeDollars = scheduleC.totalNetProfitOrLossDollars;
+  const schedule1Line4OtherGainsOrLossesDollars = form4797.partIITotalOrdinaryGainOrLossLine18bDollars;
   const schedule1Line8dForeignExclusionDollars = form2555.schedule1Line8dExclusionDollars;
   const schedule1Line8fTaxableHsaDollars = form8889.taxableDistributionsDollars;
   const schedule1Line8kStockOptionsDollars = esppResult.schedule1Line8kStockOptionsDollars;
@@ -355,6 +411,7 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     line7aCapitalGainOrLossDollars,
     schedule1Line1TaxableRefundsDollars,
     schedule1Line3BusinessIncomeDollars,
+    schedule1Line4OtherGainsOrLossesDollars,
     schedule1Line7UnemploymentDollars,
     schedule1Line8bGamblingIncomeDollars,
     schedule1Line8dForeignExclusionDollars,
@@ -425,12 +482,16 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     initialScheduleD: initialScheduleDResult.summary,
     scheduleC,
     scheduleSE,
+    form4562,
+    form8829,
+    form4797,
     form8889,
     form2555,
     form2441PartIII,
     form2441EarnedIncomeByOwner,
     schedule1Line1TaxableRefundsDollars,
     schedule1Line3BusinessIncomeDollars,
+    schedule1Line4OtherGainsOrLossesDollars,
     schedule1Line7UnemploymentDollars,
     schedule1Line8bGamblingIncomeDollars,
     schedule1Line8dForeignExclusionDollars,

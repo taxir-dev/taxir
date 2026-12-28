@@ -697,31 +697,22 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     expect(promotedBox10Report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
     expect(promotedBox10Report.hardBlocked).toBe(false);
 
-    const complexInputs: Array<{ input: TaxIRReturnInput; expectedForm: FormId }> = [
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
-            scheduleERentals: [
-              {
-                rental_ref: 'rental_1' as never,
-                propertyType: 'SINGLE_FAMILY',
-                newCurrentYearDepreciableAssetInd: true,
-                rentsReceivedCents: cents(2_000_000),
-              },
-            ],
-          },
-        }),
-        expectedForm: 'F4562',
-      },
-    ];
-
-    for (const { input, expectedForm } of complexInputs) {
-      const report = lintReturn(input);
-      expect(report.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
-      const finding = report.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
-      expect(finding?.blockedFormIds).toContain(expectedForm);
-    }
+    const promotedRentalAssetReport = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(8_500_000) }],
+          scheduleERentals: [
+            {
+              rental_ref: 'rental_1' as never,
+              propertyType: 'SINGLE_FAMILY',
+              newCurrentYearDepreciableAssetInd: true,
+              rentsReceivedCents: cents(2_000_000),
+            },
+          ],
+        },
+      })
+    );
+    expect(promotedRentalAssetReport.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
 
     // Form 6251 Line 2g (1099-INT Box 9 Private Activity Bond interest) & Form 1116 (Box 6/7 foreign tax) are supported
     const promotedBoxInputs = [
@@ -775,6 +766,9 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasForm5329AdditionalTax',
       'hasForm8863EducationCredits',
       'hasForm2441ChildCareCredit',
+      'hasForm4562Depreciation',
+      'hasForm8829HomeOffice',
+      'hasForm4797BusinessPropertySale',
     ] as const;
 
     for (const flag of promotedTier1And2Flags) {
@@ -786,8 +780,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasScheduleK1',
       'hasForm3921IsoExercise',
       'hasForm8801PriorYearAmtCredit',
-      'hasForm4562Depreciation',
-      'hasForm8829HomeOffice',
       'hasForm8833TreatyPosition',
       'hasScheduleFOrH',
     ] as const;
@@ -991,7 +983,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
 
     const remainingWave0Triggers = [
-      'hasForm4797BusinessPropertySale',
       'hasNoncashCharityOver500Form8283',
       'hasForm3800GeneralBusinessCredit',
       'hasSocialSecurityLumpSumElection',

@@ -475,7 +475,6 @@ function referenceTier0LintReturn(
 
   if (
     triggers?.hasScheduleK1 ||
-    triggers?.hasForm4562Depreciation ||
     triggers?.hasForm8833TreatyPosition ||
     triggers?.hasForm3921IsoExercise
   ) {
@@ -708,12 +707,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(534);
+    expect(leaves.length).toBe(598);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(534);
-    expect(report.classifiedCount).toBe(534);
+    expect(report.totalSchemaLeaves).toBe(598);
+    expect(report.classifiedCount).toBe(598);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

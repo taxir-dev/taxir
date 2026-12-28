@@ -9,11 +9,14 @@ import type {
   ComputedForm2441PartIIIDcap,
   ComputedForm2441Tier4,
   ComputedForm2555Tier3,
+  ComputedForm4562Tier5,
+  ComputedForm4797Tier5,
   ComputedForm4868Tier2,
   ComputedForm5329Tier4,
   ComputedForm6251Tier2,
   ComputedForm8582Tier2,
   ComputedForm8606Tier3,
+  ComputedForm8829Tier5,
   ComputedForm8863Tier4,
   ComputedForm8880Tier4,
   ComputedForm8889Tier1,
@@ -169,6 +172,9 @@ interface CalcWorkingState {
   form8938?: ComputedForm8938Tier3;
   form8606?: ComputedForm8606Tier3;
   form8962?: ComputedForm8962Tier4;
+  form4562?: ComputedForm4562Tier5;
+  form8829?: ComputedForm8829Tier5;
+  form4797?: ComputedForm4797Tier5;
   traditionalIra?: ComputedTraditionalIraTier4;
   studentLoanInterest?: ComputedStudentLoanInterestTier4;
   netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
@@ -392,6 +398,9 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       state.scheduleC = pass1.scheduleC;
       state.scheduleSE = pass1.scheduleSE;
+      state.form4562 = pass1.form4562;
+      state.form8829 = pass1.form8829;
+      state.form4797 = pass1.form4797;
       state.form8889 = pass1.form8889;
       state.form2555 = pass1.form2555;
 
@@ -404,7 +413,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       });
       state.form8938 = form8938;
 
-      const schEResult = computeScheduleETier2(input, ruleset, record);
+      const schEResult = computeScheduleETier2(input, ruleset, record, pass1.form4562);
       state.scheduleE = schEResult.summary;
 
       const f8582Result = computeForm8582Tier2(
@@ -420,6 +429,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       const sch1Line1 = pass1.schedule1Line1TaxableRefundsDollars;
       const sch1Line3 = pass1.schedule1Line3BusinessIncomeDollars;
+      const sch1Line4 = pass1.schedule1Line4OtherGainsOrLossesDollars;
       const sch1Line5 = f8582Result.netScheduleEToSchedule1Line5Dollars;
       const sch1Line7 = pass1.schedule1Line7UnemploymentDollars;
       const sch1Line8b = pass1.schedule1Line8bGamblingIncomeDollars;
@@ -606,6 +616,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const sch1Attached =
         pass1.scheduleC.isAttached ||
         sch1Line1 > 0 ||
+        sch1Line4 !== 0 ||
         sch1Line5 !== 0 ||
         sch1Line7 > 0 ||
         sch1Line8b > 0 ||
@@ -619,6 +630,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         isAttached: sch1Attached,
         ...(sch1Line1 > 0 ? { line1TaxableRefundsDollars: sch1Line1 } : {}),
         line3BusinessIncomeOrLossDollars: sch1Line3,
+        ...(sch1Line4 !== 0 ? { line4OtherGainsOrLossesDollars: sch1Line4 } : {}),
         line5RentalRealEstateRoyaltiesDollars: sch1Line5,
         ...(sch1Line7 > 0 ? { line7UnemploymentCompensationDollars: sch1Line7 } : {}),
         ...(sch1Line8b > 0 ? { line8bGamblingIncomeDollars: sch1Line8b } : {}),
@@ -694,6 +706,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             outputDollars: state.line8AdditionalIncome,
             inputs: [
               'schC.totalNetProfit',
+              ...(sch1Line4 !== 0 ? ['f4797.line18b'] : []),
               'sch1.line5',
               'f8889.line16.taxableDistributions',
               ...(sch1Line8k > 0 ? ['sch1.line8k'] : []),
@@ -892,6 +905,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         agiDollars: state.line11AdjustedGrossIncome,
         magiDollars: magiWithForm2555AddBack,
         scheduleC: schC,
+        ...(state.form8829?.isAttached ? { form8829: state.form8829 } : {}),
         form2555ExcludedDollars,
         gamblingWinningsLine8bDollars: state.schedule1?.line8bGamblingIncomeDollars ?? ZERO_DOLLARS,
         earnedIncomeDollars: dependentEarnedIncome,
@@ -958,6 +972,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       const finalSchD = computeScheduleDTier1(input, ruleset, state.form8949, {
         unflooredTaxableIncomeDollars,
+        ...(state.form4797?.isAttached ? { form4797: state.form4797 } : {}),
       });
       state.scheduleD = finalSchD.summary;
       if (finalSchD.isAttached) {
@@ -1212,6 +1227,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         form1116,
         form2555,
         worldwideGrossIncomeDollars,
+        form4562AmtDepreciationAdjustmentDollars: state.form4562!.amtDepreciationAdjustmentLine2lDollars,
         record,
       });
       state.form6251 = form6251;
@@ -1344,6 +1360,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         scheduleA: state.scheduleA!,
         netPassiveRentalAndRoyaltiesDollars: state.netPassiveRentalAndRoyaltiesForNiitDollars,
         form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(form2555),
+        form4797NiitAdjustmentDollars: state.form4797!.niitForm8960AdjustmentDollars,
         record,
       });
       state.form8960 = form8960;
@@ -1955,6 +1972,9 @@ export function calculateReturn(
   const form8863 = s.form8863!;
   const form8962 = s.form8962!;
   const form5329 = s.form5329!;
+  const form4562 = s.form4562!;
+  const form8829 = s.form8829!;
+  const form4797 = s.form4797!;
 
   const forms = Object.freeze({
     f1040,
@@ -1994,6 +2014,9 @@ export function calculateReturn(
     ...(form8863.isAttached ? { form8863 } : {}),
     ...(form8962.isAttached ? { form8962 } : {}),
     ...(form5329.isAttached ? { form5329 } : {}),
+    ...(form4562.isAttached ? { form4562 } : {}),
+    ...(form8829.isAttached ? { form8829 } : {}),
+    ...(form4797.isAttached ? { form4797 } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];
@@ -2047,6 +2070,15 @@ export function calculateReturn(
   }
   if (form5329.isAttached) {
     attachedFormsList.push('F5329');
+  }
+  if (form4562.isAttached) {
+    attachedFormsList.push('F4562');
+  }
+  if (form8829.isAttached) {
+    attachedFormsList.push('F8829');
+  }
+  if (form4797.isAttached) {
+    attachedFormsList.push('F4797');
   }
   if (form8949.isAttached) {
     attachedFormsList.push('F8949');

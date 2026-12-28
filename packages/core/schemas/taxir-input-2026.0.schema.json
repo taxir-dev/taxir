@@ -3246,6 +3246,440 @@
       },
       "additionalProperties": false
     },
+    "depreciation4562": {
+      "type": "object",
+      "properties": {
+        "assets": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dep_asset_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "activityType": {
+                "type": "string",
+                "enum": [
+                  "SCHEDULE_C",
+                  "SCHEDULE_E_RENTAL",
+                  "FORM_8829_HOME_OFFICE"
+                ]
+              },
+              "biz_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "rental_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "recoveryClass": {
+                "type": "string",
+                "enum": [
+                  "3_YR",
+                  "5_YR",
+                  "7_YR",
+                  "10_YR",
+                  "15_YR",
+                  "20_YR",
+                  "QIP_15_YR",
+                  "27_5_YR",
+                  "39_YR"
+                ]
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GDS_200DB",
+                  "GDS_150DB",
+                  "GDS_SL",
+                  "ADS_SL"
+                ]
+              },
+              "convention": {
+                "default": "AUTO",
+                "type": "string",
+                "enum": [
+                  "AUTO",
+                  "HALF_YEAR",
+                  "MID_QUARTER",
+                  "MID_MONTH"
+                ]
+              },
+              "placedInServiceYear": {
+                "type": "integer",
+                "minimum": 1987,
+                "maximum": 2026
+              },
+              "placedInServiceMonth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "costBasisCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "businessUseBps": {
+                "default": 10000,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "listedPropertyType": {
+                "default": "NONE",
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "PASSENGER_AUTO",
+                  "HEAVY_SUV_OVER_6000_LBS",
+                  "OTHER_LISTED"
+                ]
+              },
+              "electSection179Cents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "isSection179EligibleInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "acquiredBeforeJan202025Ind": {
+                "default": false,
+                "type": "boolean"
+              },
+              "electOutBonusInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "priorDepreciationAllowedCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "disposedInCurrentYearInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "disposedMonth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              }
+            },
+            "required": [
+              "dep_asset_ref",
+              "activityType",
+              "recoveryClass",
+              "placedInServiceYear",
+              "placedInServiceMonth",
+              "costBasisCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "priorYearSection179CarryoverCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "electOutBonusClasses": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "3_YR",
+              "5_YR",
+              "7_YR",
+              "10_YR",
+              "15_YR",
+              "20_YR",
+              "QIP_15_YR",
+              "27_5_YR",
+              "39_YR"
+            ]
+          }
+        },
+        "priorYearMacrsContinuingCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "forceMidQuarterConventionInd": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "homeOffice8829": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "home_office_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "biz_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "officeSqFt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50000
+          },
+          "totalHomeSqFt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "isDaycareFacilityInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "daycareHoursUsedInYear": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8784
+          },
+          "directMortgageInterestCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectMortgageInterestCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "directRealEstateTaxesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectRealEstateTaxesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "directCasualtyLossCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectCasualtyLossCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "directOperatingExpensesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectInsuranceCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectRentCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectRepairsAndMaintenanceCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectUtilitiesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "indirectOtherExpensesCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "priorYearCarryoverOperatingCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "priorYearCarryoverDepreciationCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "homeAdjustedBasisCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "homeFmvAtFirstBusinessUseCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "landValueCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "firstBusinessUseYear": {
+            "type": "integer",
+            "minimum": 1987,
+            "maximum": 2026
+          },
+          "firstBusinessUseMonth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "scheduleAAlreadyNetOfHomeOfficeInd": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "home_office_ref",
+          "biz_ref",
+          "officeSqFt",
+          "totalHomeSqFt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "businessPropertySales4797": {
+      "type": "object",
+      "properties": {
+        "dispositions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "prop_disp_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "activityType": {
+                "type": "string",
+                "enum": [
+                  "SCHEDULE_C",
+                  "SCHEDULE_E_RENTAL",
+                  "OTHER_BUSINESS"
+                ]
+              },
+              "biz_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "rental_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "dep_asset_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "propertyClass": {
+                "type": "string",
+                "enum": [
+                  "SEC_1245_PERSONAL",
+                  "SEC_1250_REAL",
+                  "SEC_1231_NONDEPRECIABLE",
+                  "ORDINARY_BUSINESS"
+                ]
+              },
+              "heldMoreThanOneYearInd": {
+                "type": "boolean"
+              },
+              "isPassiveActivityInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "grossSalesPriceCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "costOrOtherBasisCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "expenseOfSaleCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "depreciationAllowedOrAllowableCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sec1250AdditionalDepreciationOverSlCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "isCompletePassiveDispositionInd": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "prop_disp_ref",
+              "activityType",
+              "propertyClass",
+              "heldMoreThanOneYearInd",
+              "grossSalesPriceCents",
+              "costOrOtherBasisCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "prior5YearNonrecapturedSec1231LossesCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
     "scheduleB": {
       "type": "object",
       "properties": {

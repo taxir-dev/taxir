@@ -95,7 +95,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     F8962: entry('F8962', 'SUPPORTED', 1, 'Premium Tax Credit / Form 1095-A (Rev. Proc. 2025-25, 400% FPL cliff, no repayment caps, SEHI/PTC loop); Part IV shared policy allocation and Part V year-of-marriage alt calc remain gated'),
     F3921: entry('F3921', 'HARD_BLOCK', 4, 'Incentive Stock Option transfer / AMT (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8801: entry('F8801', 'HARD_BLOCK', 4, 'Credit for prior year minimum tax (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F4562: entry('F4562', 'HARD_BLOCK', 4, 'Depreciation and amortization (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F4562: entry('F4562', 'SUPPORTED', 1, 'Depreciation and amortization (§ 179, OBBBA 100% / legacy 20% bonus, MACRS Pub. 946, § 280F, AMT Line 2l)'),
     F4952: entry(
       'F4952',
       'HARD_BLOCK',
@@ -103,7 +103,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
       'Investment interest expense deduction (out of scope when Form 4952 filing exception is unmet)',
       'ERR_UNSUPPORTED_COMPLEX_FORM'
     ),
-    F8829: entry('F8829', 'HARD_BLOCK', 4, 'Expenses for business use of home (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F8829: entry('F8829', 'SUPPORTED', 1, 'Expenses for business use of home (3-tier ordering waterfall, daycare time-space, 39-yr depreciation, Sch A split)'),
     F5329: entry('F5329', 'SUPPORTED', 1, 'Additional taxes on qualified plans / IRAs / HSAs (Parts I, III, IV, VII, IX -> Schedule 2 Line 8)'),
     F8833: entry('F8833', 'HARD_BLOCK', 4, 'Treaty-based return position disclosure (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8863: entry('F8863', 'SUPPORTED', 1, 'Education credits (AOTC refundable/nonrefundable + LLC, MAGI phaseout, OBBBA § 70606 work-SSN rule -> Schedule 3 Line 3 & Form 1040 Line 29)'),
@@ -112,7 +112,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     SCH_H: entry('SCH_H', 'HARD_BLOCK', 4, 'Household employment taxes (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_K1: entry('SCH_K1', 'HARD_BLOCK', 4, 'Partner / S-Corp / Estate K-1 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8880: entry('F8880', 'SUPPORTED', 1, "Saver's Credit / Retirement Savings Contributions Credit (IRC § 25B, Notice 2025-67, 50%/20%/10% nonrefundable)"),
-    F4797: entry('F4797', 'HARD_BLOCK', 4, 'Sales of business property (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F4797: entry('F4797', 'SUPPORTED', 1, 'Sales of business property (§ 1245/§ 1250 recapture, § 1231 netting & 5-yr lookback -> Schedule 1 Line 4 & Schedule D)'),
     F8283: entry('F8283', 'HARD_BLOCK', 4, 'Noncash charitable contributions > $500 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F3800: entry('F3800', 'HARD_BLOCK', 4, 'General business credit (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     FINCEN_114: entry('FINCEN_114', 'WARNING_ONLY', 0, 'FBAR advisory when foreign accounts exceed $10,000', 'WARN_FBAR_REQUIRED'),

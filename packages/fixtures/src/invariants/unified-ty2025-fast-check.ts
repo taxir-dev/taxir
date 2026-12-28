@@ -2801,6 +2801,7 @@ export function assertUnifiedTy2025AccountingConservation(
   const expectedSch1Line10 =
     (schedule1.line1TaxableRefundsDollars ?? 0) +
     schedule1.line3BusinessIncomeOrLossDollars +
+    (schedule1.line4OtherGainsOrLossesDollars ?? 0) +
     (schedule1.line5RentalRealEstateRoyaltiesDollars ?? 0) +
     (schedule1.line7UnemploymentCompensationDollars ?? 0) +
     (schedule1.line8bGamblingIncomeDollars ?? 0) +

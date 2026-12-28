@@ -12,14 +12,19 @@ import { calculateReturn, toForm1040Tier0PdfInput } from '@taxir/calc';
 import {
   SCHEMA_VERSION,
   TaxIRReturnInputSchema,
+  bizRef,
   careProviderRef,
   cents,
+  depAssetRef,
   depRef,
   employerRef,
   f1095aRef,
   f1098tRef,
   f1099gRef,
+  homeOfficeRef,
   payerRef,
+  propDispRef,
+  rentalRef,
   schoolRef,
   w2Ref,
   w2gRef,
@@ -805,5 +810,99 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     expect(netPtcPage2Tokens).toContain(
       formatWholeDollars(netPtcPdfInput.line32TotalOtherPayments)
     );
+  });
+
+  it('renders Wave 5 Schedule C + Form 4562 (AMT 2l) + Form 8829 + Form 4797 onto Form 1040 Pages 1 and 2', async () => {
+    const wave5Input = TaxIRReturnInputSchema.parse({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(22_000_000),
+            box2FedTaxWithheldCents: cents(3_500_000),
+          },
+        ],
+        scheduleC: [
+          {
+            biz_ref: bizRef('biz_1'),
+            principalBusinessActivityCd: '541511',
+            grossReceiptsCents: cents(15_000_000),
+          },
+        ],
+      },
+      depreciation4562: {
+        electOutBonusClasses: ['5_YR'],
+        assets: [
+          {
+            dep_asset_ref: depAssetRef('asset_5yr'),
+            activityType: 'SCHEDULE_C',
+            biz_ref: bizRef('biz_1'),
+            recoveryClass: '5_YR',
+            placedInServiceYear: 2026,
+            placedInServiceMonth: 3,
+            costBasisCents: cents(10_000_000),
+          },
+        ],
+      },
+      homeOffice8829: [
+        {
+          home_office_ref: homeOfficeRef('ho_1'),
+          biz_ref: bizRef('biz_1'),
+          officeSqFt: 300,
+          totalHomeSqFt: 1_500,
+          indirectUtilitiesCents: cents(600_000),
+        },
+      ],
+      businessPropertySales4797: {
+        dispositions: [
+          {
+            prop_disp_ref: propDispRef('disp_1245'),
+            activityType: 'SCHEDULE_C',
+            biz_ref: bizRef('biz_1'),
+            propertyClass: 'SEC_1245_PERSONAL',
+            heldMoreThanOneYearInd: true,
+            grossSalesPriceCents: cents(8_000_000),
+            costOrOtherBasisCents: cents(7_000_000),
+            depreciationAllowedOrAllowableCents: cents(2_000_000),
+          },
+          {
+            prop_disp_ref: propDispRef('disp_1250'),
+            activityType: 'SCHEDULE_E_RENTAL',
+            rental_ref: rentalRef('rent_1'),
+            propertyClass: 'SEC_1250_REAL',
+            heldMoreThanOneYearInd: true,
+            isPassiveActivityInd: true,
+            grossSalesPriceCents: cents(25_000_000),
+            costOrOtherBasisCents: cents(20_000_000),
+            depreciationAllowedOrAllowableCents: cents(3_000_000),
+          },
+        ],
+      },
+    });
+
+    const computed = calculateReturn(wave5Input);
+    expect(computed.forms.form4562?.amtDepreciationAdjustmentLine2lDollars).toBeGreaterThan(0);
+    expect(computed.forms.form8829?.totalAllowableHomeOfficeDollars).toBe(1_200);
+    expect(computed.forms.form4797?.partIIIRecaptureOrdinaryLine13Dollars).toBe(20_000);
+    expect(computed.forms.scheduleD?.unrecapturedSec1250GainDollars).toBe(30_000);
+
+    const pdfInput = toForm1040Tier0PdfInput(computed);
+    const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });
+    const page1Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 0);
+    const page2Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 1);
+
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line7aCapitalGainOrLoss));
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line8AdditionalIncome));
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line11aAdjustedGrossIncome));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line16Tax));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line24TotalTax));
   });
 });

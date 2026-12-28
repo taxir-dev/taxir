@@ -80,6 +80,11 @@ export function getScheduleASec68Authority(ruleset: TaxYearRuleset): AuthorityRe
  *   carryovers exempt, `60%`/`30%` AGI ceilings, and `IRC § 170(d)(1)(C)` carryover add-back)
  * - `IRC § 68` top-bracket `35%` cap (`2n / 37n` reduction in 2026, disabled in 2025)
  */
+export interface ScheduleAHomeOfficeOffsets {
+  readonly mortgageInterestOffsetDollars: WholeDollars;
+  readonly realEstateTaxOffsetDollars: WholeDollars;
+}
+
 export function computeScheduleATier1(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
@@ -89,7 +94,8 @@ export function computeScheduleATier1(
   form2555ExcludedDollars: WholeDollars = ZERO_DOLLARS,
   record?: AuditTraceRecorder,
   roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE,
-  gamblingWinningsLine8bDollars: WholeDollars = ZERO_DOLLARS
+  gamblingWinningsLine8bDollars: WholeDollars = ZERO_DOLLARS,
+  homeOfficeOffsets?: ScheduleAHomeOfficeOffsets
 ): ComputedScheduleATier1 {
   const { filingStatus } = input.header;
   const itemized = input.deductions.itemized;
@@ -114,9 +120,19 @@ export function computeScheduleATier1(
   );
 
   // 2. State and local taxes (Schedule A Lines 5a-5e)
+  const rawReTaxCents = itemized?.stateAndLocalRealEstateTaxCents ?? ZERO_CENTS;
+  const reTaxOffsetCents = dollarsToCents(homeOfficeOffsets?.realEstateTaxOffsetDollars ?? ZERO_DOLLARS);
+  const adjustedReTaxCents =
+    reTaxOffsetCents > 0
+      ? centsFromBigInt(
+          BigInt(rawReTaxCents) > BigInt(reTaxOffsetCents)
+            ? BigInt(rawReTaxCents) - BigInt(reTaxOffsetCents)
+            : 0n
+        )
+      : rawReTaxCents;
   const totalSaltPaidCents = addCents(
     itemized?.stateAndLocalIncomeOrSalesTaxCents ?? ZERO_CENTS,
-    itemized?.stateAndLocalRealEstateTaxCents ?? ZERO_CENTS,
+    adjustedReTaxCents,
     itemized?.stateAndLocalPersonalPropertyTaxCents ?? ZERO_CENTS
   );
   const totalSaltPaidDollars = roundCentsToDollars(totalSaltPaidCents);
@@ -136,11 +152,22 @@ export function computeScheduleATier1(
   const deductibleSaltDollars = minDollars(totalSaltPaidDollars, effectiveSaltCapDollars);
 
   // 3. Interest you paid (Schedule A Lines 8a, 8b, 8c, 9, 10; IRC § 163(d))
-  const mortgageAndPointsCents = addCents(
+  const rawMortgageAndPointsCents = addCents(
     itemized?.mortgageInterestLine8aCents ?? ZERO_CENTS,
     itemized?.mortgageInterestLine8bCents ?? ZERO_CENTS,
     itemized?.mortgagePointsCents ?? ZERO_CENTS
   );
+  const mortgageOffsetCents = dollarsToCents(
+    homeOfficeOffsets?.mortgageInterestOffsetDollars ?? ZERO_DOLLARS
+  );
+  const mortgageAndPointsCents =
+    mortgageOffsetCents > 0
+      ? centsFromBigInt(
+          BigInt(rawMortgageAndPointsCents) > BigInt(mortgageOffsetCents)
+            ? BigInt(rawMortgageAndPointsCents) - BigInt(mortgageOffsetCents)
+            : 0n
+        )
+      : rawMortgageAndPointsCents;
   const rawInvestmentInterestCents = itemized?.investmentInterestCents ?? ZERO_CENTS;
   const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
   const basicNiiDollars =

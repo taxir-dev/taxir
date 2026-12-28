@@ -431,6 +431,28 @@ export interface Form5329Rules {
   readonly missedRmdTimelyCorrectedRateBps: AuthoritativeValue<RateBps>;
 }
 
+/** IRC § 280F luxury passenger auto annual depreciation limits. */
+export interface Sec280FAutoLimitsDollars {
+  readonly year1WithBonus: WholeDollars;
+  readonly year1WithoutBonus: WholeDollars;
+  readonly year2: WholeDollars;
+  readonly year3: WholeDollars;
+  readonly year4Plus: WholeDollars;
+}
+
+/** Form 4562 depreciation, § 179, bonus, § 280F, and Form 8829 recovery rules. */
+export interface Depreciation4562Rules {
+  readonly section179MaxDollars: AuthoritativeValue<WholeDollars>;
+  readonly section179PhaseoutThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly section179HeavySuvCapDollars: AuthoritativeValue<WholeDollars>;
+  readonly obbbaBonusRateBps: AuthoritativeValue<RateBps>;
+  readonly legacyPreJan202025BonusRateBps: AuthoritativeValue<RateBps>;
+  readonly midQuarterThresholdBps: AuthoritativeValue<RateBps>;
+  readonly listedPropertyMinBusinessUseBps: AuthoritativeValue<RateBps>;
+  readonly sec280FAutoLimitsDollars: AuthoritativeValue<Sec280FAutoLimitsDollars>;
+  readonly homeOfficeDepreciationRecoveryYears: AuthoritativeValue<number>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -451,6 +473,7 @@ export interface TaxYearRuleset {
   readonly education8863: Education8863Rules;
   readonly acaPtc8962: AcaPtc8962Rules;
   readonly additionalTaxes5329: Form5329Rules;
+  readonly depreciation4562: Depreciation4562Rules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

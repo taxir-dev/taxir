@@ -1,5 +1,7 @@
 import type {
   BizRef,
+  ComputedForm4562Tier5,
+  ComputedForm8829Tier5,
   ComputedScheduleCBusinessTier1,
   ComputedScheduleCTier1,
   OwnerRole,
@@ -89,15 +91,23 @@ export function getScheduleCSeEligibleProfitByOwner(
   });
 }
 
+/** Optional Wave 5 Form 4562 and Form 8829 deductions applied to Schedule C businesses. */
+export interface ScheduleCTier1Options {
+  readonly form4562?: ComputedForm4562Tier5;
+  readonly form8829?: ComputedForm8829Tier5;
+}
+
 /**
  * Computes Tier 1 Schedule C gross income, expenses, simplified home office deduction
  * (`$5/sqft`, max `300` sqft, capped at tentative profit per Rev. Proc. 2013-13 § 4.08(2)),
+ * optional Form 4562 depreciation and Form 8829 actual home office deduction,
  * net profit/loss, and QBI metadata for each business and in aggregate.
  */
 export function computeScheduleCTier1(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
-  record?: AuditTraceRecorder
+  record?: AuditTraceRecorder,
+  options?: ScheduleCTier1Options
 ): ComputedScheduleCTier1 {
   const sortedBusinesses = [...input.income.scheduleC].sort((a, b) =>
     compareUtf16CodeUnits(a.biz_ref, b.biz_ref)
@@ -120,9 +130,14 @@ export function computeScheduleCTier1(
     const expensesCents = centsFromBigInt(expensesCentsBig);
     const totalExpensesExcludingHomeOfficeDollars = roundCentsToDollars(expensesCents);
 
+    const form4562DepDollars = options?.form4562?.byBizRef[biz.biz_ref] ?? ZERO_DOLLARS;
+    const form8829DeductionDollars =
+      options?.form8829?.businesses.find((b) => b.biz_ref === biz.biz_ref)
+        ?.allowableHomeOfficeLine36Dollars ?? ZERO_DOLLARS;
+
     const tentativeProfitDollars = subDollars(
       grossIncomeDollars,
-      totalExpensesExcludingHomeOfficeDollars
+      addDollars(totalExpensesExcludingHomeOfficeDollars, form4562DepDollars)
     );
 
     const clampedSqFt = Math.min(Math.max(0, biz.simplifiedHomeOfficeSqFt), maxSqFt);
@@ -134,7 +149,7 @@ export function computeScheduleCTier1(
 
     const netProfitOrLossDollars = subDollars(
       tentativeProfitDollars,
-      simplifiedHomeOfficeDeductionDollars
+      addDollars(simplifiedHomeOfficeDeductionDollars, form8829DeductionDollars)
     );
 
     const w2WagesPaidForQbiDollars = roundCentsToDollars(biz.w2WagesPaidForQbiCents);
@@ -147,6 +162,10 @@ export function computeScheduleCTier1(
         grossIncomeDollars,
         totalExpensesExcludingHomeOfficeDollars,
         simplifiedHomeOfficeDeductionDollars,
+        ...(form4562DepDollars > 0 ? { form4562DepreciationDollars: form4562DepDollars } : {}),
+        ...(form8829DeductionDollars > 0
+          ? { form8829HomeOfficeDeductionDollars: form8829DeductionDollars }
+          : {}),
         netProfitOrLossDollars,
         isSstbInd: biz.isSstbInd,
         materialParticipationInd: biz.materialParticipationInd,

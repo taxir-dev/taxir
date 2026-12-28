@@ -1,4 +1,5 @@
 import type {
+  ComputedForm8829Tier5,
   ComputedPass3DeductionsTier1,
   ComputedScheduleATier1,
   ComputedScheduleCTier1,
@@ -43,6 +44,7 @@ export interface Pass3DeductionsTier1Params {
   readonly agiDollars: WholeDollars;
   readonly magiDollars: WholeDollars;
   readonly scheduleC?: ComputedScheduleCTier1;
+  readonly form8829?: ComputedForm8829Tier5;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly gamblingWinningsLine8bDollars?: WholeDollars;
   readonly earnedIncomeDollars?: WholeDollars;
@@ -131,6 +133,7 @@ export function computePass3DeductionsTier1(
     agiDollars,
     magiDollars,
     scheduleC,
+    form8829,
     form2555ExcludedDollars = ZERO_DOLLARS,
     gamblingWinningsLine8bDollars = ZERO_DOLLARS,
     earnedIncomeDollars,
@@ -139,6 +142,16 @@ export function computePass3DeductionsTier1(
     computeQbiDeduction,
     record,
   } = params;
+
+  const homeOfficeOffsets =
+    form8829 !== undefined &&
+    (form8829.totalScheduleAMortgageInterestOffsetDollars > 0 ||
+      form8829.totalScheduleARealEstateTaxOffsetDollars > 0)
+      ? {
+          mortgageInterestOffsetDollars: form8829.totalScheduleAMortgageInterestOffsetDollars,
+          realEstateTaxOffsetDollars: form8829.totalScheduleARealEstateTaxOffsetDollars,
+        }
+      : undefined;
 
   if (!Number.isSafeInteger(maxIterations) || maxIterations < 1) {
     throw new RangeError(`maxIterations must be a positive safe integer, received ${String(maxIterations)}`);
@@ -209,7 +222,8 @@ export function computePass3DeductionsTier1(
       form2555ExcludedDollars,
       undefined,
       roundingMode,
-      gamblingWinningsLine8bDollars
+      gamblingWinningsLine8bDollars,
+      homeOfficeOffsets
     );
 
     const standardTotal = addDollars(standardDeductionDollars, nonItemizerCharitableIfStandard);
@@ -283,7 +297,9 @@ export function computePass3DeductionsTier1(
       finalTaxableIncomeBeforeItemized,
       form2555ExcludedDollars,
       record,
-      roundingMode
+      roundingMode,
+      gamblingWinningsLine8bDollars,
+      homeOfficeOffsets
     );
 
     const line12eAuthority =

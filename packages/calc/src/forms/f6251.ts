@@ -63,6 +63,7 @@ export interface Form6251Tier2Params {
   readonly form2555ExcludedForeignIncomeDollars?: WholeDollars;
   readonly form2555RelatedDisallowedDeductionsDollars?: WholeDollars;
   readonly worldwideGrossIncomeDollars?: WholeDollars;
+  readonly form4562AmtDepreciationAdjustmentDollars?: WholeDollars;
   readonly record?: AuditTraceRecorder;
 }
 
@@ -125,7 +126,9 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     params.line3aQualifiedDividendsDollars === undefined ||
     params.line7aCapitalGainDistributionsDollars === undefined ||
     ((hasForeignTaxInputs || (params.form1116?.isAttached ?? false)) &&
-      params.worldwideGrossIncomeDollars === undefined);
+      params.worldwideGrossIncomeDollars === undefined) ||
+    (params.form4562AmtDepreciationAdjustmentDollars === undefined &&
+      (input.depreciation4562?.assets.length ?? 0) > 0);
 
   const snapshot = needsSnapshot
     ? computeTier2BaselineIncomeSnapshot(input, ruleset, roundingMode)
@@ -198,12 +201,19 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       ? pass3.scheduleA.sec68ReductionDollars
       : ZERO_DOLLARS;
 
+  // IRC § 56(a)(1)(A)(ii): Form 6251 Line 2l post-1986 depreciation adjustment (non-bonus GDS 200% DB)
+  const depreciationAdjustmentLine2lDollars =
+    params.form4562AmtDepreciationAdjustmentDollars ??
+    snapshot?.pass1.form4562.amtDepreciationAdjustmentLine2lDollars ??
+    ZERO_DOLLARS;
+
   const amtiBeforeMfsAddBackDollars = subDollars(
     addDollars(
       regularTaxableIncomeUnflooredDollars,
       saltAddBackDollars,
       privateActivityBondInterestDollars,
-      otherAmtAdjustmentsDollars
+      otherAmtAdjustmentsDollars,
+      depreciationAdjustmentLine2lDollars
     ),
     sec68RestoreDollars
   );
@@ -656,6 +666,7 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     ...(useAmtFeitw ? { usedForeignEarnedIncomeTaxWorksheet: true } : {}),
     ...(seniorDeductionAddBackDollars > 0 ? { seniorDeductionAddBackDollars } : {}),
     ...(amtForeignTaxCreditLine8Dollars > 0 ? { amtForeignTaxCreditLine8Dollars } : {}),
+    ...(depreciationAdjustmentLine2lDollars !== 0 ? { depreciationAdjustmentLine2lDollars } : {}),
   });
 
   if (params.record !== undefined && isAttached) {

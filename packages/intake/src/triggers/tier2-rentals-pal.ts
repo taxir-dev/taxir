@@ -214,11 +214,10 @@ export function buildTier2RentalsPalFormTriggers(
     {
       triggerId: 'tier2_sch_e_new_depreciable_asset_f4562',
       formId: 'F4562',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: ['hasNewDepreciableRentalAsset === true'],
       reason:
-        'Rental property placed in service during the tax year requires Form 4562 Depreciation and Amortization (gated out of scope).',
+        'Rental property placed in service during the tax year requires Form 4562 Depreciation and Amortization.',
       authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
     },
   ];
@@ -368,11 +367,11 @@ export function assessTier2RentalsPalIntake(
   }
 
   if (signals.hasNewDepreciableRentalAsset === true) {
-    blockedForms.push({
+    requiredForms.push({
       formId: 'F4562',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      required: true,
       reason:
-        'New depreciable rental property placed in service during the tax year requires Form 4562 (out of scope).',
+        'New depreciable rental property placed in service during the tax year requires Form 4562.',
       authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
     });
   }
@@ -536,7 +535,23 @@ export function getTier2RentalsPalMissingInputs(
       }
 
       if (prop?.newCurrentYearDepreciableAssetInd === true) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+        resolvedFormSet.add('F4562');
+        const dep4562Assets = asArray(asRecord(partialReturn.depreciation4562)?.assets);
+        const hasMatchingAsset = dep4562Assets.some((rawAsset) => {
+          const asset = asRecord(rawAsset);
+          return asset?.rental_ref === prop?.rental_ref;
+        });
+        if (!hasMatchingAsset && !missingInputs.some((m) => m.pointer === '/depreciation4562/assets')) {
+          missingInputs.push({
+            pointer: '/depreciation4562/assets',
+            formId: 'F4562',
+            sourceDocType: 'PAYMENT_RECORD',
+            boxRef: 'Form 4562 Part III (Rental Asset)',
+            required: true,
+            reason: `Rental property "${String(prop?.rental_ref ?? i)}" placed a new depreciable asset in service; add matching Form 4562 asset record.`,
+            authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
+          });
+        }
       }
     });
   } else if (signals?.hasRentalRealEstate === true) {

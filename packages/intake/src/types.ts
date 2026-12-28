@@ -91,6 +91,8 @@ export interface IntakeSignals {
   readonly claimsEducationCredits8863?: boolean;
   readonly hasForm5329AdditionalTax?: boolean;
   readonly hasMissedRmd?: boolean;
+  readonly hasForm4562Depreciation?: boolean;
+  readonly hasForm8829HomeOffice?: boolean;
   readonly hasScheduleK1OrForeignEntity?: boolean;
   readonly hasScheduleK1?: boolean;
   readonly claimsSelfEmployedTipsOrOvertimeOrAutoInterest?: boolean;

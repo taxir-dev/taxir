@@ -834,11 +834,8 @@ export function getMissingInputs(
     'hasScheduleK1',
     'hasForm3921IsoExercise',
     'hasForm8801PriorYearAmtCredit',
-    'hasForm4562Depreciation',
-    'hasForm8829HomeOffice',
     'hasForm8833TreatyPosition',
     'hasScheduleFOrH',
-    'hasForm4797BusinessPropertySale',
     'hasNoncashCharityOver500Form8283',
     'hasForm3800GeneralBusinessCredit',
     'hasSocialSecurityLumpSumElection',
@@ -849,6 +846,54 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+
+  // Wave 5: Form 4562, Form 8829, and Form 4797 missing-input checks
+  const dep4562Rec = asRecord(partialReturn.depreciation4562);
+  if (
+    (scopeTriggers?.hasForm4562Depreciation === true || signals?.hasForm4562Depreciation === true) &&
+    asArray(dep4562Rec?.assets).length === 0 &&
+    nonNegativeIntOrZero(dep4562Rec?.priorYearSection179CarryoverCents) === 0 &&
+    nonNegativeIntOrZero(dep4562Rec?.priorYearMacrsContinuingCents) === 0
+  ) {
+    missingInputs.push({
+      pointer: '/depreciation4562/assets',
+      required: true,
+      formId: 'F4562',
+      boxRef: 'Form 4562 Parts I–V',
+      reason: 'Depreciable asset records (or prior-year § 179/MACRS carryovers) are required to compute Form 4562.',
+      authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
+    });
+  }
+
+  if (
+    (scopeTriggers?.hasForm8829HomeOffice === true || signals?.hasForm8829HomeOffice === true) &&
+    asArray(partialReturn.homeOffice8829).length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/homeOffice8829',
+      required: true,
+      formId: 'F8829',
+      boxRef: 'Form 8829 Parts I–IV',
+      reason: 'Actual home office square footage and expense records are required to compute Form 8829.',
+      authorityRef: ruleset.capabilityManifest.forms.F8829.authority,
+    });
+  }
+
+  const sales4797Rec = asRecord(partialReturn.businessPropertySales4797);
+  if (
+    (scopeTriggers?.hasForm4797BusinessPropertySale === true ||
+      signals?.hasForm4797BusinessPropertySale === true) &&
+    asArray(sales4797Rec?.dispositions).length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/businessPropertySales4797/dispositions',
+      required: true,
+      formId: 'F4797',
+      boxRef: 'Form 4797 Parts I–III',
+      reason: 'Business property disposition details are required to compute Form 4797.',
+      authorityRef: ruleset.capabilityManifest.forms.F4797.authority,
+    });
   }
 
   // Wave 4: Form 8962 / 1095-A, Form 2441, Form 8863, and Form 5329 missing-input checks
@@ -1219,6 +1264,30 @@ export function getMissingInputs(
   ) {
     resolvedFormSet.add('F5329');
     resolvedFormSet.add('SCH_2');
+  }
+  if (
+    asArray(dep4562Rec?.assets).length > 0 ||
+    nonNegativeIntOrZero(dep4562Rec?.priorYearSection179CarryoverCents) > 0 ||
+    nonNegativeIntOrZero(dep4562Rec?.priorYearMacrsContinuingCents) > 0 ||
+    scopeTriggers?.hasForm4562Depreciation === true ||
+    signals?.hasForm4562Depreciation === true
+  ) {
+    resolvedFormSet.add('F4562');
+  }
+  if (
+    asArray(partialReturn.homeOffice8829).length > 0 ||
+    scopeTriggers?.hasForm8829HomeOffice === true ||
+    signals?.hasForm8829HomeOffice === true
+  ) {
+    resolvedFormSet.add('F8829');
+  }
+  if (
+    asArray(sales4797Rec?.dispositions).length > 0 ||
+    scopeTriggers?.hasForm4797BusinessPropertySale === true ||
+    signals?.hasForm4797BusinessPropertySale === true
+  ) {
+    resolvedFormSet.add('F4797');
+    resolvedFormSet.add('SCH_1');
   }
 
   const resolvedForms = [...resolvedFormSet];

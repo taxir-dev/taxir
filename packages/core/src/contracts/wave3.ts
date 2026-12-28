@@ -85,6 +85,8 @@ export interface ComputedForm6251Tier2 {
   readonly seniorDeductionAddBackDollars?: WholeDollars;
   /** Form 6251 Line 8 Alternative Minimum Tax Foreign Tax Credit (`IRC § 59(a)`). Omitted when $0. */
   readonly amtForeignTaxCreditLine8Dollars?: WholeDollars;
+  /** Form 6251 Line 2l post-1986 depreciation adjustment for non-bonus GDS 200% DB personal property. Omitted when $0. */
+  readonly depreciationAdjustmentLine2lDollars?: WholeDollars;
 }
 
 /** Form 4868 Application for Automatic Extension calculation output (Tier 2). */

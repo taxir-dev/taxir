@@ -1,5 +1,6 @@
 import type {
   Cents,
+  ComputedForm4562Tier5,
   ComputedScheduleEPropertyTier2,
   ComputedScheduleETier2,
   OwnerRole,
@@ -13,9 +14,11 @@ import type {
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
+  addCents,
   addDollars,
   centsFromBigInt,
   compareUtf16CodeUnits,
+  dollarsToCents,
   getRuleset,
   minCents,
   roundCentsToDollars,
@@ -117,7 +120,8 @@ export function computeScheduleEPropertyExpensesCents(prop: ScheduleERentalPrope
 export function computeScheduleETier2(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset = getRuleset(input.taxYear),
-  record?: AuditTraceRecorder
+  record?: AuditTraceRecorder,
+  form4562?: ComputedForm4562Tier5
 ): ScheduleETier2Result {
   const sortedProperties = [...input.income.scheduleERentals].sort((a, b) =>
     compareUtf16CodeUnits(a.rental_ref, b.rental_ref)
@@ -137,7 +141,12 @@ export function computeScheduleETier2(
 
   for (const prop of sortedProperties) {
     const rawRentsReceivedCents = prop.rentsReceivedCents;
-    const rawExpensesIncludingDepreciationCents = computeScheduleEPropertyExpensesCents(prop);
+    const f4562DepDollars = form4562?.byRentalRef[prop.rental_ref] ?? ZERO_DOLLARS;
+    const baseExpensesCents = computeScheduleEPropertyExpensesCents(prop);
+    const rawExpensesIncludingDepreciationCents =
+      f4562DepDollars > 0
+        ? addCents(baseExpensesCents, dollarsToCents(f4562DepDollars))
+        : baseExpensesCents;
 
     const sec280APersonalUseThresholdDays = computeSec280APersonalUseThresholdDays(
       prop.fairRentalDays

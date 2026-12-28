@@ -536,12 +536,12 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: false,
     taxYear: 2026,
-    title: 'Complex out-of-scope forms (4562 / 8833 / 3921) hard-stop',
+    title: 'Complex out-of-scope forms (8833 / 3921) hard-stop',
     description:
-      'Presence of Form 4562, 8833, or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
-    authorityCitation: 'Closed-World Scope Gate (Form 4562 / 8833 / 3921)',
+      'Presence of Form 8833 or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
+    authorityCitation: 'Closed-World Scope Gate (Form 8833 / 3921)',
     expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-    expectedBlockedFormIds: ['F4562', 'F8833', 'F3921'],
+    expectedBlockedFormIds: ['F8833', 'F3921'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -549,7 +549,6 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
         w2: [makeStandardW2('w2_1', 'emp_1', 12_000_000, 2_000_000)],
       },
       scopeTriggers: {
-        hasForm4562Depreciation: true,
         hasForm8833TreatyPosition: true,
         hasForm3921IsoExercise: true,
       },

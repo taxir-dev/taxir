@@ -548,6 +548,7 @@ export function computePass1PostScheduleESequence(
   const schedule1Line10TotalAdditionalIncomeDollars = addDollars(
     pass1.schedule1Line1TaxableRefundsDollars,
     pass1.schedule1Line3BusinessIncomeDollars,
+    pass1.schedule1Line4OtherGainsOrLossesDollars,
     netScheduleELine5Dollars,
     pass1.schedule1Line7UnemploymentDollars,
     pass1.schedule1Line8bGamblingIncomeDollars,

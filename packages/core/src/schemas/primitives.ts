@@ -116,3 +116,12 @@ export const F1095ARefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1095
 
 /** Opaque `line8b_lender_ref` identifier schema. */
 export const Line8bLenderRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Line8bLenderRef'>();
+
+/** Opaque `dep_asset_ref` identifier schema (Form 4562). */
+export const DepAssetRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'DepAssetRef'>();
+
+/** Opaque `home_office_ref` identifier schema (Form 8829). */
+export const HomeOfficeRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'HomeOfficeRef'>();
+
+/** Opaque `prop_disp_ref` identifier schema (Form 4797). */
+export const PropDispRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'PropDispRef'>();

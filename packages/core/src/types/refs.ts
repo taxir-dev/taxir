@@ -66,6 +66,15 @@ export type F1095ARef = Brand<string, 'F1095ARef'>;
 /** Opaque identifier referencing an individual Schedule A Line 8b seller-financed mortgage lender. */
 export type Line8bLenderRef = Brand<string, 'Line8bLenderRef'>;
 
+/** Opaque identifier uniquely referencing a Form 4562 depreciable asset. */
+export type DepAssetRef = Brand<string, 'DepAssetRef'>;
+
+/** Opaque identifier uniquely referencing a Form 8829 home office record. */
+export type HomeOfficeRef = Brand<string, 'HomeOfficeRef'>;
+
+/** Opaque identifier uniquely referencing a Form 4797 business property disposition. */
+export type PropDispRef = Brand<string, 'PropDispRef'>;
+
 /** Union of all canonical opaque `*_ref` identifier types. */
 export type OpaqueRef =
   | W2Ref
@@ -87,7 +96,10 @@ export type OpaqueRef =
   | F1098TRef
   | SchoolRef
   | F1095ARef
-  | Line8bLenderRef;
+  | Line8bLenderRef
+  | DepAssetRef
+  | HomeOfficeRef
+  | PropDispRef;
 
 /**
  * Deterministic canonicalization key priority for sorting unordered entity/slip arrays.
@@ -105,6 +117,9 @@ export const CANONICAL_REF_KEYS = [
   'care_provider_ref',
   'school_ref',
   'vehicle_ref',
+  'dep_asset_ref',
+  'home_office_ref',
+  'prop_disp_ref',
   'lot_ref',
   'espp_ref',
   'biz_ref',
@@ -228,4 +243,19 @@ export function f1095aRef(value: string): F1095ARef {
 /** Validates and brands a `Line8bLenderRef`. */
 export function line8bLenderRef(value: string): Line8bLenderRef {
   return makeRef<Line8bLenderRef>(value, 'line8b_lender_ref');
+}
+
+/** Validates and brands a `DepAssetRef`. */
+export function depAssetRef(value: string): DepAssetRef {
+  return makeRef<DepAssetRef>(value, 'dep_asset_ref');
+}
+
+/** Validates and brands a `HomeOfficeRef`. */
+export function homeOfficeRef(value: string): HomeOfficeRef {
+  return makeRef<HomeOfficeRef>(value, 'home_office_ref');
+}
+
+/** Validates and brands a `PropDispRef`. */
+export function propDispRef(value: string): PropDispRef {
+  return makeRef<PropDispRef>(value, 'prop_disp_ref');
 }

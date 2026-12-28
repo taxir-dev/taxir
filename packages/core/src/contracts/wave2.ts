@@ -19,6 +19,8 @@ export interface ComputedScheduleCBusinessTier1 {
   readonly grossIncomeDollars: WholeDollars;
   readonly totalExpensesExcludingHomeOfficeDollars: WholeDollars;
   readonly simplifiedHomeOfficeDeductionDollars: WholeDollars;
+  readonly form4562DepreciationDollars?: WholeDollars;
+  readonly form8829HomeOfficeDeductionDollars?: WholeDollars;
   readonly netProfitOrLossDollars: WholeDollars;
   readonly isSstbInd: boolean;
   readonly materialParticipationInd: boolean;
@@ -212,6 +214,7 @@ export interface ComputedSchedule1Tier1 {
   readonly isAttached: boolean;
   readonly line1TaxableRefundsDollars?: WholeDollars;
   readonly line3BusinessIncomeOrLossDollars: WholeDollars;
+  readonly line4OtherGainsOrLossesDollars?: WholeDollars;
   readonly line5RentalRealEstateRoyaltiesDollars?: WholeDollars;
   readonly line7UnemploymentCompensationDollars?: WholeDollars;
   readonly line8bGamblingIncomeDollars?: WholeDollars;

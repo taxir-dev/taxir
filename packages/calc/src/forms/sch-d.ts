@@ -1,5 +1,6 @@
 import type {
   AuditTraceEntry,
+  ComputedForm4797Tier5,
   ComputedForm8949Tier1,
   ComputedScheduleDTier1,
   Form8949BoxCategory,
@@ -26,7 +27,7 @@ import {
 } from '../engine/audit-trace.js';
 import { computeForm8949Tier1 } from './f8949.js';
 
-/** Optional taxable-income context for the IRS Capital Loss Carryover Worksheet. */
+/** Optional taxable-income and Form 4797 context for Schedule D and Carryover Worksheet. */
 export interface ScheduleDTier1Options {
   /**
    * Unfloored Form 1040 Line 15 taxable income (can be negative when deductions exceed AGI)
@@ -34,6 +35,8 @@ export interface ScheduleDTier1Options {
    * When omitted, taxable income is assumed sufficient to absorb the full allowed deduction.
    */
   readonly unflooredTaxableIncomeDollars?: WholeDollars;
+  /** Optional Form 4797 § 1231 LTCG (Line 9 -> Sch D Line 11) and Unrecaptured § 1250 (Line 19). */
+  readonly form4797?: ComputedForm4797Tier5;
 }
 
 /** Complete Schedule D Tier 1 calculation output including line-level detail and carryover worksheet. */
@@ -105,13 +108,20 @@ export function computeScheduleDTier1(
   const priorStCents = capitalAssets?.priorShortTermLossCarryoverCents ?? centsFromBigInt(0n);
   const priorLtCents = capitalAssets?.priorLongTermLossCarryoverCents ?? centsFromBigInt(0n);
 
+  const f4797Line9Dollars =
+    options?.form4797?.partINetLongTermCapitalGainLine9Dollars ?? ZERO_DOLLARS;
+  const f4797Line19Dollars =
+    options?.form4797?.unrecapturedSec1250GainToScheduleDLine19Dollars ?? ZERO_DOLLARS;
+
   const isAttached =
     lots.length > 0 ||
     f8949.boxes.length > 0 ||
     priorStCents > 0 ||
     priorLtCents > 0 ||
     divSec1250Cents > 0 ||
-    divCollectibles28Cents > 0;
+    divCollectibles28Cents > 0 ||
+    f4797Line9Dollars > 0 ||
+    f4797Line19Dollars > 0;
 
   // Part I: Short-Term Capital Gains and Losses (Boxes A-C)
   const line1aException1ShortTermDollars = getBoxGainDollars(
@@ -138,7 +148,7 @@ export function computeScheduleDTier1(
     line6PriorShortTermCarryoverDollars
   );
 
-  // Part II: Long-Term Capital Gains and Losses (Boxes D-F + 1099-DIV Box 2a)
+  // Part II: Long-Term Capital Gains and Losses (Boxes D-F + Form 4797 Line 9 + 1099-DIV Box 2a)
   const line8aException1LongTermDollars = getBoxGainDollars(
     f8949.boxes,
     'D',
@@ -160,6 +170,7 @@ export function computeScheduleDTier1(
       line8bForm8949BoxDDollars,
       line9Form8949BoxEDollars,
       line10Form8949BoxFDollars,
+      f4797Line9Dollars,
       line13CapitalGainDistributionsDollars
     ),
     line14PriorLongTermCarryoverDollars
@@ -235,8 +246,9 @@ export function computeScheduleDTier1(
   const raw28PctGainDollars = roundCentsToDollars(
     centsFromBigInt(lotCollectibles28Sum + divCollectibles28Sum)
   );
-  const rawSec1250GainDollars = roundCentsToDollars(
-    centsFromBigInt(lotSec1250Sum + divSec1250Sum)
+  const rawSec1250GainDollars = addDollars(
+    roundCentsToDollars(centsFromBigInt(lotSec1250Sum + divSec1250Sum)),
+    f4797Line19Dollars
   );
 
   let collectibles28PctGainDollars = ZERO_DOLLARS;

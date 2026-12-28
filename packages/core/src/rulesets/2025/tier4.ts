@@ -1,5 +1,6 @@
 import { rateBps, wholeDollars } from '../../types/index.js';
 import type {
+  Depreciation4562Rules,
   EitcScheduleRules,
   SaversCredit8880Rules,
   Schedule1AParts2To4Rules,
@@ -425,3 +426,45 @@ export const ADDITIONAL_TAXES_5329_2025 = {
   missedRmdStandardRateBps: { value: rateBps(2_500), authority: f5329Auth2025 },
   missedRmdTimelyCorrectedRateBps: { value: rateBps(1_000), authority: f5329Auth2025 },
 } as const;
+
+const f4562ObbbaAuth2025 = auth2025({
+  citation: 'P.L. 119-21 §§ 70301, 70306; IRC §§ 168(k), 179 (TY 2025 § 179 & 100% bonus)',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 4562 Parts I–II',
+});
+
+const f4562SuvAuth2025 = auth2025({
+  citation: 'Rev. Proc. 2024-40 § 2.15; IRC § 179(b)(5)(A) (TY 2025 heavy SUV cap)',
+  sourceId: 'rev-proc-2024-40',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 4562 Part I',
+});
+
+const f4562InstAuth2025 = auth2025({
+  citation: 'IRC §§ 168, 280F, 56(a)(1); IRS Pub. 946 / Form 1040 (2025) Instructions',
+  sourceId: 'irs-f1040-2025-inst',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 4562 Parts III–V / Form 8829 Line 30 / Form 6251 Line 2l',
+});
+
+export const DEPRECIATION_4562_2025: Depreciation4562Rules = {
+  section179MaxDollars: { value: wholeDollars(2_500_000), authority: f4562ObbbaAuth2025 },
+  section179PhaseoutThresholdDollars: { value: wholeDollars(4_000_000), authority: f4562ObbbaAuth2025 },
+  section179HeavySuvCapDollars: { value: wholeDollars(31_300), authority: f4562SuvAuth2025 },
+  obbbaBonusRateBps: { value: rateBps(10_000), authority: f4562ObbbaAuth2025 },
+  legacyPreJan202025BonusRateBps: { value: rateBps(4_000), authority: f4562ObbbaAuth2025 },
+  midQuarterThresholdBps: { value: rateBps(4_000), authority: f4562InstAuth2025 },
+  listedPropertyMinBusinessUseBps: { value: rateBps(5_000), authority: f4562InstAuth2025 },
+  sec280FAutoLimitsDollars: {
+    value: {
+      year1WithBonus: wholeDollars(20_200),
+      year1WithoutBonus: wholeDollars(12_200),
+      year2: wholeDollars(19_600),
+      year3: wholeDollars(11_700),
+      year4Plus: wholeDollars(6_960),
+    },
+    authority: f4562InstAuth2025,
+  },
+  homeOfficeDepreciationRecoveryYears: { value: 39, authority: f4562InstAuth2025 },
+};
