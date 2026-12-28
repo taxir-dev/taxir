@@ -380,6 +380,68 @@ export function assessIntake(
     );
   }
 
+  if (signals.electsSocialSecurityLumpSumPriorYear === true) {
+    addBlockedForm(
+      'F1040',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'IRS Pub. 915 prior-year lump-sum Social Security election is gated out of scope.',
+      getFormAuthority(taxYear, 'F1040')
+    );
+  }
+
+  if (
+    signals.hasStudentLoanInterest1098E === true ||
+    signals.hasUnemployment1099G === true ||
+    signals.hasEducatorExpenses === true ||
+    signals.hasDeductibleTraditionalIra === true ||
+    signals.hasStateTaxRefund1099G === true ||
+    signals.hasGamblingW2G === true ||
+    signals.hasOtherIncomeSch1Line8z === true
+  ) {
+    addBlockedForm(
+      'SCH_1',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Unsupported Schedule 1 income or adjustment item (e.g., 1098-E student loan interest, 1099-G unemployment or state refund, educator expenses, deductible IRA, W-2G gambling, or Line 8z other income) is hard-stopped until Wave 3.',
+      getFormAuthority(taxYear, 'SCH_1')
+    );
+  }
+
+  if (signals.claimsSaversCredit8880 === true) {
+    addBlockedForm(
+      'F8880',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      "Saver's Credit (Form 8880) is hard-stopped until Wave 3.",
+      getFormAuthority(taxYear, 'F8880')
+    );
+  }
+
+  if (signals.hasForm4797BusinessPropertySale === true) {
+    addBlockedForm(
+      'F4797',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Sales of business property (Form 4797) are hard-stopped until Wave 5.',
+      getFormAuthority(taxYear, 'F4797')
+    );
+  }
+
+  if (signals.hasNoncashCharityOver500Form8283 === true) {
+    addBlockedForm(
+      'F8283',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Noncash charitable contributions over $500 requiring Form 8283 are hard-stopped until Wave 7.',
+      getFormAuthority(taxYear, 'F8283')
+    );
+  }
+
+  if (signals.hasForm3800GeneralBusinessCredit === true) {
+    addBlockedForm(
+      'F3800',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'General business credit (Form 3800) is out of scope.',
+      getFormAuthority(taxYear, 'F3800')
+    );
+  }
+
   // 10. Non-blocking Warnings & Informational Notices
   const fbarRequired =
     signals.hasForeignFinancialAccounts === true ||
@@ -435,6 +497,16 @@ export function assessIntake(
       requiredFormIds.has('SCH_B') ? ['F1040', 'SCH_B'] : ['F1040'],
       'Dividend and distribution statements (Form 1099-DIV) anchored by payer_ref.',
       makeFormLineAuthority(taxYear, 'Form 1040 Line 3a/3b', 'Form 1040 Line 3b', 'form1040')
+    );
+  }
+
+  if (signals.hasSocialSecurityBenefits === true) {
+    addDocument(
+      'SSA_1099',
+      true,
+      ['F1040'],
+      'Social Security or Tier 1 Railroad Retirement benefit statement (SSA-1099 / RRB-1099) anchored by ssa1099_ref.',
+      ruleset.socialSecurity.baseAmountSingleOrHohOrQssOrMfsApartDollars.authority
     );
   }
 
@@ -739,6 +811,68 @@ export function buildTier0FormTriggers(
       ],
       reason: 'Tier 4 forms and schedules outside Tier 0–3 scope are deterministically blocked.',
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
+    },
+    {
+      triggerId: 'wave0_f8880_savers_credit',
+      formId: 'F8880',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['claimsSaversCredit8880 === true'],
+      reason: "Saver's Credit (Form 8880) is hard-stopped until Wave 3.",
+      authorityRef: getFormAuthority(taxYear, 'F8880'),
+    },
+    {
+      triggerId: 'wave0_f4797_business_property',
+      formId: 'F4797',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm4797BusinessPropertySale === true'],
+      reason: 'Sales of business property (Form 4797) are hard-stopped until Wave 5.',
+      authorityRef: getFormAuthority(taxYear, 'F4797'),
+    },
+    {
+      triggerId: 'wave0_f8283_noncash_charity',
+      formId: 'F8283',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasNoncashCharityOver500Form8283 === true'],
+      reason: 'Noncash charitable contributions > $500 (Form 8283) are hard-stopped until Wave 7.',
+      authorityRef: getFormAuthority(taxYear, 'F8283'),
+    },
+    {
+      triggerId: 'wave0_f3800_general_business_credit',
+      formId: 'F3800',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm3800GeneralBusinessCredit === true'],
+      reason: 'General business credit (Form 3800) is out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'F3800'),
+    },
+    {
+      triggerId: 'wave0_sch1_unsupported_items',
+      formId: 'SCH_1',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: [
+        'hasStudentLoanInterest1098E === true',
+        'hasUnemployment1099G === true',
+        'hasEducatorExpenses === true',
+        'hasDeductibleTraditionalIra === true',
+        'hasStateTaxRefund1099G === true',
+        'hasGamblingW2G === true',
+        'hasOtherIncomeSch1Line8z === true',
+      ],
+      reason: 'Unsupported Schedule 1 lines (1098-E, 1099-G, educator, deductible IRA, W-2G, Line 8z) are hard-stopped until Wave 3.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_1'),
+    },
+    {
+      triggerId: 'wave1_ssa1099_lump_sum_gate',
+      formId: 'F1040',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['electsSocialSecurityLumpSumPriorYear === true'],
+      reason: 'IRS Pub. 915 prior-year lump-sum Social Security election is hard-stopped.',
+      authorityRef: getFormAuthority(taxYear, 'F1040'),
     },
   ];
 }

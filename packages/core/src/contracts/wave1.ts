@@ -37,6 +37,7 @@ import type {
   ComputedForm2555Tier3,
   ComputedForm8606Tier3,
   ComputedForm8938Tier3,
+  ComputedSocialSecuritySummary,
 } from './wave4.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
@@ -85,6 +86,8 @@ export interface ComputedForm1040Tier0 {
   readonly line4bTaxableIraDistributions?: WholeDollars;
   readonly line5aPensionsAnnuities?: WholeDollars;
   readonly line5bTaxablePensionsAnnuities?: WholeDollars;
+  readonly line6aSocialSecurityBenefits?: WholeDollars;
+  readonly line6bTaxableSocialSecurity?: WholeDollars;
   readonly line7aCapitalGainDistributions: WholeDollars;
   readonly line8AdditionalIncome?: WholeDollars;
   readonly line9TotalIncome: WholeDollars;
@@ -190,6 +193,7 @@ export interface ComputedFederalReturn {
     readonly schedule8812?: ComputedSchedule8812Tier1;
     readonly form8889?: ComputedForm8889Tier1;
     readonly form1099R?: Computed1099RSummaryTier1;
+    readonly socialSecurity?: ComputedSocialSecuritySummary;
     readonly form8949?: ComputedForm8949Tier1;
     readonly espp?: ComputedEsppSummaryTier1;
     readonly scheduleD?: ComputedScheduleDTier1;

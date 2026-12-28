@@ -25,6 +25,7 @@ export const HeaderSchema = z
     spouseHasValidWorkSsnInd: z.boolean().default(true),
     residencyStatus: ResidencyStatusSchema.default('US_CITIZEN_OR_RESIDENT'),
     residesAbroadInd: z.boolean().default(false),
+    mfsLivedApartAllYearInd: z.boolean().optional(),
   })
   .strict();
 

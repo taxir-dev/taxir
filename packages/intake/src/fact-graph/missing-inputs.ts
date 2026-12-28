@@ -863,6 +863,18 @@ export function getMissingInputs(
     'hasForm8863EducationCredits',
     'hasForm2441ChildCareCredit',
     'hasScheduleFOrH',
+    'hasStudentLoanInterest1098E',
+    'hasUnemployment1099G',
+    'hasEducatorExpenses',
+    'hasDeductibleTraditionalIra',
+    'hasStateTaxRefund1099G',
+    'hasGamblingW2G',
+    'hasOtherIncomeSch1Line8z',
+    'claimsSaversCredit8880',
+    'hasForm4797BusinessPropertySale',
+    'hasNoncashCharityOver500Form8283',
+    'hasForm3800GeneralBusinessCredit',
+    'hasSocialSecurityLumpSumElection',
   ] as const;
 
   for (const key of complexTriggerKeys) {
@@ -870,6 +882,56 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+
+  // Wave 1: SSA-1099 / RRB-1099 validation & lump-sum election hard-stop
+  const ssa1099List = asArray(income?.ssa1099);
+  ssa1099List.forEach((rawSlip, i) => {
+    const slip = asRecord(rawSlip);
+    if (slip?.electsLumpSumPriorYearInd === true) {
+      blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
+    if (!isOpaqueRef(slip?.ssa1099_ref)) {
+      missingInputs.push({
+        pointer: `/income/ssa1099/${i}/ssa1099_ref`,
+        required: true,
+        formId: 'F1040',
+        sourceDocType: 'SSA_1099',
+        boxRef: 'SSA-1099 Statement Ref',
+        reason: 'Opaque ssa1099_ref identifier is required for each SSA-1099 / RRB-1099 statement.',
+        authorityRef: f1040Auth,
+      });
+    }
+    if (
+      typeof slip?.box5NetBenefitsCents !== 'number' ||
+      !Number.isSafeInteger(slip.box5NetBenefitsCents)
+    ) {
+      missingInputs.push({
+        pointer: `/income/ssa1099/${i}/box5NetBenefitsCents`,
+        required: true,
+        formId: 'F1040',
+        sourceDocType: 'SSA_1099',
+        boxRef: 'SSA-1099 Box 5',
+        reason: 'Net Social Security benefits (Box 5 in integer cents, may be negative) are required for Form 1040 Lines 6a/6b.',
+        authorityRef: ruleset.socialSecurity.baseAmountSingleOrHohOrQssOrMfsApartDollars.authority,
+      });
+    }
+  });
+  if (
+    effectiveFilingStatus === 'MFS' &&
+    (ssa1099List.length > 0 || signals?.hasSocialSecurityBenefits === true) &&
+    typeof header?.mfsLivedApartAllYearInd !== 'boolean' &&
+    typeof asRecord(partialReturn.passiveActivity)?.mfsLivedApartAllYearInd !== 'boolean'
+  ) {
+    missingInputs.push({
+      pointer: '/header/mfsLivedApartAllYearInd',
+      required: true,
+      formId: 'F1040',
+      sourceDocType: 'SSA_1099',
+      boxRef: 'MFS Lived Apart All Year',
+      reason: 'Determines whether IRC § 86 uses the $25,000 base amount (lived apart all year) or $0 base amount (lived together) on MFS returns with Social Security benefits.',
+      authorityRef: ruleset.socialSecurity.baseAmountMfsLivedTogetherDollars.authority,
+    });
   }
 
   // Merge Wave 2 Tier 1 + Wave 3 Tier 2 + Wave 4 Tier 3 branch-pruned missing inputs

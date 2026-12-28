@@ -6,6 +6,7 @@ export * from './f8995.js';
 export * from './sch-8812.js';
 export * from './f8889.js';
 export * from './f1099-r.js';
+export * from './social-security.js';
 export * from './sch-a.js';
 export * from './sch-1a-part5.js';
 export * from './pass3-deductions.js';

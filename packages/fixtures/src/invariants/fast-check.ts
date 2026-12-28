@@ -511,6 +511,7 @@ export function assertAccountingConservation(
     f.line3bOrdinaryDividends +
     (f.line4bTaxableIraDistributions ?? 0) +
     (f.line5bTaxablePensionsAnnuities ?? 0) +
+    (f.line6bTaxableSocialSecurity ?? 0) +
     f.line7aCapitalGainDistributions +
     (f.line8AdditionalIncome ?? 0);
   if (f.line9TotalIncome !== expected9) {

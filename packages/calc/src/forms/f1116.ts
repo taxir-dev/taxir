@@ -748,10 +748,7 @@ export function computeForm1116Tier3(
       addDollars(params.agiDollars, snapshotLine10ExclLine50, excluded2555Dollars)
     );
   } else if (snapshot !== undefined) {
-    const line9FromSnapshot = addDollars(
-      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
-      snapshot.netScheduleELine5Dollars
-    );
+    const line9FromSnapshot = snapshot.line9TotalIncomeDollars;
     // Form 1040 Line 9 subtracted ONLY snapshot.form2555's Line 45 (Schedule 1 Line 8d), never
     // Line 50 or a synthetic form2555ExcludedForeignEarnedIncomeDollars override.
     baseWorldwideGrossDollars = maxDollars(

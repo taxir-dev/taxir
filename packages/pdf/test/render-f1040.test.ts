@@ -486,4 +486,25 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     const bytes = await doc.save();
     expect(bytes.byteLength).toBeGreaterThan(0);
   });
+
+  it('renders Form 1040 Lines 6a and 6b Social Security benefits and flattens cleanly', async () => {
+    const templateBytes = await loadPinnedForm1040Template2025();
+    const { form: templateForm } = await loadXfaSafePdf(templateBytes);
+    expect(() => templateForm.getTextField(F1040_2025_LINES.line6a)).not.toThrow();
+    expect(() => templateForm.getTextField(F1040_2025_LINES.line6b)).not.toThrow();
+
+    const ssInput: Form1040Tier0PdfInput = {
+      ...buildCompleteTier0Input('SINGLE'),
+      line6aSocialSecurityBenefits: 40000,
+      line6bTaxableSocialSecurity: 34000,
+      line9TotalIncome: 119132,
+      line11aAdjustedGrossIncome: 119132,
+    };
+
+    const flattened = await renderForm1040Pdf(ssInput, { mode: 'clean_flattened' });
+    expect(flattened.primaryPdfBytes.byteLength).toBeGreaterThan(0);
+    const page1Tokens = await extractPageTextTokens(flattened.primaryPdfBytes, 0);
+    expect(page1Tokens).toContain('40,000');
+    expect(page1Tokens).toContain('34,000');
+  });
 });

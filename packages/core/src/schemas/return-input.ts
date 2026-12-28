@@ -27,6 +27,7 @@ import {
   ScheduleERentalPropertySchema,
   ScheduleSEOptionsSchema,
   ScopeTriggersSchema,
+  Ssa1099Schema,
   W2Schema,
 } from './slices/index.js';
 
@@ -58,6 +59,7 @@ export const TaxIRIncomeSchema = z
     interest1099: z.array(Interest1099Schema).default([]),
     dividends1099: z.array(Dividends1099Schema).default([]),
     retirement1099R: z.array(Retirement1099RSchema).default([]),
+    ssa1099: z.array(Ssa1099Schema).default([]),
     scheduleC: z.array(ScheduleCSchema).default([]),
     scheduleERentals: z.array(ScheduleERentalPropertySchema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
@@ -83,6 +85,7 @@ export const TaxIRReturnInputSchema = z
       interest1099: [],
       dividends1099: [],
       retirement1099R: [],
+      ssa1099: [],
       scheduleC: [],
       scheduleERentals: [],
       esppDispositions: [],
@@ -117,6 +120,18 @@ export const TaxIRReturnInputSchema = z
     enforceUniqueRefs(data.dependents, 'dep_ref', ['dependents'], ctx);
     enforceUniqueRefs(data.income.w2, 'w2_ref', ['income', 'w2'], ctx);
     enforceUniqueRefs(data.income.retirement1099R, 'f1099r_ref', ['income', 'retirement1099R'], ctx);
+    enforceUniqueRefs(data.income.ssa1099, 'ssa1099_ref', ['income', 'ssa1099'], ctx);
+    if (data.header.filingStatus !== 'MFJ') {
+      data.income.ssa1099.forEach((entry, index) => {
+        if (entry.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'ssa1099', index, 'owner'],
+            message: 'SPOUSE SSA-1099 / RRB-1099 slip is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+    }
     enforceUniqueRefs(data.income.scheduleC, 'biz_ref', ['income', 'scheduleC'], ctx);
     enforceUniqueRefs(
       data.income.scheduleERentals,

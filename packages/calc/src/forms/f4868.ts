@@ -155,10 +155,7 @@ export function computeForm4868Tier2(params: Form4868Tier2Params): ComputedForm4
       ).taxDollars;
     }
 
-    const line9TotalIncome = addDollars(
-      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
-      snapshot.netScheduleELine5Dollars
-    );
+    const line9TotalIncome = snapshot.line9TotalIncomeDollars;
     const worldwideGrossIncomeDollars = maxDollars(
       ZERO_DOLLARS,
       addDollars(line9TotalIncome, computeForm2555Line45ExclusionDollars(form2555))
@@ -272,6 +269,7 @@ export function computeForm4868Tier2(params: Form4868Tier2Params): ComputedForm4
           ...input.income.interest1099.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.dividends1099.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.retirement1099R.map((slip) => slip.box4FedTaxWithheldCents),
+          ...input.income.ssa1099.map((slip) => slip.box6FedTaxWithheldCents),
         ],
         roundingMode
       ).outputDollars;

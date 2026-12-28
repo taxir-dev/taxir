@@ -2810,6 +2810,7 @@ export function assertUnifiedTy2025AccountingConservation(
     f1040.line3bOrdinaryDividends +
     line4b +
     line5b +
+    (f1040.line6bTaxableSocialSecurity ?? 0) +
     f1040.line7aCapitalGainDistributions +
     (f1040.line8AdditionalIncome ?? 0);
   if (f1040.line9TotalIncome !== expectedLine9) {

@@ -29,6 +29,7 @@ import type {
   ComputedScheduleDTier1,
   ComputedScheduleETier2,
   ComputedScheduleSETier1,
+  ComputedSocialSecuritySummary,
   ExcessSsDiagnostic,
   FilingStatus,
   FormId,
@@ -88,6 +89,7 @@ import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
 import { computeScheduleDTier1 } from './sch-d.js';
 import { computeScheduleETier2 } from './sch-e.js';
 import { computeSchedule3Tier0 } from './schedule3.js';
+import { computeSocialSecurityTier4 } from './social-security.js';
 
 /** Version stamp emitted in `ComputedFederalReturn.calcVersion` and `draft_hash`. */
 export const CALC_VERSION = '2026.0.0-rc.1' as const;
@@ -112,6 +114,8 @@ interface CalcWorkingState {
   line4bTaxableIraDistributions: WholeDollars;
   line5aPensionsAnnuities: WholeDollars;
   line5bTaxablePensionsAnnuities: WholeDollars;
+  line6aSocialSecurityBenefits: WholeDollars;
+  line6bTaxableSocialSecurity: WholeDollars;
   line7aCapitalGainDistributions: WholeDollars;
   line8AdditionalIncome: WholeDollars;
   line9TotalIncome: WholeDollars;
@@ -123,6 +127,7 @@ interface CalcWorkingState {
   scheduleSE?: ComputedScheduleSETier1;
   form8889?: ComputedForm8889Tier1;
   form1099R?: Computed1099RSummaryTier1;
+  socialSecurity?: ComputedSocialSecuritySummary;
   espp?: ComputedEsppSummaryTier1;
   form8949?: ComputedForm8949Tier1;
   scheduleD?: ComputedScheduleDTier1;
@@ -207,6 +212,8 @@ export interface Form1040Tier0PdfMappedInput {
   readonly line4bTaxableIraDistributions?: number;
   readonly line5aPensionsAnnuities?: number;
   readonly line5bTaxablePensionsAnnuities?: number;
+  readonly line6aSocialSecurityBenefits?: number;
+  readonly line6bTaxableSocialSecurity?: number;
   readonly line7aCapitalGainOrLoss: number;
   readonly line8AdditionalIncome: number;
   readonly line9TotalIncome: number;
@@ -395,6 +402,33 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       });
       state.line8AdditionalIncome = sch1Line10;
 
+      const eligibleSsAdjustments = addDollars(
+        sch1Line13,
+        sch1Line15,
+        sch1Line16,
+        sch1Line17,
+        sch1Line18
+      );
+      const socialSecurityResult = computeSocialSecurityTier4({
+        input,
+        ruleset,
+        roundingMode,
+        line1zTotalWagesDollars: state.line1zTotalWages,
+        line2aTaxExemptInterestDollars: state.line2aTaxExemptInterest,
+        line2bTaxableInterestDollars: state.line2bTaxableInterest,
+        line3bOrdinaryDividendsDollars: state.line3bOrdinaryDividends,
+        line4bTaxableIraDistributionsDollars: state.line4bTaxableIraDistributions,
+        line5bTaxablePensionsAnnuitiesDollars: state.line5bTaxablePensionsAnnuities,
+        line7aCapitalGainDistributionsDollars: state.line7aCapitalGainDistributions,
+        line8AdditionalIncomeDollars: state.line8AdditionalIncome,
+        form2555Line45ExclusionDollars: computeForm2555Line45ExclusionDollars(pass1.form2555),
+        eligibleAdjustmentsExcludingHousingDollars: eligibleSsAdjustments,
+        record,
+      });
+      state.socialSecurity = socialSecurityResult.summary;
+      state.line6aSocialSecurityBenefits = socialSecurityResult.line6aSocialSecurityBenefitsDollars;
+      state.line6bTaxableSocialSecurity = socialSecurityResult.line6bTaxableSocialSecurityDollars;
+
       const partIIIFbarRequired =
         Boolean(input.scheduleB?.fbarFilingRequiredInd) ||
         (input.scheduleB?.maxAggregateForeignAccountValueCents ?? ZERO_CENTS) > FBAR_THRESHOLD_CENTS ||
@@ -431,6 +465,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         state.line3bOrdinaryDividends,
         state.line4bTaxableIraDistributions,
         state.line5bTaxablePensionsAnnuities,
+        state.line6bTaxableSocialSecurity,
         state.line7aCapitalGainDistributions,
         state.line8AdditionalIncome
       );
@@ -579,6 +614,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             'f1040.line3b',
             'f1040.line4b',
             'f1040.line5b',
+            ...(state.socialSecurity!.hasBenefits ? ['f1040.line6b'] : []),
             'f1040.line7a',
             'f1040.line8',
           ],
@@ -1133,6 +1169,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           ...input.income.interest1099.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.dividends1099.map((slip) => slip.box4FedTaxWithheldCents),
           ...input.income.retirement1099R.map((slip) => slip.box4FedTaxWithheldCents),
+          ...input.income.ssa1099.map((slip) => slip.box6FedTaxWithheldCents),
         ],
         roundingMode
       );
@@ -1239,6 +1276,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             'income.interest1099[*].box4FedTaxWithheldCents',
             'income.dividends1099[*].box4FedTaxWithheldCents',
             'income.retirement1099R[*].box4FedTaxWithheldCents',
+            'income.ssa1099[*].box6FedTaxWithheldCents',
           ],
           formulaId: `aggregate(${roundingMode})`,
           authorityRef: withAuthorityLine(f1040Auth, 'Form 1040 Line 25b'),
@@ -1390,6 +1428,8 @@ export function calculateReturn(
     line4bTaxableIraDistributions: ZERO_DOLLARS,
     line5aPensionsAnnuities: ZERO_DOLLARS,
     line5bTaxablePensionsAnnuities: ZERO_DOLLARS,
+    line6aSocialSecurityBenefits: ZERO_DOLLARS,
+    line6bTaxableSocialSecurity: ZERO_DOLLARS,
     line7aCapitalGainDistributions: ZERO_DOLLARS,
     line8AdditionalIncome: ZERO_DOLLARS,
     line9TotalIncome: ZERO_DOLLARS,
@@ -1446,6 +1486,12 @@ export function calculateReturn(
     line4bTaxableIraDistributions: s.line4bTaxableIraDistributions,
     line5aPensionsAnnuities: s.line5aPensionsAnnuities,
     line5bTaxablePensionsAnnuities: s.line5bTaxablePensionsAnnuities,
+    ...(s.socialSecurity!.hasBenefits
+      ? {
+          line6aSocialSecurityBenefits: s.line6aSocialSecurityBenefits,
+          line6bTaxableSocialSecurity: s.line6bTaxableSocialSecurity,
+        }
+      : {}),
     line7aCapitalGainDistributions: s.line7aCapitalGainDistributions,
     line8AdditionalIncome: s.line8AdditionalIncome,
     line9TotalIncome: s.line9TotalIncome,
@@ -1508,6 +1554,7 @@ export function calculateReturn(
   const form8938 = s.form8938!;
   const form8606 = s.form8606!;
   const espp = s.espp!;
+  const socialSecurity = s.socialSecurity!;
 
   const forms = Object.freeze({
     f1040,
@@ -1537,6 +1584,7 @@ export function calculateReturn(
     form8938,
     form8606,
     ...(espp.isAttached ? { espp } : {}),
+    ...(socialSecurity.hasBenefits ? { socialSecurity } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];
@@ -1679,6 +1727,8 @@ export function toForm1040Tier0PdfInput(
     line4bTaxableIraDistributions: f1040.line4bTaxableIraDistributions ?? 0,
     line5aPensionsAnnuities: f1040.line5aPensionsAnnuities ?? 0,
     line5bTaxablePensionsAnnuities: f1040.line5bTaxablePensionsAnnuities ?? 0,
+    line6aSocialSecurityBenefits: f1040.line6aSocialSecurityBenefits ?? 0,
+    line6bTaxableSocialSecurity: f1040.line6bTaxableSocialSecurity ?? 0,
     line7aCapitalGainOrLoss: f1040.line7aCapitalGainDistributions,
     line8AdditionalIncome: f1040.line8AdditionalIncome ?? 0,
     line9TotalIncome: f1040.line9TotalIncome,

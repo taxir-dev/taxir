@@ -127,6 +127,8 @@ export function computedReturnToForm1040PdfInput(
     line4bTaxableIraDistributions: f.line4bTaxableIraDistributions ?? 0,
     line5aPensionsAnnuities: f.line5aPensionsAnnuities ?? 0,
     line5bTaxablePensionsAnnuities: f.line5bTaxablePensionsAnnuities ?? 0,
+    line6aSocialSecurityBenefits: f.line6aSocialSecurityBenefits ?? 0,
+    line6bTaxableSocialSecurity: f.line6bTaxableSocialSecurity ?? 0,
     line7aCapitalGainOrLoss: f.line7aCapitalGainDistributions,
     line8AdditionalIncome: f.line8AdditionalIncome ?? 0,
     line9TotalIncome: f.line9TotalIncome,

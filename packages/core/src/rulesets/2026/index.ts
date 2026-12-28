@@ -26,6 +26,7 @@ import {
   FOREIGN_TAX_CREDIT_2026,
   FORM_8606_2026,
 } from './tier3.js';
+import { SOCIAL_SECURITY_2026 } from './tier4.js';
 
 export const RULESET_2026: TaxYearRuleset = {
   taxYear: 2026,
@@ -52,6 +53,7 @@ export const RULESET_2026: TaxYearRuleset = {
   foreignTaxCredit: FOREIGN_TAX_CREDIT_2026,
   fatcaForm8938: FATCA_FORM_8938_2026,
   form8606: FORM_8606_2026,
+  socialSecurity: SOCIAL_SECURITY_2026,
   capabilityManifest: CAPABILITY_MANIFEST_2026,
 };
 
@@ -62,4 +64,5 @@ export * from './payroll-and-gates.js';
 export * from './tier1.js';
 export * from './tier2.js';
 export * from './tier3.js';
+export * from './tier4.js';
 export * from './capabilities.js';

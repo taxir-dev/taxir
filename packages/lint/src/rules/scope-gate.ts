@@ -164,6 +164,10 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'SCH_F',
       'SCH_H',
       'SCH_K1',
+      'F8880',
+      'F4797',
+      'F8283',
+      'F3800',
     ],
     authorityRef: form1040Authority(
       TAX_YEAR,
@@ -190,14 +194,18 @@ export function deriveTier0IncomeDollars(
       addDollars(f1040.line1zTotalWages, subDollars(schCNetDollars, halfSeDollars))
     );
     const capGainNetDollars = maxDollars(ZERO_DOLLARS, f1040.line7aCapitalGainDistributions);
+    const taxableSsDollars = f1040.line6bTaxableSocialSecurity ?? ZERO_DOLLARS;
     const netUnearnedIncomeDollars = addDollars(
       f1040.line2bTaxableInterest,
       f1040.line3bOrdinaryDividends,
-      capGainNetDollars
+      capGainNetDollars,
+      taxableSsDollars
     );
     const eitcInvestmentIncomeDollars = addDollars(
       f1040.line2aTaxExemptInterest,
-      netUnearnedIncomeDollars
+      f1040.line2bTaxableInterest,
+      f1040.line3bOrdinaryDividends,
+      capGainNetDollars
     );
     return {
       earnedIncomeDollars,
@@ -289,12 +297,71 @@ export function deriveTier0IncomeDollars(
   const taxableInterestDollars = roundCentsToDollars(taxableInterestCents);
   const ordinaryDividendsDollars = roundCentsToDollars(ordinaryDividendsCents);
   const capGainDistributionsDollars = roundCentsToDollars(capGainDistributionsCents);
-  const netUnearnedIncomeDollars = addDollars(
+  const baseInvestmentIncomeDollars = addDollars(
     taxableInterestDollars,
     ordinaryDividendsDollars,
     capGainDistributionsDollars
   );
-  const eitcInvestmentIncomeDollars = addDollars(taxExemptInterestDollars, netUnearnedIncomeDollars);
+  const eitcInvestmentIncomeDollars = addDollars(
+    taxExemptInterestDollars,
+    baseInvestmentIncomeDollars
+  );
+
+  // Estimate IRC § 86 taxable Social Security benefits when `computed` is absent
+  let taxableSsDollars = ZERO_DOLLARS;
+  if (input.income.ssa1099.length > 0) {
+    let ssNetBig = 0n;
+    for (const slip of input.income.ssa1099) {
+      ssNetBig += BigInt(slip.box5NetBenefitsCents);
+    }
+    const ssNetDollars =
+      ssNetBig > 0n ? wholeDollarsFromBigInt(roundRationalHalfUp(ssNetBig, 100n)) : ZERO_DOLLARS;
+    if (ssNetDollars > 0) {
+      const ssRules = ruleset.socialSecurity;
+      const tier1Rate = BigInt(ssRules.tier1RateBps.value);
+      const tier2Rate = BigInt(ssRules.tier2RateBps.value);
+      const halfSs = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(ssNetDollars) * tier1Rate, 10_000n));
+      const provBig =
+        BigInt(halfSs) +
+        BigInt(w2EarnedIncomeDollars) +
+        BigInt(scheduleCDollars) +
+        BigInt(taxableRetirementDollars) +
+        BigInt(baseInvestmentIncomeDollars) +
+        BigInt(taxExemptInterestDollars);
+      const provDollars = provBig > 0n ? wholeDollarsFromBigInt(provBig) : ZERO_DOLLARS;
+      if (provDollars > 0) {
+        const cap85 = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(ssNetDollars) * tier2Rate, 10_000n));
+        const mfsApart = Boolean(
+          input.header.mfsLivedApartAllYearInd ?? input.passiveActivity?.mfsLivedApartAllYearInd
+        );
+        if (input.header.filingStatus === 'MFS' && !mfsApart) {
+          const line15 = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(provDollars) * tier2Rate, 10_000n));
+          taxableSsDollars = line15 < cap85 ? line15 : cap85;
+        } else {
+          const base =
+            input.header.filingStatus === 'MFJ'
+              ? ssRules.baseAmountMfjDollars.value
+              : ssRules.baseAmountSingleOrHohOrQssOrMfsApartDollars.value;
+          const gap =
+            input.header.filingStatus === 'MFJ'
+              ? ssRules.tier2GapMfjDollars.value
+              : ssRules.tier2GapSingleOrHohOrQssOrMfsApartDollars.value;
+          const l9 = maxDollars(ZERO_DOLLARS, subDollars(provDollars, base));
+          if (l9 > 0) {
+            const l11 = maxDollars(ZERO_DOLLARS, subDollars(l9, gap));
+            const l12 = l9 < gap ? l9 : gap;
+            const l13 = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(l12) * tier1Rate, 10_000n));
+            const l14 = halfSs < l13 ? halfSs : l13;
+            const l15 = wholeDollarsFromBigInt(roundRationalHalfUp(BigInt(l11) * tier2Rate, 10_000n));
+            const l16 = addDollars(l14, l15);
+            taxableSsDollars = l16 < cap85 ? l16 : cap85;
+          }
+        }
+      }
+    }
+  }
+
+  const netUnearnedIncomeDollars = addDollars(baseInvestmentIncomeDollars, taxableSsDollars);
   const agiDollars = maxDollars(
     ZERO_DOLLARS,
     addDollars(
@@ -708,6 +775,18 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasForm8863EducationCredits', forms: ['F8863'] },
   { key: 'hasForm2441ChildCareCredit', forms: ['F2441'] },
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
+  { key: 'hasStudentLoanInterest1098E', forms: ['SCH_1'] },
+  { key: 'hasUnemployment1099G', forms: ['SCH_1'] },
+  { key: 'hasEducatorExpenses', forms: ['SCH_1'] },
+  { key: 'hasDeductibleTraditionalIra', forms: ['SCH_1'] },
+  { key: 'hasStateTaxRefund1099G', forms: ['SCH_1'] },
+  { key: 'hasGamblingW2G', forms: ['SCH_1'] },
+  { key: 'hasOtherIncomeSch1Line8z', forms: ['SCH_1'] },
+  { key: 'claimsSaversCredit8880', forms: ['F8880'] },
+  { key: 'hasForm4797BusinessPropertySale', forms: ['F4797'] },
+  { key: 'hasNoncashCharityOver500Form8283', forms: ['F8283'] },
+  { key: 'hasForm3800GeneralBusinessCredit', forms: ['F3800'] },
+  { key: 'hasSocialSecurityLumpSumElection', forms: ['F1040'] },
 ];
 
 /** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 4 triggers and box gates. */
@@ -722,6 +801,13 @@ export function checkUnsupportedComplexFormsGate(
     if (slip.box10DependentCareBenefitsCents > 0) {
       pointers.push(`/income/w2/${w2Idx}/box10DependentCareBenefitsCents`);
       blockedForms.push('F2441');
+    }
+  });
+
+  input.income.ssa1099.forEach((slip, idx) => {
+    if (slip.electsLumpSumPriorYearInd === true) {
+      pointers.push(`/income/ssa1099/${idx}/electsLumpSumPriorYearInd`);
+      blockedForms.push('F1040');
     }
   });
 

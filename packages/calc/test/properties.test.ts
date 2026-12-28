@@ -105,9 +105,13 @@ describe('Property-based statutory invariants (fast-check)', () => {
         const ruleset = getRuleset(computed.taxYear);
 
         expect(f.line1zTotalWages).toBe(f.line1aWages);
-        expect(f.line1zTotalWages + f.line2bTaxableInterest + f.line3bOrdinaryDividends + f.line7aCapitalGainDistributions).toBe(
-          f.line9TotalIncome
-        );
+        expect(
+          f.line1zTotalWages +
+            f.line2bTaxableInterest +
+            f.line3bOrdinaryDividends +
+            (f.line6bTaxableSocialSecurity ?? 0) +
+            f.line7aCapitalGainDistributions
+        ).toBe(f.line9TotalIncome);
         expect(f.line9TotalIncome - f.line10AdjustmentsToIncome).toBe(f.line11AdjustedGrossIncome);
         expect(
           f.line12eStandardDeduction +

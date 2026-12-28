@@ -7,6 +7,7 @@ import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
 import { F3922_BOX_CATALOG, getForm3922BoxCatalog } from './f3922.js';
 import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
+import { SSA_1099_BOX_CATALOG, getSsa1099BoxCatalog } from './ssa-1099.js';
 import { getW2BoxCatalog, W2_BOX_CATALOG } from './w2.js';
 
 export { W2_BOX_CATALOG, getW2BoxCatalog } from './w2.js';
@@ -17,6 +18,11 @@ export {
   get1099RBoxCatalog,
   type Form1099RBoxCatalogEntry,
 } from './f1099-r.js';
+export {
+  SSA_1099_BOX_CATALOG,
+  getSsa1099BoxCatalog,
+  type Ssa1099BoxCatalogEntry,
+} from './ssa-1099.js';
 export {
   F1098_BOX_CATALOG,
   getForm1098BoxCatalog,
@@ -54,6 +60,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...get1099IntBoxCatalog(taxYear),
     ...get1099DivBoxCatalog(taxYear),
     ...get1099RBoxCatalog(taxYear),
+    ...getSsa1099BoxCatalog(taxYear),
     ...getForm1098BoxCatalog(taxYear),
     ...get1099BBoxCatalog(taxYear),
     ...getForm3922BoxCatalog(taxYear),
@@ -79,6 +86,9 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
 /** Default TY 2026 Tier 2 box catalog for Schedule E rentals & Form 8582 PAL. */
 export const TIER2_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SCHEDULE_E_BOX_CATALOG];
 
+/** Default TY 2026 Tier 4 box catalog for SSA-1099 / RRB-1099 Social Security benefits. */
+export const TIER4_BOX_CATALOG: readonly BoxCatalogEntry[] = [...SSA_1099_BOX_CATALOG];
+
 /** Returns catalog entries for a single information return or itemized receipt type. */
 export function getBoxesForDocument(
   docType: BoxCatalogDocType,
@@ -93,6 +103,8 @@ export function getBoxesForDocument(
       return get1099DivBoxCatalog(taxYear);
     case '1099_R':
       return get1099RBoxCatalog(taxYear);
+    case 'SSA_1099':
+      return getSsa1099BoxCatalog(taxYear);
     case '1098':
     case 'CHARITABLE_RECEIPT':
     case 'PAYMENT_RECORD':

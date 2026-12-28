@@ -4,6 +4,7 @@ export * from './w2.js';
 export * from './interest1099.js';
 export * from './dividends1099.js';
 export * from './retirement1099r.js';
+export * from './social-security.js';
 export * from './schedule-c.js';
 export * from './capital-assets.js';
 export * from './espp.js';

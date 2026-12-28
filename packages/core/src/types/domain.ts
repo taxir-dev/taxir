@@ -89,6 +89,10 @@ export const FORM_IDS = [
   'SCH_F',
   'SCH_H',
   'SCH_K1',
+  'F8880',
+  'F4797',
+  'F8283',
+  'F3800',
   'FINCEN_114',
 ] as const;
 

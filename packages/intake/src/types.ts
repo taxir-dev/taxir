@@ -28,6 +28,7 @@ export type SourceDocumentType =
   | '1099_NEC'
   | '1099_MISC'
   | '1099_R'
+  | 'SSA_1099'
   | '1098'
   | '1098_SA'
   | '5498_SA'
@@ -167,6 +168,20 @@ export interface IntakeSignals {
   readonly hasExistingPreTaxTradIraBalance?: boolean;
   readonly approximateIraContributionUsd?: number;
   readonly age50OrOlderInd?: boolean;
+  // Wave 0 closed-world silent-gap triggers & Wave 1 Social Security (SSA-1099 / Lines 6a–6b)
+  readonly hasSocialSecurityBenefits?: boolean;
+  readonly electsSocialSecurityLumpSumPriorYear?: boolean;
+  readonly hasStudentLoanInterest1098E?: boolean;
+  readonly hasUnemployment1099G?: boolean;
+  readonly hasEducatorExpenses?: boolean;
+  readonly hasDeductibleTraditionalIra?: boolean;
+  readonly hasStateTaxRefund1099G?: boolean;
+  readonly hasGamblingW2G?: boolean;
+  readonly hasOtherIncomeSch1Line8z?: boolean;
+  readonly claimsSaversCredit8880?: boolean;
+  readonly hasForm4797BusinessPropertySale?: boolean;
+  readonly hasNoncashCharityOver500Form8283?: boolean;
+  readonly hasForm3800GeneralBusinessCredit?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */
@@ -232,6 +247,7 @@ export type BoxCatalogDocType =
   | '1099_INT'
   | '1099_DIV'
   | '1099_R'
+  | 'SSA_1099'
   | '1098'
   | '1099_B'
   | 'FORM_3922'

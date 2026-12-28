@@ -87,5 +87,8 @@ export const AssetRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'AssetR
 /** Opaque `f1099r_ref` identifier schema. */
 export const F1099RRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1099RRef'>();
 
+/** Opaque `ssa1099_ref` identifier schema. */
+export const Ssa1099RefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Ssa1099Ref'>();
+
 /** Opaque `line8b_lender_ref` identifier schema. */
 export const Line8bLenderRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Line8bLenderRef'>();

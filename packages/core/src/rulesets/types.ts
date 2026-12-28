@@ -258,6 +258,17 @@ export interface EsppRules {
   readonly schedule1Line8kAuthority: AuthorityRef;
 }
 
+/** IRC § 86 / Form 1040 Lines 6a–6b Social Security Benefits Worksheet parameters. */
+export interface SocialSecurityRules {
+  readonly baseAmountSingleOrHohOrQssOrMfsApartDollars: AuthoritativeValue<WholeDollars>;
+  readonly baseAmountMfjDollars: AuthoritativeValue<WholeDollars>;
+  readonly baseAmountMfsLivedTogetherDollars: AuthoritativeValue<WholeDollars>;
+  readonly tier2GapSingleOrHohOrQssOrMfsApartDollars: AuthoritativeValue<WholeDollars>;
+  readonly tier2GapMfjDollars: AuthoritativeValue<WholeDollars>;
+  readonly tier1RateBps: AuthoritativeValue<RateBps>;
+  readonly tier2RateBps: AuthoritativeValue<RateBps>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -284,5 +295,6 @@ export interface TaxYearRuleset {
   readonly foreignTaxCredit: ForeignTaxCreditRules;
   readonly fatcaForm8938: FatcaForm8938Rules;
   readonly form8606: Form8606Rules;
+  readonly socialSecurity: SocialSecurityRules;
   readonly capabilityManifest: CapabilityManifest;
 }

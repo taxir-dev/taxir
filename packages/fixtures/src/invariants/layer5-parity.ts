@@ -141,6 +141,7 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/header/spouseHasValidWorkSsnInd': calcEntry('Gates OBBBA Schedule 8812 CTC/ACTC MFJ spouse work-SSN eligibility'),
   '/header/residencyStatus': lintEntry('Triggers ERR_1040NR_OR_DUAL_STATUS for NRA / DUAL_STATUS'),
   '/header/residesAbroadInd': lintEntry('Flags foreign residence scope checks (Form 2555 / Form 8938)'),
+  '/header/mfsLivedApartAllYearInd': calcEntry('Determines IRC § 86 Social Security base amount ($25k vs $0) and MFS Form 8582 special allowance'),
 
   // Income -> W-2
   '/income/w2/*/w2_ref': metaEntry('Opaque canonicalization and RFC 6901 provenance anchor'),
@@ -256,6 +257,26 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/scopeTriggers/hasForm8863EducationCredits': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 8863)'),
   '/scopeTriggers/hasForm2441ChildCareCredit': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 2441)'),
   '/scopeTriggers/hasScheduleFOrH': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule F / H)'),
+  '/scopeTriggers/hasStudentLoanInterest1098E': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 21 Student Loan Interest)'),
+  '/scopeTriggers/hasUnemployment1099G': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 7 Unemployment 1099-G)'),
+  '/scopeTriggers/hasEducatorExpenses': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 11 Educator Expenses)'),
+  '/scopeTriggers/hasDeductibleTraditionalIra': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 20 Deductible Traditional IRA)'),
+  '/scopeTriggers/hasStateTaxRefund1099G': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 1 State/Local Tax Refund 1099-G)'),
+  '/scopeTriggers/hasGamblingW2G': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 8b Gambling W-2G)'),
+  '/scopeTriggers/hasOtherIncomeSch1Line8z': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Schedule 1 Line 8z Other Income)'),
+  '/scopeTriggers/claimsSaversCredit8880': lintEntry("Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 8880 Saver's Credit)"),
+  '/scopeTriggers/hasForm4797BusinessPropertySale': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 4797 Sales of Business Property)'),
+  '/scopeTriggers/hasNoncashCharityOver500Form8283': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 8283 Noncash Charity > $500)'),
+  '/scopeTriggers/hasForm3800GeneralBusinessCredit': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 3800 General Business Credit)'),
+  '/scopeTriggers/hasSocialSecurityLumpSumElection': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Pub. 915 Social Security Lump-Sum Election)'),
+
+  // Wave 1: Social Security Benefits (SSA-1099 / RRB-1099)
+  '/income/ssa1099/*/ssa1099_ref': metaEntry('Opaque SSA-1099 / RRB-1099 statement anchor for canonicalization & provenance'),
+  '/income/ssa1099/*/owner': metaEntry('Benefit recipient owner role on joint returns'),
+  '/income/ssa1099/*/benefitSource': metaEntry('Social Security (SSA_1099) vs Tier 1 Railroad Retirement (RRB_1099) source tag'),
+  '/income/ssa1099/*/box5NetBenefitsCents': calcEntry('Aggregated onto Form 1040 Line 6a and IRC § 86 worksheet for Line 6b'),
+  '/income/ssa1099/*/box6FedTaxWithheldCents': calcEntry('Aggregated onto Form 1040 Line 25b federal tax withheld'),
+  '/income/ssa1099/*/electsLumpSumPriorYearInd': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM for Pub. 915 lump-sum prior-year election'),
 
   // Dependents (Schedule 8812)
   '/dependents/*/dep_ref': metaEntry('Opaque dependent anchor for canonicalization & external hydration'),

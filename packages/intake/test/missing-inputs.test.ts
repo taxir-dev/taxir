@@ -274,4 +274,52 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     }
     expect(Array.from(seen).sort()).toEqual([...HARD_STOP_LINT_CODES].sort());
   });
+
+  it('reports missing SSA-1099 fields, MFS lived-apart flag, and Wave 0/lump-sum hard blocks', () => {
+    const missingSs = getMissingInputs({
+      header: { filingStatus: 'MFS', taxpayerAgeBand: '65_or_older' },
+      income: { ssa1099: [{}] },
+    });
+    const missingPointers = missingSs.missingInputs.map((m) => m.pointer);
+    expect(missingPointers).toContain('/income/ssa1099/0/ssa1099_ref');
+    expect(missingPointers).toContain('/income/ssa1099/0/box5NetBenefitsCents');
+    expect(missingPointers).toContain('/header/mfsLivedApartAllYearInd');
+
+    const lumpSum = getMissingInputs({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older' },
+      income: {
+        ssa1099: [
+          {
+            ssa1099_ref: 'ssa_1',
+            box5NetBenefitsCents: 2_000_000,
+            electsLumpSumPriorYearInd: true,
+          },
+        ],
+      },
+    });
+    expect(lumpSum.activeBlockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+
+    for (const key of [
+      'hasStudentLoanInterest1098E',
+      'hasUnemployment1099G',
+      'hasEducatorExpenses',
+      'hasDeductibleTraditionalIra',
+      'hasStateTaxRefund1099G',
+      'hasGamblingW2G',
+      'hasOtherIncomeSch1Line8z',
+      'claimsSaversCredit8880',
+      'hasForm4797BusinessPropertySale',
+      'hasNoncashCharityOver500Form8283',
+      'hasForm3800GeneralBusinessCredit',
+      'hasSocialSecurityLumpSumElection',
+    ] as const) {
+      const plan = getMissingInputs({
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+        scopeTriggers: { [key]: true },
+      });
+      expect(plan.activeBlockedCodes, `Expected ${key} to block`).toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+    }
+  });
 });

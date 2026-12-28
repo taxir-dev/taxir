@@ -271,10 +271,7 @@ export function checkForm6251SaltDrivenAmtApplied(
     const snapshot = getSnapshot();
     const resolvedAgiDollars = context?.agiDollars ?? snapshot.agiDollars;
     const resolvedForm2555 = context?.form2555 ?? snapshot.form2555;
-    const line9FromSnapshot = addDollars(
-      snapshot.pass1.totalIncomeBeforeScheduleEDollars,
-      snapshot.netScheduleELine5Dollars
-    );
+    const line9FromSnapshot = snapshot.line9TotalIncomeDollars;
     const worldwideGrossIncomeDollars = maxDollars(
       ZERO_DOLLARS,
       addDollars(line9FromSnapshot, computeForm2555Line45ExclusionDollars(resolvedForm2555))
@@ -340,10 +337,7 @@ export function checkForm6251SaltDrivenAmtApplied(
   // so reconstructing AGI adds (Line 14 - Senior Deduction) to avoid double-counting Senior Deduction.
   const snapshot = getSnapshot();
   const resolvedForm2555 = context?.form2555 ?? snapshot.form2555;
-  const line9FromSnapshot = addDollars(
-    snapshot.pass1.totalIncomeBeforeScheduleEDollars,
-    snapshot.netScheduleELine5Dollars
-  );
+  const line9FromSnapshot = snapshot.line9TotalIncomeDollars;
   const worldwideGrossIncomeDollars = maxDollars(
     ZERO_DOLLARS,
     addDollars(line9FromSnapshot, computeForm2555Line45ExclusionDollars(resolvedForm2555))

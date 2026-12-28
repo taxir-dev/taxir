@@ -23,6 +23,7 @@ import {
   type TaxIRReturnInputRaw,
   type TaxYear,
 } from '@taxir/core';
+import { calculateReturn } from '@taxir/calc';
 import { lintReturn, SCOPE_GATE_CATALOG } from '../src/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1027,5 +1028,145 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     expect(
       pabInterest.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds
     ).toContain('F4952');
+  });
+
+  it('hard-blocks all 12 Wave 0 scopeTriggers and ssa1099 lump-sum elections with ERR_UNSUPPORTED_COMPLEX_FORM', () => {
+    const wave0Triggers = [
+      'hasStudentLoanInterest1098E',
+      'hasUnemployment1099G',
+      'hasEducatorExpenses',
+      'hasDeductibleTraditionalIra',
+      'hasStateTaxRefund1099G',
+      'hasGamblingW2G',
+      'hasOtherIncomeSch1Line8z',
+      'claimsSaversCredit8880',
+      'hasForm4797BusinessPropertySale',
+      'hasNoncashCharityOver500Form8283',
+      'hasForm3800GeneralBusinessCredit',
+      'hasSocialSecurityLumpSumElection',
+    ] as const;
+
+    for (const key of wave0Triggers) {
+      const report = lintReturn(
+        makeCleanReturn({
+          scopeTriggers: { [key]: true },
+        })
+      );
+      expect(report.hardBlocked, `Expected ${key} to hard-block`).toBe(true);
+      expect(report.blockedCodes, `Expected ${key} in blockedCodes`).toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+      const finding = report.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
+      expect(finding?.pointers).toContain(`/scopeTriggers/${key}`);
+    }
+
+    const lumpSum = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [],
+          ssa1099: [
+            {
+              ssa1099_ref: 'ssa_lse',
+              box5NetBenefitsCents: cents(2_000_000),
+              electsLumpSumPriorYearInd: true,
+            },
+          ],
+        },
+      })
+    );
+    expect(lumpSum.hardBlocked).toBe(true);
+    expect(lumpSum.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    expect(
+      lumpSum.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.pointers
+    ).toContain('/income/ssa1099/0/electsLumpSumPriorYearInd');
+  });
+
+  it('includes taxable Social Security in Kiddie Tax & AGI (not earned/EITC investment income) and skips private payer-TIN warning on Box 6', () => {
+    // Kiddie Tax triggered solely by taxable Social Security exceeding threshold
+    const kiddieSs = lintReturn(
+      makeCleanReturn({
+        header: {
+          filingStatus: 'SINGLE',
+          taxpayerAgeBand: 'under_19',
+          hasLivingParent: true,
+        },
+        income: {
+          w2: [],
+          ssa1099: [
+            {
+              ssa1099_ref: 'ssa_child',
+              box5NetBenefitsCents: cents(3_000_000),
+            },
+          ],
+          interest1099: [
+            {
+              payer_ref: payerRef('bank_1'),
+              box1InterestIncomeCents: cents(3_000_000), // pushes taxable SS to $25,500
+            },
+          ],
+        },
+      })
+    );
+    expect(kiddieSs.blockedCodes).toContain('ERR_KIDDIE_TAX_UNSUPPORTED');
+
+    // Social Security alone has zero earned income -> must NOT trigger EITC, and Box 6 withholding must NOT trigger payer-TIN warning
+    const ssOnly = lintReturn(
+      makeCleanReturn({
+        header: {
+          filingStatus: 'SINGLE',
+          taxpayerAgeBand: '65_or_older',
+        },
+        income: {
+          w2: [],
+          ssa1099: [
+            {
+              ssa1099_ref: 'ssa_ret',
+              box5NetBenefitsCents: cents(2_000_000),
+              box6FedTaxWithheldCents: cents(200_000),
+            },
+          ],
+        },
+      })
+    );
+    expect(ssOnly.blockedCodes).not.toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
+    expect(
+      ssOnly.findings.some((f) => f.code === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED')
+    ).toBe(false);
+
+    // Standalone lintReturn(input) matches lintReturn(input, calculateReturn(input)) on a 65+ retiree
+    // combining 1099-R + SSA-1099 where taxable SS drives Schedule 1-A Part V Senior Deduction phase-out.
+    const retireeWithPhaseout = makeCleanReturn({
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '65_or_older',
+      },
+      income: {
+        w2: [],
+        retirement1099R: [
+          {
+            f1099r_ref: 'r_1',
+            payer_ref: payerRef('p_1'),
+            box1GrossDistributionCents: cents(6_500_000),
+            box2aTaxableAmountCents: cents(6_500_000),
+            iraSepSimpleInd: true,
+          },
+        ],
+        ssa1099: [
+          {
+            ssa1099_ref: 'ssa_1',
+            box5NetBenefitsCents: cents(4_000_000), // $40k -> $34k taxable -> AGI $99k (> $75k)
+            box6FedTaxWithheldCents: cents(300_000),
+          },
+        ],
+      },
+    });
+    const computedRetiree = calculateReturn(retireeWithPhaseout);
+    expect(computedRetiree.forms.schedule1APartV.allowableSeniorDeductionDollars).toBe(4_560);
+    const standalone = lintReturn(retireeWithPhaseout);
+    const withComputed = lintReturn(retireeWithPhaseout, computedRetiree);
+    expect(standalone.blockedCodes).toEqual(withComputed.blockedCodes);
+    expect(standalone.findings.map((f) => f.code)).toEqual(withComputed.findings.map((f) => f.code));
+    expect(standalone.findings.some((f) => f.code === 'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED')).toBe(false);
   });
 });

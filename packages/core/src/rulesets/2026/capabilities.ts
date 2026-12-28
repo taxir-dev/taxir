@@ -31,7 +31,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
   taxYear: 2026,
   schemaVersion: SCHEMA_VERSION,
   forms: {
-    F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, Std Ded, Draft Line 12f)'),
+    F1040: entry('F1040', 'SUPPORTED', 0, 'Core Form 1040 (W-2, 1099-INT/DIV, SSA-1099 Lines 6a/6b, Std Ded, Draft Line 12f)'),
     SCH_B: entry('SCH_B', 'SUPPORTED', 0, 'Interest & ordinary dividends > $1,500 and Part III flags'),
     SCH_1: entry('SCH_1', 'SUPPORTED', 1, 'Additional income (Sch C, Sch E Part I/Line 5, Form 2555 Line 8d exclusion, HSA dist, Line 8k stock options / ESPP) and adjustments (HSA, 1/2 SE, SEP, SEHI, early withdrawal penalty, Form 2555 Line 24j housing deduction)'),
     SCH_1A: entry('SCH_1A', 'HARD_BLOCK', 1, 'Part V Senior Deduction supported in Tier 1; Parts II–IV (Tips TP/TTOC, Overtime TT, Auto Interest) gated until Tier 4', 'ERR_OBBBA_SCH1A_UNSUPPORTED'),
@@ -100,6 +100,10 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     SCH_F: entry('SCH_F', 'HARD_BLOCK', 4, 'Profit or loss from farming (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_H: entry('SCH_H', 'HARD_BLOCK', 4, 'Household employment taxes (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_K1: entry('SCH_K1', 'HARD_BLOCK', 4, 'Partner / S-Corp / Estate K-1 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F8880: entry('F8880', 'HARD_BLOCK', 4, "Saver's Credit / Retirement Savings Contributions Credit (out of scope)", 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F4797: entry('F4797', 'HARD_BLOCK', 4, 'Sales of business property (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F8283: entry('F8283', 'HARD_BLOCK', 4, 'Noncash charitable contributions > $500 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F3800: entry('F3800', 'HARD_BLOCK', 4, 'General business credit (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     FINCEN_114: entry('FINCEN_114', 'WARNING_ONLY', 0, 'FBAR advisory when foreign accounts exceed $10,000', 'WARN_FBAR_REQUIRED'),
   },
 };

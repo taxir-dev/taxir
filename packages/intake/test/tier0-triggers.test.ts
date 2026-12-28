@@ -287,4 +287,46 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
 
     expect(() => assessIntake({}, 2024 as 2025)).toThrow(RangeError);
   });
+
+  it('requires SSA_1099 for Social Security benefits and blocks Wave 0 and lump-sum signals with ERR_UNSUPPORTED_COMPLEX_FORM', () => {
+    const ssOk = assessIntake({ hasSocialSecurityBenefits: true, ageBand: '65_or_older' });
+    expect(ssOk.supported).toBe(true);
+    expect(ssOk.requiredDocuments.some((d) => d.docType === 'SSA_1099' && d.required)).toBe(true);
+
+    const lumpSum = assessIntake({
+      hasSocialSecurityBenefits: true,
+      electsSocialSecurityLumpSumPriorYear: true,
+    });
+    expect(lumpSum.supported).toBe(false);
+    expect(
+      lumpSum.blockedForms.some(
+        (b) => b.formId === 'F1040' && b.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM'
+      )
+    ).toBe(true);
+
+    const wave0Cases = [
+      [{ hasStudentLoanInterest1098E: true }, 'SCH_1'],
+      [{ hasUnemployment1099G: true }, 'SCH_1'],
+      [{ hasEducatorExpenses: true }, 'SCH_1'],
+      [{ hasDeductibleTraditionalIra: true }, 'SCH_1'],
+      [{ hasStateTaxRefund1099G: true }, 'SCH_1'],
+      [{ hasGamblingW2G: true }, 'SCH_1'],
+      [{ hasOtherIncomeSch1Line8z: true }, 'SCH_1'],
+      [{ claimsSaversCredit8880: true }, 'F8880'],
+      [{ hasForm4797BusinessPropertySale: true }, 'F4797'],
+      [{ hasNoncashCharityOver500Form8283: true }, 'F8283'],
+      [{ hasForm3800GeneralBusinessCredit: true }, 'F3800'],
+    ] as const;
+
+    for (const [signals, expectedFormId] of wave0Cases) {
+      const res = assessIntake(signals);
+      expect(res.supported).toBe(false);
+      expect(
+        res.blockedForms.some(
+          (b) => b.formId === expectedFormId && b.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM'
+        ),
+        `Expected ${JSON.stringify(signals)} to block ${expectedFormId}`
+      ).toBe(true);
+    }
+  });
 });

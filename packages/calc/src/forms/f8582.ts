@@ -98,7 +98,9 @@ export function computeForm8582Tier2(
   const passiveRules = ruleset.passiveRental;
   const f8582Auth = ruleset.capabilityManifest.forms.F8582.authority;
   const filingStatus = input.header.filingStatus;
-  const mfsLivedApartAllYearInd = Boolean(input.passiveActivity?.mfsLivedApartAllYearInd);
+  const mfsLivedApartAllYearInd = Boolean(
+    input.header.mfsLivedApartAllYearInd ?? input.passiveActivity?.mfsLivedApartAllYearInd
+  );
 
   // Partition Schedule E properties into passive active-rental (Lines 1a-1c), passive other (Lines 3a-3c),
   // and non-passive (ROYALTIES, RE Pro under IRC § 469(c)(7), positive SELF_RENTAL under Reg. § 1.469-2(f)(6)).

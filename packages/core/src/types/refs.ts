@@ -36,6 +36,9 @@ export type AssetRef = Brand<string, 'AssetRef'>;
 /** Opaque identifier uniquely referencing a Form 1099-R distribution slip. */
 export type F1099RRef = Brand<string, 'F1099RRef'>;
 
+/** Opaque identifier uniquely referencing a Form SSA-1099 / RRB-1099 benefit statement. */
+export type Ssa1099Ref = Brand<string, 'Ssa1099Ref'>;
+
 /** Opaque identifier referencing an individual Schedule A Line 8b seller-financed mortgage lender. */
 export type Line8bLenderRef = Brand<string, 'Line8bLenderRef'>;
 
@@ -51,6 +54,7 @@ export type OpaqueRef =
   | DepRef
   | AssetRef
   | F1099RRef
+  | Ssa1099Ref
   | Line8bLenderRef;
 
 /**
@@ -60,6 +64,7 @@ export type OpaqueRef =
 export const CANONICAL_REF_KEYS = [
   'w2_ref',
   'f1099r_ref',
+  'ssa1099_ref',
   'lot_ref',
   'espp_ref',
   'biz_ref',
@@ -133,6 +138,11 @@ export function assetRef(value: string): AssetRef {
 /** Validates and brands an `F1099RRef`. */
 export function f1099rRef(value: string): F1099RRef {
   return makeRef<F1099RRef>(value, 'f1099r_ref');
+}
+
+/** Validates and brands an `Ssa1099Ref`. */
+export function ssa1099Ref(value: string): Ssa1099Ref {
+  return makeRef<Ssa1099Ref>(value, 'ssa1099_ref');
 }
 
 /** Validates and brands a `Line8bLenderRef`. */

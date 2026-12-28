@@ -20,6 +20,7 @@ import {
   F1099_INT_BOX_CATALOG,
   F1099_R_BOX_CATALOG,
   F3922_BOX_CATALOG,
+  SSA_1099_BOX_CATALOG,
   getBoxByPointerPattern,
   getBoxCatalog,
   getBoxesForDocument,
@@ -198,6 +199,40 @@ describe('Tier 0 authoritative box catalog', () => {
         ids.add(entry.id);
         expect(entry.authorityRef.effectiveTaxYear).toBe(year);
         expect(manifest.sources[entry.authorityRef.sourceId]).toBeDefined();
+      }
+    }
+  });
+
+  it('maps 100% of SSA-1099 / RRB-1099 leaf fields and resolves pointers via resolveJsonPointer', () => {
+    const jsonSchema = buildTaxIRInputJsonSchema() as Record<string, unknown>;
+    const rootProps = jsonSchema.properties as Record<string, Record<string, unknown>>;
+    const incomeProps = rootProps.income!.properties as Record<string, Record<string, unknown>>;
+
+    const expectedSsaPointers: string[] = [];
+    collectLeafPointersFromSchema(incomeProps.ssa1099!, '/income/ssa1099', expectedSsaPointers);
+    expect(SSA_1099_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(
+      expectedSsaPointers.sort()
+    );
+    expect(getBoxesForDocument('SSA_1099')).toHaveLength(SSA_1099_BOX_CATALOG.length);
+
+    const sampleReturn = TaxIRReturnInputSchema.parse({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older' },
+      income: {
+        ssa1099: [
+          {
+            ssa1099_ref: 'ssa_1',
+            box5NetBenefitsCents: cents(2_000_000),
+            box6FedTaxWithheldCents: cents(200_000),
+          },
+        ],
+      },
+    });
+    for (const entry of SSA_1099_BOX_CATALOG) {
+      const concrete = entry.pointerPattern.replace('{i}', '0');
+      const resolved = resolveJsonPointer(sampleReturn, concrete);
+      expect(resolved.ok, `Expected ${concrete} to resolve`).toBe(true);
+      if (resolved.ok) {
+        expect(resolved.isLeaf).toBe(true);
       }
     }
   });

@@ -105,3 +105,15 @@ export interface ComputedForm8606Tier3 {
   readonly totalTaxableIraAdditionDollars: WholeDollars;
   readonly totalEndingBasisCarryforwardDollars: WholeDollars;
 }
+
+/** Computed Form 1040 Lines 6a/6b Social Security Benefits Worksheet summary (IRC § 86). */
+export interface ComputedSocialSecuritySummary {
+  readonly hasBenefits: boolean;
+  readonly line6aNetBenefitsDollars: WholeDollars;
+  readonly line6bTaxableBenefitsDollars: WholeDollars;
+  readonly provisionalIncomeDollars: WholeDollars;
+  readonly baseAmountDollars: WholeDollars;
+  readonly additionalBaseAmountDollars: WholeDollars;
+  readonly mfsLivedWithSpouseApplied: boolean;
+  readonly withholdingBox6Dollars: WholeDollars;
+}

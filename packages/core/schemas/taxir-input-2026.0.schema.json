@@ -111,6 +111,9 @@
         "residesAbroadInd": {
           "default": false,
           "type": "boolean"
+        },
+        "mfsLivedApartAllYearInd": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -191,6 +194,7 @@
         "interest1099": [],
         "dividends1099": [],
         "retirement1099R": [],
+        "ssa1099": [],
         "scheduleC": [],
         "scheduleERentals": [],
         "esppDispositions": []
@@ -659,6 +663,55 @@
               "f1099r_ref",
               "payer_ref",
               "box1GrossDistributionCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "ssa1099": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ssa1099_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "benefitSource": {
+                "default": "SSA_1099",
+                "type": "string",
+                "enum": [
+                  "SSA_1099",
+                  "RRB_1099"
+                ]
+              },
+              "box5NetBenefitsCents": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "box6FedTaxWithheldCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "electsLumpSumPriorYearInd": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ssa1099_ref",
+              "box5NetBenefitsCents"
             ],
             "additionalProperties": false
           }
@@ -2344,6 +2397,54 @@
           "type": "boolean"
         },
         "hasScheduleFOrH": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasStudentLoanInterest1098E": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasUnemployment1099G": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasEducatorExpenses": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasDeductibleTraditionalIra": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasStateTaxRefund1099G": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasGamblingW2G": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasOtherIncomeSch1Line8z": {
+          "default": false,
+          "type": "boolean"
+        },
+        "claimsSaversCredit8880": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm4797BusinessPropertySale": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasNoncashCharityOver500Form8283": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm3800GeneralBusinessCredit": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasSocialSecurityLumpSumElection": {
           "default": false,
           "type": "boolean"
         }

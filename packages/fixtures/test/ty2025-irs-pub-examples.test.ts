@@ -123,6 +123,7 @@ function assertExpectedFormsExact(
       f.line3bOrdinaryDividends +
       f.line4bTaxableIraDistributions +
       f.line5bTaxablePensionsAnnuities +
+      (f.line6bTaxableSocialSecurity ?? 0) +
       f.line7aCapitalGainDistributions +
       f.line8AdditionalIncome,
     `${caseId} Line 9 total income`

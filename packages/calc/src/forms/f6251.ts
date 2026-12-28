@@ -555,8 +555,7 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
           ? maxDollars(
               ZERO_DOLLARS,
               addDollars(
-                snapshot.pass1.totalIncomeBeforeScheduleEDollars,
-                snapshot.netScheduleELine5Dollars,
+                snapshot.line9TotalIncomeDollars,
                 computeForm2555Line45ExclusionDollars(snapshot.form2555)
               )
             )

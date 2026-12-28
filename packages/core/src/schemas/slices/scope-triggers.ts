@@ -50,6 +50,18 @@ export const ScopeTriggersSchema = z
     hasForm8863EducationCredits: z.boolean().default(false),
     hasForm2441ChildCareCredit: z.boolean().default(false),
     hasScheduleFOrH: z.boolean().default(false),
+    hasStudentLoanInterest1098E: z.boolean().default(false),
+    hasUnemployment1099G: z.boolean().default(false),
+    hasEducatorExpenses: z.boolean().default(false),
+    hasDeductibleTraditionalIra: z.boolean().default(false),
+    hasStateTaxRefund1099G: z.boolean().default(false),
+    hasGamblingW2G: z.boolean().default(false),
+    hasOtherIncomeSch1Line8z: z.boolean().default(false),
+    claimsSaversCredit8880: z.boolean().default(false),
+    hasForm4797BusinessPropertySale: z.boolean().default(false),
+    hasNoncashCharityOver500Form8283: z.boolean().default(false),
+    hasForm3800GeneralBusinessCredit: z.boolean().default(false),
+    hasSocialSecurityLumpSumElection: z.boolean().default(false),
   })
   .strict();
 
