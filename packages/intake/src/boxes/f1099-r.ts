@@ -175,7 +175,8 @@ export function get1099RBoxCatalog(
         {
           lintCode: 'ERR_1099R_PENALTY_FORM5329_REQUIRED',
           severity: 'ERROR',
-          condition: 'Non-rollover Box 7 codes 1, J, S, 8, or P require Form 5329 penalty computation',
+          condition:
+            'Non-rollover Box 7 codes 1, J, S, 8, or P require Form 5329 evaluation (Part I supported via /form5329; suppressed per slip when handled by Form 5329)',
           blockedFormIds: ['F5329'],
           triggerCodes: ['1', 'J', 'S', '8', 'P'],
         },

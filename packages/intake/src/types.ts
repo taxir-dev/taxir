@@ -33,6 +33,7 @@ export type SourceDocumentType =
   | 'W2_G'
   | '1098'
   | '1098_E'
+  | '1098_T'
   | '1098_VLI'
   | '1098_SA'
   | '5498_SA'
@@ -82,6 +83,14 @@ export interface IntakeSignals {
   readonly hasActivePficElection?: boolean;
   readonly hasMarketplaceCoverage1095A?: boolean;
   readonly hasForm1095A?: boolean;
+  readonly hasForm8962SharedPolicyAllocation?: boolean;
+  readonly electsForm8962MarriageAltCalc?: boolean;
+  readonly hasForm2441ChildCare?: boolean;
+  readonly hasW2Box10Dcap?: boolean;
+  readonly hasForm1098TEducation?: boolean;
+  readonly claimsEducationCredits8863?: boolean;
+  readonly hasForm5329AdditionalTax?: boolean;
+  readonly hasMissedRmd?: boolean;
   readonly hasScheduleK1OrForeignEntity?: boolean;
   readonly hasScheduleK1?: boolean;
   readonly claimsSelfEmployedTipsOrOvertimeOrAutoInterest?: boolean;
@@ -261,7 +270,9 @@ export type BoxCatalogDocType =
   | 'W2_G'
   | '1098'
   | '1098_E'
+  | '1098_T'
   | '1098_VLI'
+  | '1095_A'
   | '1099_B'
   | 'FORM_3922'
   | 'CHARITABLE_RECEIPT'

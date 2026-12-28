@@ -456,12 +456,11 @@ function referenceTier0LintReturn(
   }
 
   if (
-    triggers?.hasForm1095A ||
-    triggers?.receivedMarketplaceAptc ||
-    triggers?.claimsPremiumTaxCredit
+    triggers?.hasForm8962SharedPolicyAllocation ||
+    triggers?.electsForm8962MarriageAltCalc
   ) {
-    pushHardStop('ERR_ACA_8962_UNSUPPORTED', 'ACA Form 8962 / 1095-A unsupported', [
-      '/scopeTriggers/hasForm1095A',
+    pushHardStop('ERR_ACA_8962_UNSUPPORTED', 'ACA Form 8962 Part IV/V unsupported', [
+      '/scopeTriggers/hasForm8962SharedPolicyAllocation',
     ]);
   }
 
@@ -477,7 +476,6 @@ function referenceTier0LintReturn(
   if (
     triggers?.hasScheduleK1 ||
     triggers?.hasForm4562Depreciation ||
-    triggers?.hasForm5329AdditionalTax ||
     triggers?.hasForm8833TreatyPosition ||
     triggers?.hasForm3921IsoExercise
   ) {
@@ -571,7 +569,7 @@ function referenceAssessIntake(
   if (signals.hasPriorEitcDisallowanceForm8862 || signals.electsCombatPayForEitc) {
     blocked.push({ formId: 'SCH_EIC', lintCode: 'ERR_EIC_ELIGIBLE_UNSUPPORTED' });
   }
-  if (signals.hasMarketplaceCoverage1095A) {
+  if (signals.hasForm8962SharedPolicyAllocation || signals.electsForm8962MarriageAltCalc) {
     blocked.push({ formId: 'F8962', lintCode: 'ERR_ACA_8962_UNSUPPORTED' });
   }
   if (
@@ -710,12 +708,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(451);
+    expect(leaves.length).toBe(534);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(451);
-    expect(report.classifiedCount).toBe(451);
+    expect(report.totalSchemaLeaves).toBe(534);
+    expect(report.classifiedCount).toBe(534);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

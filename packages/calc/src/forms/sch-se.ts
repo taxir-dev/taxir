@@ -64,7 +64,8 @@ export function computeScheduleSETier1(
   input: TaxIRReturnInput,
   ruleset: TaxYearRuleset,
   scheduleC: ComputedScheduleCTier1,
-  record?: AuditTraceRecorder
+  record?: AuditTraceRecorder,
+  sehiPremiumsOverrideDollars?: WholeDollars
 ): ComputedScheduleSETier1 {
   const seRules = ruleset.selfEmployment;
   const oasdiWageBaseDollars = ruleset.payroll.oasdiWageBaseDollars.value;
@@ -142,9 +143,9 @@ export function computeScheduleSETier1(
     halfSeDeductionDollars = addDollars(halfSeDeductionDollars, ownerHalfSe);
   }
 
-  const sehiPremiumsDollars = roundCentsToDollars(
-    input.adjustments?.seHealthInsurancePremiumsCents ?? ZERO_CENTS
-  );
+  const sehiPremiumsDollars =
+    sehiPremiumsOverrideDollars ??
+    roundCentsToDollars(input.adjustments?.seHealthInsurancePremiumsCents ?? ZERO_CENTS);
   const sepExplicitDollars = roundCentsToDollars(
     input.adjustments?.sepSimpleQualifiedPlanContributionCents ?? ZERO_CENTS
   );

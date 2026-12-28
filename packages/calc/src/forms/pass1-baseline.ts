@@ -1,6 +1,7 @@
 import type {
   Computed1099RSummaryTier1,
   ComputedEsppSummaryTier1,
+  ComputedForm2441PartIIIDcap,
   ComputedForm2555Tier3,
   ComputedForm8606Tier3,
   ComputedForm8889Tier1,
@@ -8,6 +9,7 @@ import type {
   ComputedScheduleCTier1,
   ComputedScheduleDTier1,
   ComputedScheduleSETier1,
+  OwnerRole,
   RoundingMode,
   TaxIRReturnInput,
   TaxYearRuleset,
@@ -33,6 +35,11 @@ import {
 } from '../engine/rounding.js';
 import { computeEsppTier1 } from './espp.js';
 import { compute1099RTier1, reconcileIraLine4WithForm8606 } from './f1099-r.js';
+import {
+  type Form2441EarnedIncomeByOwner,
+  computeForm2441EarnedIncomeByOwner,
+  computeForm2441PartIIIDcap,
+} from './f2441.js';
 import { computeForm2555Tier3 } from './f2555.js';
 import { computeForm8606Tier3 } from './f8606.js';
 import { computeForm8889Tier1 } from './f8889.js';
@@ -68,6 +75,7 @@ export interface ComputedPass1Baseline {
   readonly line1aWagesDollars: WholeDollars;
   readonly line1bHouseholdWagesDollars: WholeDollars;
   readonly line1cTipIncomeDollars: WholeDollars;
+  readonly line1eDependentCareBenefitsDollars: WholeDollars;
   readonly line1hOtherEarnedIncomeDollars: WholeDollars;
   readonly line1zTotalWagesDollars: WholeDollars;
   readonly line2aTaxExemptInterestDollars: WholeDollars;
@@ -91,6 +99,8 @@ export interface ComputedPass1Baseline {
   readonly scheduleSE: ComputedScheduleSETier1;
   readonly form8889: ComputedForm8889Tier1;
   readonly form2555: ComputedForm2555Tier3;
+  readonly form2441PartIII: ComputedForm2441PartIIIDcap;
+  readonly form2441EarnedIncomeByOwner: Form2441EarnedIncomeByOwner;
 
   // Schedule 1 pre-Schedule-E lines
   readonly schedule1Line1TaxableRefundsDollars: WholeDollars;
@@ -150,12 +160,6 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     [input.income.otherIncome?.otherEarnedIncomeLine1hCents ?? ZERO_CENTS],
     roundingMode
   ).outputDollars;
-  const line1zTotalWagesDollars = addDollars(
-    line1aWagesDollars,
-    line1bHouseholdWagesDollars,
-    line1cTipIncomeDollars,
-    line1hOtherEarnedIncomeDollars
-  );
 
   // Schedule 1 Part I: Line 1 (1099-G taxable refunds), Line 7 (1099-G unemployment), Line 8b (W-2G + non-W-2G gambling), Line 8z (other)
   const schedule1Line1TaxableRefundsDollars = aggregateCentsForLine(
@@ -272,6 +276,53 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
   const form8889 = computeForm8889Tier1(input, ruleset, record);
   const form2555 = computeForm2555Tier3(input, ruleset, roundingMode, record);
 
+  const scheduleCNetProfitByOwner: Record<OwnerRole, WholeDollars> = {
+    TAXPAYER: ZERO_DOLLARS,
+    SPOUSE: ZERO_DOLLARS,
+  };
+  for (const biz of scheduleC.businesses) {
+    scheduleCNetProfitByOwner[biz.owner] = addDollars(
+      scheduleCNetProfitByOwner[biz.owner],
+      biz.netProfitOrLossDollars
+    );
+  }
+  const form2555ExcludedByOwner: Record<OwnerRole, WholeDollars> = {
+    TAXPAYER: ZERO_DOLLARS,
+    SPOUSE: ZERO_DOLLARS,
+  };
+  for (const filing of form2555.filings) {
+    form2555ExcludedByOwner[filing.owner] = addDollars(
+      form2555ExcludedByOwner[filing.owner],
+      filing.netExcludedForeignIncomeDollars
+    );
+  }
+  const form2441EarnedIncomeByOwner = computeForm2441EarnedIncomeByOwner({
+    input,
+    roundingMode,
+    line1bHouseholdWagesDollars,
+    line1cTipIncomeDollars,
+    line1hOtherEarnedIncomeDollars,
+    schedule1Line8kStockOptionsDollars: esppResult.schedule1Line8kStockOptionsDollars,
+    scheduleCNetProfitByOwner,
+    halfSeDeductionDollars: scheduleSE.halfSeDeductionDollars,
+    form2555ExcludedByOwner,
+  });
+  const form2441PartIII = computeForm2441PartIIIDcap({
+    input,
+    ruleset,
+    roundingMode,
+    earnedIncomeByOwner: form2441EarnedIncomeByOwner,
+    record,
+  });
+  const line1eDependentCareBenefitsDollars = form2441PartIII.taxableDcapBenefitsLine26Dollars;
+  const line1zTotalWagesDollars = addDollars(
+    line1aWagesDollars,
+    line1bHouseholdWagesDollars,
+    line1cTipIncomeDollars,
+    line1eDependentCareBenefitsDollars,
+    line1hOtherEarnedIncomeDollars
+  );
+
   const schedule1Line3BusinessIncomeDollars = scheduleC.totalNetProfitOrLossDollars;
   const schedule1Line8dForeignExclusionDollars = form2555.schedule1Line8dExclusionDollars;
   const schedule1Line8fTaxableHsaDollars = form8889.taxableDistributionsDollars;
@@ -354,6 +405,7 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     line1aWagesDollars,
     line1bHouseholdWagesDollars,
     line1cTipIncomeDollars,
+    line1eDependentCareBenefitsDollars,
     line1hOtherEarnedIncomeDollars,
     line1zTotalWagesDollars,
     line2aTaxExemptInterestDollars,
@@ -375,6 +427,8 @@ export function computePass1Baseline(params: Pass1BaselineParams): ComputedPass1
     scheduleSE,
     form8889,
     form2555,
+    form2441PartIII,
+    form2441EarnedIncomeByOwner,
     schedule1Line1TaxableRefundsDollars,
     schedule1Line3BusinessIncomeDollars,
     schedule1Line7UnemploymentDollars,

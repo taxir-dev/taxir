@@ -502,13 +502,23 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     expect(withComputed.blockedCodes).toContain('ERR_EIC_ELIGIBLE_UNSUPPORTED');
   });
 
-  it('blocks ERR_ACA_8962_UNSUPPORTED on Form 1095-A, Marketplace APTC, or PTC claims', () => {
+  it('allows standard ACA Form 1095-A / APTC / PTC and blocks ERR_ACA_8962_UNSUPPORTED on Part IV/V triggers', () => {
     for (const scopeTriggers of [
       { hasForm1095A: true },
       { receivedMarketplaceAptc: true },
       { claimsPremiumTaxCredit: true },
     ]) {
       const report = lintReturn(makeCleanReturn({ scopeTriggers }));
+      expect(report.blockedCodes).not.toContain('ERR_ACA_8962_UNSUPPORTED');
+    }
+
+    for (const patch of [
+      { scopeTriggers: { hasForm8962SharedPolicyAllocation: true } },
+      { scopeTriggers: { electsForm8962MarriageAltCalc: true } },
+      { credits: { aca8962: { hasSharedPolicyAllocationPartIVInd: true, form1095A: [] } } },
+      { credits: { aca8962: { electsYearOfMarriageAltCalcPartVInd: true, form1095A: [] } } },
+    ] as Partial<TaxIRReturnInput>[]) {
+      const report = lintReturn(makeCleanReturn(patch));
       expect(report.blockedCodes).toContain('ERR_ACA_8962_UNSUPPORTED');
       expect(
         report.findings.find((f) => f.code === 'ERR_ACA_8962_UNSUPPORTED')?.blockedFormIds
@@ -669,24 +679,25 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       expect(report.hardBlocked).toBe(false);
     }
 
-    const complexInputs: Array<{ input: TaxIRReturnInput; expectedForm: FormId }> = [
-      {
-        input: makeCleanReturn({
-          income: {
-            w2: [
-              {
-                w2_ref: w2Ref('w2_1'),
-                employer_ref: employerRef('emp_1'),
-                box1WagesCents: cents(8_500_000),
-                box10DependentCareBenefitsCents: cents(250_000),
-              },
-            ],
-            interest1099: [],
-            dividends1099: [],
+    const promotedBox10Input = makeCleanReturn({
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(8_500_000),
+            box10DependentCareBenefitsCents: cents(250_000),
           },
-        }),
-        expectedForm: 'F2441',
+        ],
+        interest1099: [],
+        dividends1099: [],
       },
+    });
+    const promotedBox10Report = lintReturn(promotedBox10Input);
+    expect(promotedBox10Report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    expect(promotedBox10Report.hardBlocked).toBe(false);
+
+    const complexInputs: Array<{ input: TaxIRReturnInput; expectedForm: FormId }> = [
       {
         input: makeCleanReturn({
           income: {
@@ -761,6 +772,9 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'claimsForm1116Ftc',
       'hasForm8938SpecifiedForeignAssets',
       'hasForm8606NondeductibleIra',
+      'hasForm5329AdditionalTax',
+      'hasForm8863EducationCredits',
+      'hasForm2441ChildCareCredit',
     ] as const;
 
     for (const flag of promotedTier1And2Flags) {
@@ -774,10 +788,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasForm8801PriorYearAmtCredit',
       'hasForm4562Depreciation',
       'hasForm8829HomeOffice',
-      'hasForm5329AdditionalTax',
       'hasForm8833TreatyPosition',
-      'hasForm8863EducationCredits',
-      'hasForm2441ChildCareCredit',
       'hasScheduleFOrH',
     ] as const;
 
@@ -823,7 +834,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
             ownsForeignPooledFundPfic: true,
             hasPficSaleOrDistribution: true,
             hasPriorEitcDisallowanceForm8862: true,
-            hasForm1095A: true,
+            hasForm8962SharedPolicyAllocation: true,
             hasForm4137UnreportedTips: true,
             hasScheduleK1: true,
           },

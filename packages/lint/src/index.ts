@@ -160,6 +160,11 @@ import {
   type Wave3LintCode,
 } from './rules/wave3-sch1-f8880-eic.js';
 import {
+  WAVE4_LINT_CODES,
+  evaluateWave4Lint,
+  type Wave4LintCode,
+} from './rules/wave4-credits-penalties.js';
+import {
   explainIrsReject,
   IRS_REJECT_CATALOG,
   IRS_REJECT_CODES,
@@ -237,6 +242,7 @@ export function lintReturn(
     form2555Attached: computed?.forms.form2555?.isAttached,
   });
   const wave3Findings = evaluateWave3Lint(input, ruleset, computed);
+  const wave4Findings = evaluateWave4Lint(input, ruleset, computed);
 
   const findings: LintFinding[] = [...scopeFindings, ...anomalyFindings];
   for (const finding of [
@@ -250,6 +256,7 @@ export function lintReturn(
     ...tier3Ftc1116Findings,
     ...tier3Form8938And8606Findings,
     ...wave3Findings,
+    ...wave4Findings,
   ]) {
     appendFindingWithMerge(findings, finding);
   }
@@ -380,6 +387,8 @@ export {
   checkForm8880Disqualified,
   checkWave3WithholdingPayerHydration,
   checkEitcForm8867DueDiligence,
+  WAVE4_LINT_CODES,
+  evaluateWave4Lint,
   IRS_REJECT_CODES,
   IRS_REJECT_CATALOG,
   explainIrsReject,
@@ -415,5 +424,6 @@ export type {
   Tier3Form8938And8606LintCode,
   Tier3Form8938And8606LintContext,
   Wave3LintCode,
+  Wave4LintCode,
   IrsRejectCode,
 };

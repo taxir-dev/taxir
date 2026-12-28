@@ -294,9 +294,6 @@ export function getMissingInputs(
       if (nonNegativeIntOrZero(slip?.box8AllocatedTipsCents) > 0) {
         blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       }
-      if (nonNegativeIntOrZero(slip?.box10DependentCareBenefitsCents) > 0) {
-        blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
-      }
     });
   } else if (signals?.hasW2Wages === true) {
     const w2Auth = makeFormLineAuthority(
@@ -813,10 +810,15 @@ export function getMissingInputs(
   void investmentIncomeCents;
   void totalW2WagesCents;
 
+  const creditsRec = asRecord(partialReturn.credits);
+  const acaRec = asRecord(creditsRec?.aca8962);
   if (
-    scopeTriggers?.hasForm1095A === true ||
-    scopeTriggers?.receivedMarketplaceAptc === true ||
-    scopeTriggers?.claimsPremiumTaxCredit === true
+    scopeTriggers?.hasForm8962SharedPolicyAllocation === true ||
+    scopeTriggers?.electsForm8962MarriageAltCalc === true ||
+    acaRec?.hasSharedPolicyAllocationPartIVInd === true ||
+    acaRec?.electsYearOfMarriageAltCalcPartVInd === true ||
+    signals?.hasForm8962SharedPolicyAllocation === true ||
+    signals?.electsForm8962MarriageAltCalc === true
   ) {
     blockedSet.add('ERR_ACA_8962_UNSUPPORTED');
   }
@@ -834,10 +836,7 @@ export function getMissingInputs(
     'hasForm8801PriorYearAmtCredit',
     'hasForm4562Depreciation',
     'hasForm8829HomeOffice',
-    'hasForm5329AdditionalTax',
     'hasForm8833TreatyPosition',
-    'hasForm8863EducationCredits',
-    'hasForm2441ChildCareCredit',
     'hasScheduleFOrH',
     'hasForm4797BusinessPropertySale',
     'hasNoncashCharityOver500Form8283',
@@ -850,6 +849,84 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+
+  // Wave 4: Form 8962 / 1095-A, Form 2441, Form 8863, and Form 5329 missing-input checks
+  const active1095As = asArray(acaRec?.form1095A).filter(
+    (item) => asRecord(item)?.isVoidInd !== true
+  );
+  if (
+    (scopeTriggers?.hasForm1095A === true ||
+      scopeTriggers?.receivedMarketplaceAptc === true ||
+      scopeTriggers?.claimsPremiumTaxCredit === true ||
+      signals?.hasMarketplaceCoverage1095A === true ||
+      signals?.hasForm1095A === true) &&
+    active1095As.length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/credits/aca8962/form1095A',
+      required: true,
+      formId: 'F8962',
+      sourceDocType: '1095_A',
+      boxRef: 'Form 1095-A Part III',
+      reason: 'Active Form 1095-A statement data is required for Form 8962 Premium Tax Credit reconciliation.',
+      authorityRef: ruleset.acaPtc8962.enforce400FplCliff.authority,
+    });
+  }
+
+  const childCareRec = asRecord(creditsRec?.childCare2441);
+  const hasAnyBox10Dcap = w2List.some(
+    (slip) => nonNegativeIntOrZero(asRecord(slip)?.box10DependentCareBenefitsCents) > 0
+  );
+  if (
+    (scopeTriggers?.hasForm2441ChildCareCredit === true ||
+      hasAnyBox10Dcap ||
+      signals?.hasForm2441ChildCare === true ||
+      signals?.hasW2Box10Dcap === true) &&
+    asArray(childCareRec?.qualifyingPersons).length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/credits/childCare2441/qualifyingPersons',
+      required: true,
+      formId: 'F2441',
+      boxRef: 'Form 2441 Part II / Part III',
+      reason: 'Qualifying person care expenses are required to claim the Form 2441 credit or substantiate W-2 Box 10 DCAP exclusion.',
+      authorityRef: ruleset.childCare2441.dcapMaxExclusionDollars.authority,
+    });
+  }
+
+  const educationRec = asRecord(creditsRec?.education8863);
+  if (
+    (scopeTriggers?.hasForm8863EducationCredits === true ||
+      signals?.hasForm1098TEducation === true ||
+      signals?.claimsEducationCredits8863 === true) &&
+    asArray(educationRec?.students).length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/credits/education8863/students',
+      required: true,
+      formId: 'F8863',
+      sourceDocType: '1098_T',
+      boxRef: 'Form 1098-T / Form 8863 Part III',
+      reason: 'Student credit entries and Form 1098-T tuition statement data are required to compute Form 8863 (AOTC / LLC).',
+      authorityRef: ruleset.education8863.aotcMaxPerStudentDollars.authority,
+    });
+  }
+
+  if (
+    (scopeTriggers?.hasForm5329AdditionalTax === true ||
+      signals?.hasForm5329AdditionalTax === true ||
+      signals?.hasMissedRmd === true) &&
+    partialReturn.form5329 === undefined
+  ) {
+    missingInputs.push({
+      pointer: '/form5329',
+      required: true,
+      formId: 'F5329',
+      boxRef: 'Form 5329 Parts I, III, IV, VII, IX',
+      reason: 'Form 5329 input details (early distributions, excess contributions, or missed RMD) are required to compute Schedule 2 Line 8 additional taxes.',
+      authorityRef: ruleset.additionalTaxes5329.earlyDistributionStandardRateBps.authority,
+    });
   }
 
   // Wave 3: 1099-G, W-2G, 1098-E, and Traditional IRA missing-input checks
@@ -1105,6 +1182,43 @@ export function getMissingInputs(
   if (hsaList.length > 0 || signals?.hasHsaActivity === true || hasW2Box12W) {
     resolvedFormSet.add('F8889');
     resolvedFormSet.add('SCH_1');
+  }
+  if (
+    !blockedSet.has('ERR_ACA_8962_UNSUPPORTED') &&
+    (active1095As.length > 0 ||
+      scopeTriggers?.hasForm1095A === true ||
+      scopeTriggers?.receivedMarketplaceAptc === true ||
+      scopeTriggers?.claimsPremiumTaxCredit === true ||
+      signals?.hasMarketplaceCoverage1095A === true ||
+      signals?.hasForm1095A === true)
+  ) {
+    resolvedFormSet.add('F8962');
+  }
+  if (
+    childCareRec !== undefined ||
+    hasAnyBox10Dcap ||
+    scopeTriggers?.hasForm2441ChildCareCredit === true ||
+    signals?.hasForm2441ChildCare === true ||
+    signals?.hasW2Box10Dcap === true
+  ) {
+    resolvedFormSet.add('F2441');
+  }
+  if (
+    educationRec !== undefined ||
+    scopeTriggers?.hasForm8863EducationCredits === true ||
+    signals?.hasForm1098TEducation === true ||
+    signals?.claimsEducationCredits8863 === true
+  ) {
+    resolvedFormSet.add('F8863');
+  }
+  if (
+    partialReturn.form5329 !== undefined ||
+    scopeTriggers?.hasForm5329AdditionalTax === true ||
+    signals?.hasForm5329AdditionalTax === true ||
+    signals?.hasMissedRmd === true
+  ) {
+    resolvedFormSet.add('F5329');
+    resolvedFormSet.add('SCH_2');
   }
 
   const resolvedForms = [...resolvedFormSet];

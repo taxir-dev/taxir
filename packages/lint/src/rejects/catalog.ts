@@ -151,12 +151,13 @@ export const IRS_REJECT_CATALOG: Readonly<Record<IrsRejectCode, RejectRemediatio
     rootCause:
       'IRS records indicate Health Insurance Marketplace Form 1095-A / Advance PTC exists for a tax-family member, but Form 8962 was not attached.',
     remediationHint:
-      'Confirm whether any tax-family member enrolled in Marketplace coverage (Form 8962 is blocked in V1 via `ERR_ACA_8962_UNSUPPORTED`); if the IRS record is erroneous, attach the IRS ACA Explanation statement per MeF instructions.',
+      'Attach Form 8962 using Form 1095-A under `/credits/aca8962/form1095A` — Parts I–III (annual & monthly PTC reconciliation, Table 5 caps, and TY 2026 400% cliff) are supported. Part IV shared-policy allocations and Part V year-of-marriage alternative calculations remain blocked via `ERR_ACA_8962_UNSUPPORTED`; if the IRS record is erroneous, attach the IRS ACA Explanation statement per MeF instructions.',
     retryableElectronically: true,
     relatedPointers: [
+      '/credits/aca8962/form1095A',
       '/scopeTriggers/hasForm1095A',
-      '/scopeTriggers/receivedMarketplaceAptc',
-      '/scopeTriggers/claimsPremiumTaxCredit',
+      '/scopeTriggers/hasForm8962SharedPolicyAllocation',
+      '/scopeTriggers/electsForm8962MarriageAltCalc',
     ],
     authorityRef: mefRejectAuthority(
       'IRS Pub 1436 / MeF Business Rule F8962-070; IRC § 36B',

@@ -232,12 +232,14 @@ export interface ComputedSchedule1Tier1 {
   readonly line26TotalAdjustmentsDollars: WholeDollars;
 }
 
-/** Schedule 2 (Form 1040) additional taxes summary (Tier 1 + Tier 2). */
+/** Schedule 2 (Form 1040) additional taxes summary (Tier 1 + Tier 2 + Wave 4). */
 export interface ComputedSchedule2Tier1 {
   readonly isAttached: boolean;
+  readonly line1aExcessAptcRepaymentDollars?: WholeDollars;
   readonly line1AmtTaxDollars?: WholeDollars;
   readonly line3PartITotalDollars?: WholeDollars;
   readonly line4SelfEmploymentTaxDollars: WholeDollars;
+  readonly line8AdditionalTaxPlansDollars?: WholeDollars;
   readonly line11AdditionalMedicareTaxDollars?: WholeDollars;
   readonly line12NetInvestmentIncomeTaxDollars?: WholeDollars;
   readonly line21TotalOtherTaxesDollars: WholeDollars;

@@ -15,6 +15,7 @@ import {
   Form1116SliceSchema,
   Form2555FilingSchema,
   Form4868ExtensionSchema,
+  Form5329AdditionalTaxesSchema,
   Form6251CoreAmtOptionsSchema,
   Form8606FilingSchema,
   Form8938SliceSchema,
@@ -121,6 +122,7 @@ export const TaxIRReturnInputSchema = z
     form1116: Form1116SliceSchema.optional(),
     form8938: Form8938SliceSchema.optional(),
     form8606: z.array(Form8606FilingSchema).max(2).optional(),
+    form5329: Form5329AdditionalTaxesSchema.optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -303,6 +305,122 @@ export const TaxIRReturnInputSchema = z
             code: 'custom',
             path: ['adjustments', 'traditionalIra', index, 'owner'],
             message: 'SPOUSE Traditional IRA entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+    }
+
+    // Wave 4: Forms 2441, 8863/1098-T, 8962/1095-A, and 5329 integrity checks
+    const dependentRefs = new Set<string>(data.dependents.map((d) => d.dep_ref));
+    if (data.credits?.childCare2441 !== undefined) {
+      enforceUniqueRefs(
+        data.credits.childCare2441.providers,
+        'care_provider_ref',
+        ['credits', 'childCare2441', 'providers'],
+        ctx
+      );
+      data.credits.childCare2441.qualifyingPersons.forEach((person, index) => {
+        if (person.dep_ref !== undefined && !dependentRefs.has(person.dep_ref)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['credits', 'childCare2441', 'qualifyingPersons', index, 'dep_ref'],
+            message: `Form 2441 qualifying person dep_ref "${person.dep_ref}" must reference an existing dependent`,
+          });
+        }
+      });
+    }
+
+    if (data.credits?.education8863 !== undefined) {
+      const ed = data.credits.education8863;
+      enforceUniqueRefs(ed.form1098T, 'f1098t_ref', ['credits', 'education8863', 'form1098T'], ctx);
+      const form1098TRefs = new Set<string>(ed.form1098T.map((s) => s.f1098t_ref));
+      ed.form1098T.forEach((slip, index) => {
+        if (slip.studentRole === 'DEPENDENT') {
+          if (slip.dep_ref === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['credits', 'education8863', 'form1098T', index, 'dep_ref'],
+              message: 'Form 1098-T with studentRole DEPENDENT requires dep_ref',
+            });
+          } else if (!dependentRefs.has(slip.dep_ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['credits', 'education8863', 'form1098T', index, 'dep_ref'],
+              message: `Form 1098-T dep_ref "${slip.dep_ref}" must reference an existing dependent`,
+            });
+          }
+        }
+        if (slip.studentRole === 'SPOUSE' && data.header.filingStatus !== 'MFJ') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['credits', 'education8863', 'form1098T', index, 'studentRole'],
+            message: 'SPOUSE Form 1098-T entry is only allowed when filingStatus is MFJ',
+          });
+        }
+      });
+      ed.students.forEach((student, index) => {
+        if (student.studentRole === 'DEPENDENT') {
+          if (student.dep_ref === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['credits', 'education8863', 'students', index, 'dep_ref'],
+              message: 'Form 8863 student with studentRole DEPENDENT requires dep_ref',
+            });
+          } else if (!dependentRefs.has(student.dep_ref)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['credits', 'education8863', 'students', index, 'dep_ref'],
+              message: `Form 8863 student dep_ref "${student.dep_ref}" must reference an existing dependent`,
+            });
+          }
+        }
+        if (student.studentRole === 'SPOUSE' && data.header.filingStatus !== 'MFJ') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['credits', 'education8863', 'students', index, 'studentRole'],
+            message: 'SPOUSE Form 8863 student entry is only allowed when filingStatus is MFJ',
+          });
+        }
+        if (student.f1098t_ref !== undefined && !form1098TRefs.has(student.f1098t_ref)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['credits', 'education8863', 'students', index, 'f1098t_ref'],
+            message: `Form 8863 student f1098t_ref "${student.f1098t_ref}" must reference an existing Form 1098-T`,
+          });
+        }
+      });
+    }
+
+    if (data.credits?.aca8962 !== undefined) {
+      enforceUniqueRefs(
+        data.credits.aca8962.form1095A,
+        'f1095a_ref',
+        ['credits', 'aca8962', 'form1095A'],
+        ctx
+      );
+      data.credits.aca8962.form1095A.forEach((slip, slipIdx) => {
+        const seenMonths = new Set<number>();
+        slip.monthlyRows.forEach((row, rowIdx) => {
+          if (seenMonths.has(row.month)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['credits', 'aca8962', 'form1095A', slipIdx, 'monthlyRows', rowIdx, 'month'],
+              message: `Duplicate Form 1095-A month ${row.month}`,
+            });
+          } else {
+            seenMonths.add(row.month);
+          }
+        });
+      });
+    }
+
+    if (data.form5329 !== undefined && data.header.filingStatus !== 'MFJ') {
+      data.form5329.partIEarlyDistributions.forEach((item, index) => {
+        if (item.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['form5329', 'partIEarlyDistributions', index, 'owner'],
+            message: 'SPOUSE Form 5329 Part I entry is only allowed when filingStatus is MFJ',
           });
         }
       });

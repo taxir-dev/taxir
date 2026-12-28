@@ -351,6 +351,86 @@ export interface EitcScheduleRules {
   >;
 }
 
+/** Form 2441 Child & Dependent Care Credit and Part III DCAP parameters (IRC § 21 / § 129). */
+export interface ChildCare2441Rules {
+  readonly maxExpensesOnePersonDollars: AuthoritativeValue<WholeDollars>;
+  readonly maxExpensesTwoPlusPersonsDollars: AuthoritativeValue<WholeDollars>;
+  readonly deemedMonthlyIncomeOnePersonDollars: AuthoritativeValue<WholeDollars>;
+  readonly deemedMonthlyIncomeTwoPlusDollars: AuthoritativeValue<WholeDollars>;
+  readonly dcapMaxExclusionDollars: AuthoritativeValue<WholeDollars>;
+  readonly dcapMfsExclusionDollars: AuthoritativeValue<WholeDollars>;
+  readonly topRateBps: AuthoritativeValue<RateBps>;
+  readonly midRateBps: AuthoritativeValue<RateBps>;
+  readonly floorRateBps: AuthoritativeValue<RateBps>;
+  readonly phaseout1StartDollars: AuthoritativeValue<WholeDollars>;
+  readonly phaseout1StepDollars: AuthoritativeValue<WholeDollars>;
+  readonly rateDropPerStepBps: AuthoritativeValue<RateBps>;
+  readonly phaseout2StartByStatus: AuthoritativeValue<Readonly<Record<FilingStatus, WholeDollars>> | null>;
+  readonly phaseout2StepByStatus: AuthoritativeValue<Readonly<Record<FilingStatus, WholeDollars>> | null>;
+}
+
+/** Form 8863 AOTC & LLC education credit parameters (IRC § 25A). */
+export interface Education8863Rules {
+  readonly aotcTier1CapDollars: AuthoritativeValue<WholeDollars>;
+  readonly aotcTier1RateBps: AuthoritativeValue<RateBps>;
+  readonly aotcTier2CapDollars: AuthoritativeValue<WholeDollars>;
+  readonly aotcTier2RateBps: AuthoritativeValue<RateBps>;
+  readonly aotcMaxPerStudentDollars: AuthoritativeValue<WholeDollars>;
+  readonly aotcRefundableRateBps: AuthoritativeValue<RateBps>;
+  readonly aotcMaxRefundablePerStudentDollars: AuthoritativeValue<WholeDollars>;
+  readonly llcMaxQualifiedExpensesReturnDollars: AuthoritativeValue<WholeDollars>;
+  readonly llcRateBps: AuthoritativeValue<RateBps>;
+  readonly llcMaxCreditReturnDollars: AuthoritativeValue<WholeDollars>;
+  readonly phaseoutStartByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>
+  >;
+  readonly phaseoutEndByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars | null>>
+  >;
+  readonly requireValidWorkSsnForEducationCredits: AuthoritativeValue<boolean>;
+}
+
+/** Single linear band in Form 8962 Table 2 applicable figure schedule (rates scaled by 10,000). */
+export interface AcaApplicableFigureBand {
+  readonly minFplPctInclusive: number;
+  readonly maxFplPctInclusive: number | null;
+  readonly initialRateTenThousandths: number;
+  readonly finalRateTenThousandths: number;
+}
+
+/** Prior-year HHS Federal Poverty Guideline parameters for one Form 8962 region table. */
+export interface AcaFplTableEntry {
+  readonly onePersonDollars: WholeDollars;
+  readonly additionalPersonDollars: WholeDollars;
+}
+
+/** Form 8962 ACA Premium Tax Credit parameters (IRC § 36B). */
+export interface AcaPtc8962Rules {
+  readonly fplByRegion: Readonly<
+    Record<'CONTIGUOUS_48_DC' | 'ALASKA' | 'HAWAII', AuthoritativeValue<AcaFplTableEntry>>
+  >;
+  readonly enforce400FplCliff: AuthoritativeValue<boolean>;
+  readonly applicableFigureBands: AuthoritativeValue<readonly AcaApplicableFigureBand[]>;
+  readonly repaymentCaps: AuthoritativeValue<{
+    readonly enabled: boolean;
+    readonly under200SingleDollars: WholeDollars;
+    readonly under200OtherDollars: WholeDollars;
+    readonly band200To299SingleDollars: WholeDollars;
+    readonly band200To299OtherDollars: WholeDollars;
+    readonly band300To399SingleDollars: WholeDollars;
+    readonly band300To399OtherDollars: WholeDollars;
+  }>;
+}
+
+/** Form 5329 Additional Taxes rate parameters (IRC §§ 72(t), 4973, 4974). */
+export interface Form5329Rules {
+  readonly earlyDistributionStandardRateBps: AuthoritativeValue<RateBps>;
+  readonly earlyDistributionSimple2YrRateBps: AuthoritativeValue<RateBps>;
+  readonly excessContributionRateBps: AuthoritativeValue<RateBps>;
+  readonly missedRmdStandardRateBps: AuthoritativeValue<RateBps>;
+  readonly missedRmdTimelyCorrectedRateBps: AuthoritativeValue<RateBps>;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -367,6 +447,10 @@ export interface TaxYearRuleset {
   readonly schedule1Common: Schedule1CommonRules;
   readonly saversCredit8880: SaversCredit8880Rules;
   readonly eitcSchedule: EitcScheduleRules;
+  readonly childCare2441: ChildCare2441Rules;
+  readonly education8863: Education8863Rules;
+  readonly acaPtc8962: AcaPtc8962Rules;
+  readonly additionalTaxes5329: Form5329Rules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

@@ -50,6 +50,8 @@ export interface IntakeSignalsInput {
   readonly hasForeignFinancialAccounts?: boolean;
   readonly maxForeignAccountAggregateUsd?: number;
   readonly hasMarketplaceCoverage1095A?: boolean;
+  readonly hasForm8962SharedPolicyAllocation?: boolean;
+  readonly electsForm8962MarriageAltCalc?: boolean;
   readonly hasScheduleK1OrForeignEntity?: boolean;
   readonly hasPficExposure?: boolean;
   readonly electsForm8814?: boolean;

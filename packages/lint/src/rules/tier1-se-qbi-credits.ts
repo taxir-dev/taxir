@@ -208,6 +208,9 @@ export function checkHsaExcessContribution(
   ruleset: TaxYearRuleset,
   precomputed?: ComputedForm8889Tier1
 ): LintFinding | null {
+  if (input.form5329?.partVIIExcessHsa !== undefined) {
+    return null;
+  }
   const excessDollars =
     precomputed !== undefined
       ? precomputed.excessContributionDollars
@@ -289,20 +292,30 @@ export function check1099RPenaltyForm5329(
       return;
     }
     const normalizedCode = slip.box7DistributionCodeTxt.trim().toUpperCase();
-    if (PENALTY_1099R_CODE_PATTERN.test(normalizedCode)) {
-      findings.push({
-        code: 'ERR_1099R_PENALTY_FORM5329_REQUIRED',
-        severity: 'ERROR',
-        message: `Form 1099-R (${slip.f1099r_ref}) reports Box 7 distribution code "${normalizedCode}", which requires Form 5329 additional tax / penalty evaluation.`,
-        pointers: [`/income/retirement1099R/${idx}/box7DistributionCodeTxt`],
-        blockedFormIds: ['F5329'],
-        authorityRef: form1040Authority(
-          input.taxYear,
-          'IRC § 72(t); Form 1099-R Box 7 Instructions; Form 5329',
-          'Form 5329 / Schedule 2 Line 8'
-        ),
-      });
+    if (!PENALTY_1099R_CODE_PATTERN.test(normalizedCode)) {
+      return;
     }
+    const handledExplicitly =
+      input.form5329?.partIEarlyDistributions.some((item) => item.f1099r_ref === slip.f1099r_ref) ??
+      false;
+    const handledByDerivation =
+      input.form5329?.computeEarlyDistributionTaxFrom1099RInd === true &&
+      (normalizedCode.includes('1') || normalizedCode.includes('S'));
+    if (handledExplicitly || handledByDerivation) {
+      return;
+    }
+    findings.push({
+      code: 'ERR_1099R_PENALTY_FORM5329_REQUIRED',
+      severity: 'ERROR',
+      message: `Form 1099-R (${slip.f1099r_ref}) reports Box 7 distribution code "${normalizedCode}", which requires Form 5329 additional tax / penalty evaluation.`,
+      pointers: [`/income/retirement1099R/${idx}/box7DistributionCodeTxt`],
+      blockedFormIds: ['F5329'],
+      authorityRef: form1040Authority(
+        input.taxYear,
+        'IRC § 72(t); Form 1099-R Box 7 Instructions; Form 5329',
+        'Form 5329 / Schedule 2 Line 8'
+      ),
+    });
   });
 
   return findings;

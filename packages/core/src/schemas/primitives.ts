@@ -102,5 +102,17 @@ export const W2GRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'W2GRef'>
 /** Opaque `f1098e_ref` identifier schema (Form 1098-E). */
 export const F1098ERefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1098ERef'>();
 
+/** Opaque `care_provider_ref` identifier schema (Form 2441). */
+export const CareProviderRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'CareProviderRef'>();
+
+/** Opaque `f1098t_ref` identifier schema (Form 1098-T). */
+export const F1098TRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1098TRef'>();
+
+/** Opaque `school_ref` identifier schema (Form 1098-T / Form 8863). */
+export const SchoolRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'SchoolRef'>();
+
+/** Opaque `f1095a_ref` identifier schema (Form 1095-A). */
+export const F1095ARefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'F1095ARef'>();
+
 /** Opaque `line8b_lender_ref` identifier schema. */
 export const Line8bLenderRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'Line8bLenderRef'>();

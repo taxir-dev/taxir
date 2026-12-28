@@ -303,3 +303,143 @@ export const EITC_SCHEDULE_2026: EitcScheduleRules = {
     },
   },
 };
+
+const f2441Auth2026 = auth2026({
+  citation: 'P.L. 119-21 §§ 70404–70405; IRC §§ 21, 129 (TY 2026 50%→35%→20% rate & $7,500 DCAP cap)',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 2441 Parts II–III / Schedule 3 Line 2 / Form 1040 Line 1e',
+});
+
+export const CHILD_CARE_2441_2026 = {
+  maxExpensesOnePersonDollars: { value: wholeDollars(3_000), authority: f2441Auth2026 },
+  maxExpensesTwoPlusPersonsDollars: { value: wholeDollars(6_000), authority: f2441Auth2026 },
+  deemedMonthlyIncomeOnePersonDollars: { value: wholeDollars(250), authority: f2441Auth2026 },
+  deemedMonthlyIncomeTwoPlusDollars: { value: wholeDollars(500), authority: f2441Auth2026 },
+  dcapMaxExclusionDollars: { value: wholeDollars(7_500), authority: f2441Auth2026 },
+  dcapMfsExclusionDollars: { value: wholeDollars(3_750), authority: f2441Auth2026 },
+  topRateBps: { value: rateBps(5_000), authority: f2441Auth2026 },
+  midRateBps: { value: rateBps(3_500), authority: f2441Auth2026 },
+  floorRateBps: { value: rateBps(2_000), authority: f2441Auth2026 },
+  phaseout1StartDollars: { value: wholeDollars(15_000), authority: f2441Auth2026 },
+  phaseout1StepDollars: { value: wholeDollars(2_000), authority: f2441Auth2026 },
+  rateDropPerStepBps: { value: rateBps(100), authority: f2441Auth2026 },
+  phaseout2StartByStatus: {
+    value: {
+      SINGLE: wholeDollars(75_000),
+      HOH: wholeDollars(75_000),
+      QSS: wholeDollars(75_000),
+      MFS: wholeDollars(75_000),
+      MFJ: wholeDollars(150_000),
+    },
+    authority: f2441Auth2026,
+  },
+  phaseout2StepByStatus: {
+    value: {
+      SINGLE: wholeDollars(2_000),
+      HOH: wholeDollars(2_000),
+      QSS: wholeDollars(2_000),
+      MFS: wholeDollars(2_000),
+      MFJ: wholeDollars(4_000),
+    },
+    authority: f2441Auth2026,
+  },
+} as const;
+
+const f8863Auth2026 = auth2026({
+  citation: 'IRC § 25A; P.L. 119-21 § 70606 (TY 2026 valid work-SSN requirement for AOTC & LLC)',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 8863 / Schedule 3 Line 3 / Form 1040 Line 29',
+});
+
+export const EDUCATION_8863_2026 = {
+  aotcTier1CapDollars: { value: wholeDollars(2_000), authority: f8863Auth2026 },
+  aotcTier1RateBps: { value: rateBps(10_000), authority: f8863Auth2026 },
+  aotcTier2CapDollars: { value: wholeDollars(2_000), authority: f8863Auth2026 },
+  aotcTier2RateBps: { value: rateBps(2_500), authority: f8863Auth2026 },
+  aotcMaxPerStudentDollars: { value: wholeDollars(2_500), authority: f8863Auth2026 },
+  aotcRefundableRateBps: { value: rateBps(4_000), authority: f8863Auth2026 },
+  aotcMaxRefundablePerStudentDollars: { value: wholeDollars(1_000), authority: f8863Auth2026 },
+  llcMaxQualifiedExpensesReturnDollars: { value: wholeDollars(10_000), authority: f8863Auth2026 },
+  llcRateBps: { value: rateBps(2_000), authority: f8863Auth2026 },
+  llcMaxCreditReturnDollars: { value: wholeDollars(2_000), authority: f8863Auth2026 },
+  phaseoutStartByStatus: {
+    SINGLE: { value: wholeDollars(80_000), authority: f8863Auth2026 },
+    HOH: { value: wholeDollars(80_000), authority: f8863Auth2026 },
+    QSS: { value: wholeDollars(80_000), authority: f8863Auth2026 },
+    MFJ: { value: wholeDollars(160_000), authority: f8863Auth2026 },
+    MFS: { value: null, authority: f8863Auth2026 },
+  },
+  phaseoutEndByStatus: {
+    SINGLE: { value: wholeDollars(90_000), authority: f8863Auth2026 },
+    HOH: { value: wholeDollars(90_000), authority: f8863Auth2026 },
+    QSS: { value: wholeDollars(90_000), authority: f8863Auth2026 },
+    MFJ: { value: wholeDollars(180_000), authority: f8863Auth2026 },
+    MFS: { value: null, authority: f8863Auth2026 },
+  },
+  requireValidWorkSsnForEducationCredits: { value: true, authority: f8863Auth2026 },
+} as const;
+
+const f8962Auth2026 = auth2026({
+  citation: 'IRC § 36B; P.L. 119-21 § 71305 (repayment caps repealed); Rev. Proc. 2025-25 / 2025-32; 2025 HHS FPL Guidelines',
+  sourceId: 'rev-proc-2025-32',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 8962 / Schedule 2 Line 1a / Schedule 3 Line 9',
+});
+
+export const ACA_PTC_8962_2026 = {
+  fplByRegion: {
+    CONTIGUOUS_48_DC: {
+      value: { onePersonDollars: wholeDollars(15_650), additionalPersonDollars: wholeDollars(5_500) },
+      authority: f8962Auth2026,
+    },
+    ALASKA: {
+      value: { onePersonDollars: wholeDollars(19_550), additionalPersonDollars: wholeDollars(6_880) },
+      authority: f8962Auth2026,
+    },
+    HAWAII: {
+      value: { onePersonDollars: wholeDollars(17_990), additionalPersonDollars: wholeDollars(6_330) },
+      authority: f8962Auth2026,
+    },
+  },
+  enforce400FplCliff: { value: true, authority: f8962Auth2026 },
+  applicableFigureBands: {
+    value: [
+      { minFplPctInclusive: 0, maxFplPctInclusive: 132, initialRateTenThousandths: 210, finalRateTenThousandths: 210 },
+      { minFplPctInclusive: 133, maxFplPctInclusive: 150, initialRateTenThousandths: 314, finalRateTenThousandths: 419 },
+      { minFplPctInclusive: 150, maxFplPctInclusive: 200, initialRateTenThousandths: 419, finalRateTenThousandths: 660 },
+      { minFplPctInclusive: 200, maxFplPctInclusive: 250, initialRateTenThousandths: 660, finalRateTenThousandths: 844 },
+      { minFplPctInclusive: 250, maxFplPctInclusive: 300, initialRateTenThousandths: 844, finalRateTenThousandths: 996 },
+      { minFplPctInclusive: 300, maxFplPctInclusive: 400, initialRateTenThousandths: 996, finalRateTenThousandths: 996 },
+    ],
+    authority: f8962Auth2026,
+  },
+  repaymentCaps: {
+    value: {
+      enabled: false,
+      under200SingleDollars: wholeDollars(0),
+      under200OtherDollars: wholeDollars(0),
+      band200To299SingleDollars: wholeDollars(0),
+      band200To299OtherDollars: wholeDollars(0),
+      band300To399SingleDollars: wholeDollars(0),
+      band300To399OtherDollars: wholeDollars(0),
+    },
+    authority: f8962Auth2026,
+  },
+} as const;
+
+const f5329Auth2026 = auth2026({
+  citation: 'IRC §§ 72(t), 4973, 4974; Form 5329 (2026) Instructions',
+  sourceId: 'irs-f1040-2026-draft',
+  status: 'IRS_DRAFT',
+  irsFormLine: 'Form 5329 Parts I, III, IV, VII, IX / Schedule 2 Line 8',
+});
+
+export const ADDITIONAL_TAXES_5329_2026 = {
+  earlyDistributionStandardRateBps: { value: rateBps(1_000), authority: f5329Auth2026 },
+  earlyDistributionSimple2YrRateBps: { value: rateBps(2_500), authority: f5329Auth2026 },
+  excessContributionRateBps: { value: rateBps(600), authority: f5329Auth2026 },
+  missedRmdStandardRateBps: { value: rateBps(2_500), authority: f5329Auth2026 },
+  missedRmdTimelyCorrectedRateBps: { value: rateBps(1_000), authority: f5329Auth2026 },
+} as const;

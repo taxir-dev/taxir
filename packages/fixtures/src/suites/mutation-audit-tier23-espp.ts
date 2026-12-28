@@ -3212,7 +3212,9 @@ export async function runTier23EsppMutationAudit(
                 record,
             });
             state.form6251 = form6251;
-            state.line17Schedule2PartITax = form6251.amtTaxLine11Dollars;
+            const sch2Line1 = form6251.amtTaxLine11Dollars;
+            const sch2Line1a = state.form8962.excessAptcRepaymentLine29Dollars;
+            state.line17Schedule2PartITax = addDollars(sch2Line1, sch2Line1a);
             state.line18TaxPlusSchedule2 = addDollars(state.line16Tax, state.line17Schedule2PartITax);`,
       `            const form6251 = computeForm6251Tier2({
                 input,
@@ -3229,7 +3231,9 @@ export async function runTier23EsppMutationAudit(
                 record,
             });
             state.form6251 = form6251;
-            state.line17Schedule2PartITax = form6251.amtTaxLine11Dollars;
+            const sch2Line1 = form6251.amtTaxLine11Dollars;
+            const sch2Line1a = state.form8962.excessAptcRepaymentLine29Dollars;
+            state.line17Schedule2PartITax = addDollars(sch2Line1, sch2Line1a);
             state.line18TaxPlusSchedule2 = addDollars(state.line16Tax, state.line17Schedule2PartITax);
             const form1116 = computeForm1116Tier3({
                 input,

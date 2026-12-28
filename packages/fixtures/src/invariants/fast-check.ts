@@ -490,6 +490,7 @@ export function assertAccountingConservation(
     f.line1aWages +
     (f.line1bHouseholdWages ?? 0) +
     (f.line1cTipIncome ?? 0) +
+    (f.line1eDependentCareBenefits ?? 0) +
     (f.line1hOtherEarnedIncome ?? 0);
   if (f.line1aWages !== expected1a || f.line1zTotalWages !== expected1z) {
     fail(`line1a=${f.line1aWages} / line1z=${f.line1zTotalWages} mismatch expected ${expected1a} / ${expected1z}`);
@@ -600,7 +601,9 @@ export function assertAccountingConservation(
   }
 
   if (
-    s3.line10ExtensionPaymentDollars + s3.line11ExcessSocialSecurityWithheldDollars !==
+    (s3.line9NetPremiumTaxCreditDollars ?? 0) +
+      s3.line10ExtensionPaymentDollars +
+      s3.line11ExcessSocialSecurityWithheldDollars !==
     s3.line15TotalOtherPaymentsDollars
   ) {
     fail(`Schedule 3 line15 mismatch`);
@@ -608,12 +611,13 @@ export function assertAccountingConservation(
   const expected32 =
     f.line31Schedule3Line15Payments +
     (f.line27EarnedIncomeCredit ?? 0) +
-    (f.line28AdditionalChildTaxCredit ?? 0);
+    (f.line28AdditionalChildTaxCredit ?? 0) +
+    (f.line29AmericanOpportunityCredit ?? 0);
   if (
     f.line31Schedule3Line15Payments !== s3.line15TotalOtherPaymentsDollars ||
     f.line32TotalOtherPayments !== expected32
   ) {
-    fail(`line31/line32 mismatch Schedule 3 line15 + line27 EIC + line28 ACTC`);
+    fail(`line31/line32 mismatch Schedule 3 line15 + line27 EIC + line28 ACTC + line29 AOTC`);
   }
 
   const expected33 = f.line25dTotalWithheld + f.line26EstimatedTaxPayments + f.line32TotalOtherPayments;

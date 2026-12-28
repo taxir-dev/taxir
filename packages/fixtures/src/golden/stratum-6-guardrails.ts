@@ -260,16 +260,16 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
     },
   },
 
-  // 6. ACA Form 8962 / 1095-A
+  // 6. ACA Form 8962 Part IV / Part V
   {
     id: 'S6-06',
     stratum: 6,
     isPrimary: true,
     taxYear: 2026,
-    title: 'ACA Marketplace Form 1095-A / Form 8962 hard-stop',
+    title: 'ACA Form 8962 Part IV shared policy allocation hard-stop',
     description:
-      'Marketplace Form 1095-A / APTC triggers ERR_ACA_8962_UNSUPPORTED to prevent IRS MeF reject F8962-070.',
-    authorityCitation: 'IRC § 36B; Form 8962 Instructions; IRS MeF Rule F8962-070',
+      'Form 8962 Part IV shared policy allocation (and Part V marriage alt calc) triggers ERR_ACA_8962_UNSUPPORTED to prevent IRS MeF reject F8962-070.',
+    authorityCitation: 'IRC § 36B; Form 8962 Instructions Parts IV–V; IRS MeF Rule F8962-070',
     expectedHardStopCode: 'ERR_ACA_8962_UNSUPPORTED',
     expectedBlockedFormIds: ['F8962'],
     input: parseInput({
@@ -279,15 +279,14 @@ export const STRATUM_6_GUARDRAIL_RETURNS: readonly Stratum6GuardrailCase[] = [
         w2: [makeStandardW2('w2_1', 'emp_1', 5_500_000, 500_000)],
       },
       scopeTriggers: {
-        hasForm1095A: true,
-        receivedMarketplaceAptc: true,
+        hasForm8962SharedPolicyAllocation: true,
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasMarketplaceCoverage1095A: true,
+      hasForm8962SharedPolicyAllocation: true,
       residencyStatus: 'US_CITIZEN_OR_RESIDENT',
     },
   },
@@ -537,12 +536,12 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: false,
     taxYear: 2026,
-    title: 'Complex out-of-scope forms (4562 / 5329 / 8833 / 3921) hard-stop',
+    title: 'Complex out-of-scope forms (4562 / 8833 / 3921) hard-stop',
     description:
-      'Presence of Form 4562, 5329, 8833, or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
-    authorityCitation: 'Closed-World Scope Gate (Form 4562 / 5329 / 8833 / 3921)',
+      'Presence of Form 4562, 8833, or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
+    authorityCitation: 'Closed-World Scope Gate (Form 4562 / 8833 / 3921)',
     expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-    expectedBlockedFormIds: ['F4562', 'F5329', 'F8833', 'F3921'],
+    expectedBlockedFormIds: ['F4562', 'F8833', 'F3921'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -551,7 +550,6 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
       },
       scopeTriggers: {
         hasForm4562Depreciation: true,
-        hasForm5329AdditionalTax: true,
         hasForm8833TreatyPosition: true,
         hasForm3921IsoExercise: true,
       },

@@ -355,13 +355,58 @@ export function assessIntake(
     }
   }
 
-  // 7. ACA Marketplace Coverage (Form 8962 / 1095-A) -> ERR_ACA_8962_UNSUPPORTED
+  // 7. ACA Marketplace Coverage (Form 8962 Parts I–III SUPPORTED; Parts IV–V hard-stopped)
   if (signals.hasMarketplaceCoverage1095A === true || signals.hasForm1095A === true) {
+    addRequiredForm(
+      'F8962',
+      'Form 8962 reconciles Marketplace Form 1095-A Premium Tax Credit and APTC (Parts I–III supported; flows to Schedule 2 Line 1a / Schedule 3 Line 9).',
+      getFormAuthority(taxYear, 'F8962')
+    );
+  }
+  if (
+    signals.hasForm8962SharedPolicyAllocation === true ||
+    signals.electsForm8962MarriageAltCalc === true
+  ) {
     addBlockedForm(
       'F8962',
       'ERR_ACA_8962_UNSUPPORTED',
-      'Health Insurance Marketplace coverage (Form 1095-A / Form 8962 Premium Tax Credit reconciliation) is hard-stopped in V1.',
+      'Form 8962 Part IV shared-policy allocations and Part V year-of-marriage alternative calculations remain hard-stopped.',
       getFormAuthority(taxYear, 'F8962')
+    );
+  }
+
+  // 7b. Wave 4 Credits & Additional Taxes (Form 2441, Form 8863, Form 5329)
+  if (signals.hasForm2441ChildCare === true || signals.hasW2Box10Dcap === true) {
+    addRequiredForm(
+      'F2441',
+      'Form 2441 computes Child & Dependent Care Credit (Schedule 3 Line 2) and Part III DCAP exclusion (Form 1040 Line 1e).',
+      getFormAuthority(taxYear, 'F2441')
+    );
+  }
+  if (signals.hasForm1098TEducation === true || signals.claimsEducationCredits8863 === true) {
+    addRequiredForm(
+      'F8863',
+      'Form 8863 computes AOTC (Form 1040 Line 29 / Schedule 3 Line 3) and LLC (Schedule 3 Line 3).',
+      getFormAuthority(taxYear, 'F8863')
+    );
+    addDocument(
+      '1098_T',
+      true,
+      ['F8863', 'SCH_3', 'F1040'],
+      'Form 1098-T Tuition Statement for Form 8863 education credits.',
+      makeFormLineAuthority(
+        taxYear,
+        'IRC § 25A; Form 1098-T; Form 8863 Instructions',
+        'Form 8863 / Schedule 3 Line 3 / Form 1040 Line 29',
+        'form1040'
+      )
+    );
+  }
+  if (signals.hasForm5329AdditionalTax === true || signals.hasMissedRmd === true) {
+    addRequiredForm(
+      'F5329',
+      'Form 5329 computes additional taxes on early distributions, excess contributions, and missed RMDs (Schedule 2 Line 8).',
+      getFormAuthority(taxYear, 'F5329')
     );
   }
 
@@ -614,8 +659,8 @@ export function assessIntake(
     addDocument(
       '1095_A',
       true,
-      ['F8962'],
-      'Health Insurance Marketplace Statement (triggers ERR_ACA_8962_UNSUPPORTED hard stop in V1).',
+      ['F8962', 'SCH_2', 'SCH_3'],
+      'Health Insurance Marketplace Statement for Form 8962 Parts I–III Premium Tax Credit reconciliation.',
       getFormAuthority(taxYear, 'F8962')
     );
   }
@@ -856,13 +901,62 @@ export function buildTier0FormTriggers(
       authorityRef: ruleset.eitcSchedule.investmentIncomeLimitDollars.authority,
     },
     {
+      triggerId: 'wave4_f8962_aca_ptc',
+      formId: 'F8962',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        'hasMarketplaceCoverage1095A === true',
+        'hasForm1095A === true',
+        'receivedMarketplaceAptc === true',
+        'claimsPremiumTaxCredit === true',
+      ],
+      reason: 'Form 8962 Parts I–III reconcile ACA Marketplace Form 1095-A Premium Tax Credit and advance payments (flowing to Schedule 3 Line 9 or Schedule 2 Line 1a).',
+      authorityRef: getFormAuthority(taxYear, 'F8962'),
+    },
+    {
       triggerId: 'gate_aca_8962',
       formId: 'F8962',
       disposition: 'HARD_BLOCK',
       lintCode: 'ERR_ACA_8962_UNSUPPORTED',
-      signalPredicates: ['hasMarketplaceCoverage1095A === true', 'hasForm1095A === true'],
-      reason: 'ACA Marketplace Form 1095-A / Form 8962 Premium Tax Credit reconciliation is hard-stopped in V1.',
+      signalPredicates: [
+        'hasForm8962SharedPolicyAllocation === true',
+        'electsForm8962MarriageAltCalc === true',
+      ],
+      reason: 'Form 8962 Part IV (shared policy allocation) and Part V (alternative calculation for year of marriage) remain hard-stopped.',
       authorityRef: getFormAuthority(taxYear, 'F8962'),
+    },
+    {
+      triggerId: 'wave4_f2441_child_care',
+      formId: 'F2441',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        'hasForm2441ChildCare === true',
+        'hasW2Box10Dcap === true',
+      ],
+      reason: 'Form 2441 computes the Child and Dependent Care Credit (Schedule 3 Line 2) and Dependent Care Benefits exclusion (Form 1040 Line 1e).',
+      authorityRef: getFormAuthority(taxYear, 'F2441'),
+    },
+    {
+      triggerId: 'wave4_f8863_education',
+      formId: 'F8863',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        'hasForm1098TEducation === true',
+        'claimsEducationCredits8863 === true',
+      ],
+      reason: 'Form 8863 computes the American Opportunity Tax Credit (Form 1040 Line 29 / Schedule 3 Line 3) and Lifetime Learning Credit (Schedule 3 Line 3).',
+      authorityRef: getFormAuthority(taxYear, 'F8863'),
+    },
+    {
+      triggerId: 'wave4_f5329_additional_taxes',
+      formId: 'F5329',
+      disposition: 'REQUIRED',
+      signalPredicates: [
+        'hasForm5329AdditionalTax === true',
+        'hasMissedRmd === true',
+      ],
+      reason: 'Form 5329 Parts I, III, IV, VII, and IX compute additional taxes on qualified retirement plans, IRAs, and HSAs (Schedule 2 Line 8).',
+      authorityRef: getFormAuthority(taxYear, 'F5329'),
     },
     {
       triggerId: 'wave2_sch1a_parts_2_to_4',

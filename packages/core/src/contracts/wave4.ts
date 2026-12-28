@@ -245,3 +245,126 @@ export interface ComputedScheduleEicTier4 {
   readonly creditBasedOnAgiDollars: WholeDollars;
   readonly creditDollars: WholeDollars;
 }
+
+/** Computed Form 2441 Part III DCAP exclusion & taxable benefits summary (IRC § 129). */
+export interface ComputedForm2441PartIIIDcap {
+  readonly isActive: boolean;
+  readonly totalBox10DcapDollars: WholeDollars;
+  readonly carryoverPriorYearDollars: WholeDollars;
+  readonly forfeitedBenefitsDollars: WholeDollars;
+  readonly netDcapAvailableDollars: WholeDollars;
+  readonly maxExclusionLimitDollars: WholeDollars;
+  readonly excludedDcapBenefitsLine25Dollars: WholeDollars;
+  readonly taxableDcapBenefitsLine26Dollars: WholeDollars;
+}
+
+/** Computed Form 2441 Child & Dependent Care Expenses credit & DCAP output (Schedule 3 Line 2 / Form 1040 Line 1e). */
+export interface ComputedForm2441Tier4 {
+  readonly isAttached: boolean;
+  readonly qualifyingPersonsCount: number;
+  readonly partIII: ComputedForm2441PartIIIDcap;
+  readonly expenseLimitDollars: WholeDollars;
+  readonly limitAfterDcapLine30Dollars: WholeDollars;
+  readonly qualifiedExpensesDollars: WholeDollars;
+  readonly taxpayerEarnedIncomeDollars: WholeDollars;
+  readonly spouseEarnedIncomeDollars: WholeDollars;
+  readonly allowableBaseLine6Dollars: WholeDollars;
+  readonly creditRateBps: number;
+  readonly tentativeCreditLine9Dollars: WholeDollars;
+  readonly taxLimitBefore2441Dollars: WholeDollars;
+  readonly allowableCreditLine11Dollars: WholeDollars;
+  readonly mfsDisqualified: boolean;
+}
+
+/** Computed per-student Form 8863 education credit outcome. */
+export interface ComputedForm8863StudentTier4 {
+  readonly studentRole: 'TAXPAYER' | 'SPOUSE' | 'DEPENDENT';
+  readonly dep_ref?: string;
+  readonly creditType: 'AOTC' | 'LLC';
+  readonly eligible: boolean;
+  readonly disqualificationReason?:
+    | 'MFS'
+    | 'CLAIMANT_DEPENDENT'
+    | 'CLAIMANT_NO_VALID_WORK_SSN'
+    | 'STUDENT_NO_VALID_WORK_SSN'
+    | 'DUPLICATE_STUDENT'
+    | 'MISSING_1098T_OR_SCHOOL'
+    | 'AOTC_4_YEARS_COMPLETED'
+    | 'AOTC_NOT_HALF_TIME'
+    | 'AOTC_NOT_DEGREE'
+    | 'AOTC_FELONY_DRUG_CONVICTION'
+    | 'NO_QUALIFIED_EXPENSES'
+    | 'NONE';
+  readonly adjustedQualifiedExpensesDollars: WholeDollars;
+  readonly tentativeCreditDollars: WholeDollars;
+  readonly creditAfterPhaseoutDollars: WholeDollars;
+  readonly refundableAotcDollars: WholeDollars;
+  readonly nonrefundableCreditDollars: WholeDollars;
+}
+
+/** Computed Form 8863 Education Credits output (Schedule 3 Line 3 & Form 1040 Line 29). */
+export interface ComputedForm8863Tier4 {
+  readonly isAttached: boolean;
+  readonly magiDollars: WholeDollars;
+  readonly students: readonly ComputedForm8863StudentTier4[];
+  readonly aotcClaimedCount: number;
+  readonly llcQualifiedExpensesDollars: WholeDollars;
+  readonly llcTentativeCreditDollars: WholeDollars;
+  readonly llcCreditAfterPhaseoutDollars: WholeDollars;
+  readonly refundableAotcLine8Dollars: WholeDollars;
+  readonly tentativeNonrefundableLine19Dollars: WholeDollars;
+  readonly taxLimitBefore8863Dollars: WholeDollars;
+  readonly nonrefundableCreditLine19Dollars: WholeDollars;
+}
+
+/** Convergence metadata mirror for Form 8962 Rev. Proc. 2014-41 SEHI <-> PTC loop. */
+export interface Form8962ConvergenceMetadata {
+  readonly iterations: number;
+  readonly converged: boolean;
+  readonly maxIterations: number;
+}
+
+/** Computed Form 8962 ACA Premium Tax Credit reconciliation output (Schedule 2 Line 1a / Schedule 3 Line 9). */
+export interface ComputedForm8962Tier4 {
+  readonly isAttached: boolean;
+  readonly eligible: boolean;
+  readonly disqualificationReason?:
+    | 'DEPENDENT'
+    | 'MFS_INELIGIBLE'
+    | 'UNDER_100_FPL'
+    | 'OVER_400_FPL_CLIFF'
+    | 'NO_ACTIVE_1095A'
+    | 'NONE';
+  readonly taxFamilySize: number;
+  readonly povertyGuidelineRegion: 'CONTIGUOUS_48_DC' | 'ALASKA' | 'HAWAII';
+  readonly householdIncomeLine3Dollars: WholeDollars;
+  readonly fplLine4Dollars: WholeDollars;
+  readonly fplPercentageLine5: number;
+  readonly applicableFigureTenThousandths: number;
+  readonly annualContributionLine8aDollars: WholeDollars;
+  readonly usedAnnualMethodLine11: boolean;
+  readonly totalEnrollmentPremiumsDollars: WholeDollars;
+  readonly totalSlcspPremiumsDollars: WholeDollars;
+  readonly totalPtcLine24Dollars: WholeDollars;
+  readonly totalAptcLine25Dollars: WholeDollars;
+  readonly netPremiumTaxCreditLine26Dollars: WholeDollars;
+  readonly excessAptcLine27Dollars: WholeDollars;
+  readonly repaymentCapLine28Dollars: WholeDollars | null;
+  readonly excessAptcRepaymentLine29Dollars: WholeDollars;
+  readonly sehiPtcConvergence?: Form8962ConvergenceMetadata;
+}
+
+/** Computed Form 5329 Additional Taxes output (Parts I, III, IV, VII, IX -> Schedule 2 Line 8). */
+export interface ComputedForm5329Tier4 {
+  readonly isAttached: boolean;
+  readonly partIEarlyDistributionTaxableDollars: WholeDollars;
+  readonly partIExceptionReducedDollars: WholeDollars;
+  readonly partITaxLine4Dollars: WholeDollars;
+  readonly partIIIExcessTraditionalIraTaxLine17Dollars: WholeDollars;
+  readonly partIVExcessRothIraTaxLine25Dollars: WholeDollars;
+  readonly partVIIExcessHsaTaxLine49Dollars: WholeDollars;
+  readonly partIXMissedRmdShortfallDollars: WholeDollars;
+  readonly partIXMissedRmdTaxLine55Dollars: WholeDollars;
+  readonly reasonableCauseWaiverRequested: boolean;
+  readonly totalAdditionalTaxLine8Dollars: WholeDollars;
+}

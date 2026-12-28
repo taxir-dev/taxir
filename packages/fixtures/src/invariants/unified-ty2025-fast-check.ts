@@ -2695,6 +2695,7 @@ export function assertUnifiedTy2025AccountingConservation(
     f1040.line1aWages +
     (f1040.line1bHouseholdWages ?? 0) +
     (f1040.line1cTipIncome ?? 0) +
+    (f1040.line1eDependentCareBenefits ?? 0) +
     (f1040.line1hOtherEarnedIncome ?? 0);
   if (f1040.line1aWages !== expected1a || f1040.line1zTotalWages !== expected1z) {
     failUnified(`Line 1a/1z wages mismatch: ${f1040.line1aWages}/${f1040.line1zTotalWages} vs ${expected1a}/${expected1z}`);
@@ -2948,10 +2949,11 @@ export function assertUnifiedTy2025AccountingConservation(
 
   if (
     schedule2.line1AmtTaxDollars !== form6251.amtTaxLine11Dollars ||
-    schedule2.line3PartITotalDollars !== schedule2.line1AmtTaxDollars ||
+    schedule2.line3PartITotalDollars !==
+      schedule2.line1AmtTaxDollars + (schedule2.line1aExcessAptcRepaymentDollars ?? 0) ||
     line17 !== schedule2.line3PartITotalDollars
   ) {
-    failUnified('Schedule 2 Part I / Line 17 AMT mismatch');
+    failUnified('Schedule 2 Part I / Line 17 AMT + APTC mismatch');
   }
   if (f1040.line18TaxPlusSchedule2 !== f1040.line16Tax + line17) {
     failUnified('Line 18 !== Line 16 + Line 17');
@@ -2964,10 +2966,12 @@ export function assertUnifiedTy2025AccountingConservation(
       form1116.schedule3Line1ForeignTaxCreditDollars ||
     (schedule3.line8TotalNonrefundableCreditsDollars ?? 0) !==
       (schedule3.line1ForeignTaxCreditDollars ?? 0) +
+        (schedule3.line2ChildDependentCareCreditDollars ?? 0) +
+        (schedule3.line3EducationCreditsDollars ?? 0) +
         (schedule3.line4SaversCreditDollars ?? 0) ||
     line20 !== (schedule3.line8TotalNonrefundableCreditsDollars ?? 0)
   ) {
-    failUnified('Schedule 3 Part I / Line 20 FTC + Saver Credit mismatch');
+    failUnified('Schedule 3 Part I / Line 20 nonrefundable credits mismatch');
   }
   if (line21 !== line19 + line20) {
     failUnified('Line 21 !== Line 19 + Line 20');
@@ -2986,6 +2990,7 @@ export function assertUnifiedTy2025AccountingConservation(
   }
   const expectedSch2Line21 =
     schedule2.line4SelfEmploymentTaxDollars +
+    (schedule2.line8AdditionalTaxPlansDollars ?? 0) +
     (schedule2.line11AdditionalMedicareTaxDollars ?? 0) +
     (schedule2.line12NetInvestmentIncomeTaxDollars ?? 0);
   if (schedule2.line21TotalOtherTaxesDollars !== expectedSch2Line21 || line23 !== expectedSch2Line21) {
@@ -3039,18 +3044,21 @@ export function assertUnifiedTy2025AccountingConservation(
   }
   if (
     schedule3.line15TotalOtherPaymentsDollars !==
-    schedule3.line10ExtensionPaymentDollars + schedule3.line11ExcessSocialSecurityWithheldDollars
+    (schedule3.line9NetPremiumTaxCreditDollars ?? 0) +
+      schedule3.line10ExtensionPaymentDollars +
+      schedule3.line11ExcessSocialSecurityWithheldDollars
   ) {
-    failUnified('Schedule 3 Line 15 !== Line 10 + Line 11');
+    failUnified('Schedule 3 Line 15 !== Line 9 + Line 10 + Line 11');
   }
   const line27 = f1040.line27EarnedIncomeCredit ?? 0;
   const line28 = f1040.line28AdditionalChildTaxCredit ?? 0;
+  const line29 = f1040.line29AmericanOpportunityCredit ?? 0;
   if (line28 !== schedule8812.additionalChildTaxCreditLine28Dollars) {
     failUnified('Line 28 ACTC mismatch');
   }
   if (
     f1040.line31Schedule3Line15Payments !== schedule3.line15TotalOtherPaymentsDollars ||
-    f1040.line32TotalOtherPayments !== line27 + line28 + f1040.line31Schedule3Line15Payments ||
+    f1040.line32TotalOtherPayments !== line27 + line28 + line29 + f1040.line31Schedule3Line15Payments ||
     f1040.line33TotalPayments !==
       f1040.line25dTotalWithheld + f1040.line26EstimatedTaxPayments + f1040.line32TotalOtherPayments
   ) {

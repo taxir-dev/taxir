@@ -232,14 +232,14 @@ export function getW2BoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalo
       pointerPattern: '/income/w2/{i}/box10DependentCareBenefitsCents',
       unit: 'Cents',
       required: false,
-      targetForms: ['F2441'],
-      targetFormLines: ['Form 2441 Part III'],
+      targetForms: ['F2441', 'F1040'],
+      targetFormLines: ['Form 2441 Part III', 'Form 1040 Line 1e'],
       guardrails: [
         {
-          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-          severity: 'HARD_BLOCK',
-          condition: 'box10DependentCareBenefitsCents > 0 (Form 2441 Part III required)',
-          blockedFormIds: ['F2441'],
+          lintCode: 'WARN_FORM_2441_DCAP_WITHOUT_EXPENSES',
+          severity: 'WARNING',
+          condition:
+            'box10DependentCareBenefitsCents > 0 without qualifying care expenses becomes taxable on Form 1040 Line 1e',
         },
       ],
       authorityRef: f1040Auth('Form 2441 Part III', 'IRC § 129; Form 1040 Line 1e / Form 2441'),

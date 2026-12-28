@@ -33,6 +33,9 @@ export function checkTraditionalIraExcessContribution(
   ruleset: TaxYearRuleset,
   computed?: ComputedFederalReturn
 ): LintFinding | null {
+  if (input.form5329?.partIIIExcessTraditionalIra !== undefined) {
+    return null;
+  }
   const entries = input.adjustments?.traditionalIra ?? [];
   if (entries.length === 0) {
     return null;

@@ -119,14 +119,14 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
   ERR_ACA_8962_UNSUPPORTED: {
     code: 'ERR_ACA_8962_UNSUPPORTED',
     severity: 'HARD_BLOCK',
-    title: 'ACA Premium Tax Credit Reconciliation (Form 8962 / Form 1095-A)',
+    title: 'ACA Form 8962 Out-of-Scope Edge Cases (Part IV Shared Policy / Part V Marriage Alt Calc)',
     summary:
-      'Marketplace Form 1095-A, Advance PTC, or Premium Tax Credit claims require Form 8962 reconciliation and are blocked in V1.',
+      'Form 8962 Parts I–III (annual & monthly PTC reconciliation, Table 5 caps, and TY 2026 400% cliff) are supported; Part IV shared-policy allocations and Part V year-of-marriage alternative calculations remain blocked.',
     blockedFormIds: ['F8962'],
     authorityRef: form1040Authority(
       TAX_YEAR,
-      'IRC § 36B; Form 8962 Instructions; IRS MeF Rule F8962-070',
-      'Form 8962 / Schedule 3'
+      'IRC § 36B; Form 8962 Parts IV–V Instructions; IRS MeF Rule F8962-070',
+      'Form 8962 Parts IV / V'
     ),
   },
   ERR_OBBBA_SCH1A_UNSUPPORTED: {
@@ -147,7 +147,7 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
     severity: 'HARD_BLOCK',
     title: 'Unsupported Complex Form or Schedule (Tier 3–4)',
     summary:
-      'Return involves one or more Tier 3–4 schedules, deductions, credits, or cross-border forms outside the Tier 0–2 calculation engine.',
+      'Return involves one or more Tier 3–4 schedules, deductions, credits, or cross-border forms outside the supported calculation engine.',
     blockedFormIds: [
       'F1116',
       'F2555',
@@ -158,10 +158,7 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'F4562',
       'F4952',
       'F8829',
-      'F5329',
       'F8833',
-      'F8863',
-      'F2441',
       'SCH_F',
       'SCH_H',
       'SCH_K1',
@@ -652,22 +649,26 @@ export function checkEitcGate(
   };
 }
 
-/** Evaluates `ERR_ACA_8962_UNSUPPORTED` for Form 1095-A, Marketplace APTC, or PTC claims. */
+/** Evaluates `ERR_ACA_8962_UNSUPPORTED` for out-of-scope Form 8962 Part IV / Part V edge cases. */
 export function checkAca8962Gate(
   input: TaxIRReturnInput,
   _ruleset: TaxYearRuleset
 ): LintFinding | null {
   const triggers = input.scopeTriggers;
+  const aca = input.credits?.aca8962;
   const pointers: string[] = [];
 
-  if (triggers?.hasForm1095A === true) {
-    pointers.push('/scopeTriggers/hasForm1095A');
+  if (triggers?.hasForm8962SharedPolicyAllocation === true) {
+    pointers.push('/scopeTriggers/hasForm8962SharedPolicyAllocation');
   }
-  if (triggers?.receivedMarketplaceAptc === true) {
-    pointers.push('/scopeTriggers/receivedMarketplaceAptc');
+  if (triggers?.electsForm8962MarriageAltCalc === true) {
+    pointers.push('/scopeTriggers/electsForm8962MarriageAltCalc');
   }
-  if (triggers?.claimsPremiumTaxCredit === true) {
-    pointers.push('/scopeTriggers/claimsPremiumTaxCredit');
+  if (aca?.hasSharedPolicyAllocationPartIVInd === true) {
+    pointers.push('/credits/aca8962/hasSharedPolicyAllocationPartIVInd');
+  }
+  if (aca?.electsYearOfMarriageAltCalcPartVInd === true) {
+    pointers.push('/credits/aca8962/electsYearOfMarriageAltCalcPartVInd');
   }
 
   if (pointers.length === 0) {
@@ -678,13 +679,13 @@ export function checkAca8962Gate(
     code: 'ERR_ACA_8962_UNSUPPORTED',
     severity: 'HARD_BLOCK',
     message:
-      'Marketplace Form 1095-A / Advance PTC / Premium Tax Credit requires Form 8962 reconciliation and is blocked in V1.',
+      'Form 8962 Part IV shared-policy allocations and Part V year-of-marriage alternative calculations remain out of scope.',
     pointers,
     blockedFormIds: ['F8962'],
     authorityRef: form1040Authority(
       input.taxYear,
-      'IRC § 36B; Form 8962 Instructions; IRS MeF Rule F8962-070',
-      'Form 8962'
+      'IRC § 36B; Form 8962 Parts IV–V Instructions; IRS MeF Rule F8962-070',
+      'Form 8962 Parts IV / V'
     ),
   };
 }
@@ -741,6 +742,11 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'hasForm1095A'
     | 'receivedMarketplaceAptc'
     | 'claimsPremiumTaxCredit'
+    | 'hasForm8962SharedPolicyAllocation'
+    | 'electsForm8962MarriageAltCalc'
+    | 'hasForm5329AdditionalTax'
+    | 'hasForm8863EducationCredits'
+    | 'hasForm2441ChildCareCredit'
     | 'claimsSeniorDeductionSchedule1A'
     | 'claimsSelfEmployedTipsDeduction'
     | 'claimsOvertimeDeduction'
@@ -780,10 +786,7 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasForm8801PriorYearAmtCredit', forms: ['F8801'] },
   { key: 'hasForm4562Depreciation', forms: ['F4562'] },
   { key: 'hasForm8829HomeOffice', forms: ['F8829'] },
-  { key: 'hasForm5329AdditionalTax', forms: ['F5329'] },
   { key: 'hasForm8833TreatyPosition', forms: ['F8833'] },
-  { key: 'hasForm8863EducationCredits', forms: ['F8863'] },
-  { key: 'hasForm2441ChildCareCredit', forms: ['F2441'] },
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
   { key: 'hasForm4797BusinessPropertySale', forms: ['F4797'] },
   { key: 'hasNoncashCharityOver500Form8283', forms: ['F8283'] },
@@ -798,13 +801,6 @@ export function checkUnsupportedComplexFormsGate(
 ): LintFinding | null {
   const pointers: string[] = [];
   const blockedForms: FormId[] = [];
-
-  input.income.w2.forEach((slip, w2Idx) => {
-    if (slip.box10DependentCareBenefitsCents > 0) {
-      pointers.push(`/income/w2/${w2Idx}/box10DependentCareBenefitsCents`);
-      blockedForms.push('F2441');
-    }
-  });
 
   input.income.ssa1099.forEach((slip, idx) => {
     if (slip.electsLumpSumPriorYearInd === true) {

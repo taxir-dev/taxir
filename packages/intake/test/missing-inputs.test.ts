@@ -233,7 +233,7 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         code: 'ERR_ACA_8962_UNSUPPORTED',
         doc: {
           header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
-          scopeTriggers: { hasForm1095A: true },
+          scopeTriggers: { hasForm8962SharedPolicyAllocation: true },
         },
       },
       {
@@ -371,5 +371,51 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     expect(pointers).toContain('/deductions/schedule1A/vehicleLoanInterest/0/lender_ref');
     expect(pointers).toContain('/deductions/schedule1A/vehicleLoanInterest/0/box1InterestPaidCents');
     expect(missingVli.isCompleteForCalculation).toBe(false);
+  });
+
+  it('allows promoted Wave 4 triggers and W-2 Box 10 while surfacing Wave 4 missing inputs', () => {
+    for (const key of [
+      'hasForm1095A',
+      'receivedMarketplaceAptc',
+      'claimsPremiumTaxCredit',
+      'hasForm2441ChildCareCredit',
+      'hasForm8863EducationCredits',
+      'hasForm5329AdditionalTax',
+    ] as const) {
+      const plan = getMissingInputs({
+        header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+        scopeTriggers: { [key]: true },
+      });
+      expect(plan.activeBlockedCodes, `Expected promoted ${key} not to block`).toEqual([]);
+    }
+
+    const box10 = getMissingInputs({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [
+          {
+            w2_ref: 'w2_1',
+            employer_ref: 'emp_1',
+            box1WagesCents: 6_000_000,
+            box10DependentCareBenefitsCents: 300_000,
+          },
+        ],
+      },
+    });
+    expect(box10.activeBlockedCodes).toEqual([]);
+
+    const missingWave4 = getMissingInputs(
+      { header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' } },
+      {
+        hasMarketplaceCoverage1095A: true,
+        hasForm2441ChildCare: true,
+        hasForm1098TEducation: true,
+        hasForm5329AdditionalTax: true,
+      }
+    );
+    expect(missingWave4.resolvedForms).toEqual(
+      expect.arrayContaining(['F8962', 'F2441', 'F8863', 'F5329'])
+    );
+    expect(missingWave4.missingInputs.length).toBeGreaterThanOrEqual(4);
   });
 });

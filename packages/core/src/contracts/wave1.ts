@@ -34,10 +34,14 @@ import type {
 } from './wave3.js';
 import type {
   ComputedForm1116Tier3,
+  ComputedForm2441Tier4,
   ComputedForm2555Tier3,
+  ComputedForm5329Tier4,
   ComputedForm8606Tier3,
+  ComputedForm8863Tier4,
   ComputedForm8880Tier4,
   ComputedForm8938Tier3,
+  ComputedForm8962Tier4,
   ComputedSchedule1ATier4,
   ComputedScheduleEicTier4,
   ComputedSocialSecuritySummary,
@@ -84,6 +88,7 @@ export interface ComputedForm1040Tier0 {
   readonly line1aWages: WholeDollars;
   readonly line1bHouseholdWages?: WholeDollars;
   readonly line1cTipIncome?: WholeDollars;
+  readonly line1eDependentCareBenefits?: WholeDollars;
   readonly line1hOtherEarnedIncome?: WholeDollars;
   readonly line1zTotalWages: WholeDollars;
   readonly line2aTaxExemptInterest: WholeDollars;
@@ -124,6 +129,7 @@ export interface ComputedForm1040Tier0 {
   readonly line26EstimatedTaxPayments: WholeDollars;
   readonly line27EarnedIncomeCredit?: WholeDollars;
   readonly line28AdditionalChildTaxCredit?: WholeDollars;
+  readonly line29AmericanOpportunityCredit?: WholeDollars;
   readonly line31Schedule3Line15Payments: WholeDollars;
   readonly line32TotalOtherPayments: WholeDollars;
   readonly line33TotalPayments: WholeDollars;
@@ -143,12 +149,15 @@ export interface ComputedScheduleBTier0 {
   readonly partIIIHasForeignTrust: boolean;
 }
 
-/** Computed Tier 0 Schedule 3 summary (FTC, Saver's Credit, extension payments & Excess SS withholding). */
+/** Computed Tier 0 Schedule 3 summary (FTC, 2441, 8863, Saver's Credit, Net PTC, extension & Excess SS). */
 export interface ComputedSchedule3Tier0 {
   readonly isAttached: boolean;
   readonly line1ForeignTaxCreditDollars?: WholeDollars;
+  readonly line2ChildDependentCareCreditDollars?: WholeDollars;
+  readonly line3EducationCreditsDollars?: WholeDollars;
   readonly line4SaversCreditDollars?: WholeDollars;
   readonly line8TotalNonrefundableCreditsDollars?: WholeDollars;
+  readonly line9NetPremiumTaxCreditDollars?: WholeDollars;
   readonly line10ExtensionPaymentDollars: WholeDollars;
   readonly line11ExcessSocialSecurityWithheldDollars: WholeDollars;
   readonly line15TotalOtherPaymentsDollars: WholeDollars;
@@ -222,6 +231,10 @@ export interface ComputedFederalReturn {
     readonly studentLoanInterest?: ComputedStudentLoanInterestTier4;
     readonly form8880?: ComputedForm8880Tier4;
     readonly scheduleEic?: ComputedScheduleEicTier4;
+    readonly form2441?: ComputedForm2441Tier4;
+    readonly form8863?: ComputedForm8863Tier4;
+    readonly form8962?: ComputedForm8962Tier4;
+    readonly form5329?: ComputedForm5329Tier4;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -313,6 +326,14 @@ export const OTHER_LINT_CODES = [
   'INFO_TRADITIONAL_IRA_PHASEOUT_APPLIED',
   'INFO_STUDENT_LOAN_INTEREST_MFS_DISQUALIFIED',
   'INFO_FORM_8880_DISQUALIFIED_STUDENT_OR_DEPENDENT',
+  'WARN_FORM_2441_DCAP_WITHOUT_EXPENSES',
+  'WARN_FORM_2441_PROVIDER_ID_MISSING',
+  'INFO_FORM_8863_STUDENT_DISQUALIFIED',
+  'WARN_FORM_8863_DUPLICATE_STUDENT_CREDIT',
+  'WARN_FORM_8962_MISSING_SLCSP',
+  'INFO_FORM_8962_TY2026_CLIFF_FULL_REPAYMENT',
+  'INFO_FORM_5329_ADDITIONAL_TAX_APPLIED',
+  'INFO_FORM_5329_RMD_WAIVER_STATEMENT_REQUIRED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

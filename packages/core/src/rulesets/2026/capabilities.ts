@@ -46,12 +46,12 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
         irsFormLine: 'Schedule 1-A Parts I–VI (Line 44 -> Form 1040 Line 13a)',
       }),
     },
-    SCH_2: entry('SCH_2', 'SUPPORTED', 1, 'Part I Line 1 (Form 6251 Core AMT) and Part II Lines 4 (SE), 11 (Form 8959), and 12 (Form 8960) supported in Tier 2'),
+    SCH_2: entry('SCH_2', 'SUPPORTED', 1, 'Part I Line 1a (Form 8962 excess APTC repayment) & Line 1 (Form 6251 Core AMT) and Part II Lines 4 (SE), 8 (Form 5329), 11 (Form 8959), and 12 (Form 8960) supported'),
     SCH_3: entry(
       'SCH_3',
       'SUPPORTED',
       0,
-      "Part I Line 1 (Form 1116 / § 904(j) Foreign Tax Credit), Line 4 (Form 8880 Saver's Credit), and Part II Line 10 (extension payment) & Line 11 (Excess SS withholding) supported"
+      "Part I Line 1 (Form 1116 / § 904(j) Foreign Tax Credit), Line 2 (Form 2441), Line 3 (Form 8863), Line 4 (Form 8880 Saver's Credit), and Part II Line 9 (Form 8962 Net PTC), Line 10 (extension payment) & Line 11 (Excess SS withholding) supported"
     ),
     SCH_A: entry('SCH_A', 'SUPPORTED', 1, 'Itemized deductions ($40,400 SALT cap/phaseout, 0.5% charitable floor, IRC § 68 2/37 cap, OBBBA 90% gambling loss cap)'),
     SCH_C: entry('SCH_C', 'SUPPORTED', 1, 'Profit or loss from business (gross income, expenses, simplified home office, QBI metadata)'),
@@ -92,7 +92,7 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
     F8615: entry('F8615', 'HARD_BLOCK', 4, 'Tax for certain children who have unearned income (out of scope)', 'ERR_KIDDIE_TAX_UNSUPPORTED'),
     F8814: entry('F8814', 'HARD_BLOCK', 4, 'Parent election to report child interest and dividends (out of scope)', 'ERR_KIDDIE_TAX_UNSUPPORTED'),
     SCH_EIC: entry('SCH_EIC', 'SUPPORTED', 1, 'Earned Income Credit (Rev. Proc. 2025-32 § 4.06, $50 table, § 32(d) separated spouse); prior disallowance Form 8862 and combat pay election remain gated'),
-    F8962: entry('F8962', 'HARD_BLOCK', 4, 'Premium Tax Credit / Form 1095-A (out of scope)', 'ERR_ACA_8962_UNSUPPORTED'),
+    F8962: entry('F8962', 'SUPPORTED', 1, 'Premium Tax Credit / Form 1095-A (Rev. Proc. 2025-25, 400% FPL cliff, no repayment caps, SEHI/PTC loop); Part IV shared policy allocation and Part V year-of-marriage alt calc remain gated'),
     F3921: entry('F3921', 'HARD_BLOCK', 4, 'Incentive Stock Option transfer / AMT (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F8801: entry('F8801', 'HARD_BLOCK', 4, 'Credit for prior year minimum tax (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     F4562: entry('F4562', 'HARD_BLOCK', 4, 'Depreciation and amortization (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
@@ -104,10 +104,10 @@ export const CAPABILITY_MANIFEST_2026: CapabilityManifest = {
       'ERR_UNSUPPORTED_COMPLEX_FORM'
     ),
     F8829: entry('F8829', 'HARD_BLOCK', 4, 'Expenses for business use of home (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F5329: entry('F5329', 'HARD_BLOCK', 4, 'Additional taxes on qualified plans / IRAs (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F5329: entry('F5329', 'SUPPORTED', 1, 'Additional taxes on qualified plans / IRAs / HSAs (Parts I, III, IV, VII, IX -> Schedule 2 Line 8)'),
     F8833: entry('F8833', 'HARD_BLOCK', 4, 'Treaty-based return position disclosure (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F8863: entry('F8863', 'HARD_BLOCK', 4, 'Education credits (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
-    F2441: entry('F2441', 'HARD_BLOCK', 4, 'Child and dependent care expenses (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
+    F8863: entry('F8863', 'SUPPORTED', 1, 'Education credits (AOTC refundable/nonrefundable + LLC, MAGI phaseout, OBBBA § 70606 work-SSN rule -> Schedule 3 Line 3 & Form 1040 Line 29)'),
+    F2441: entry('F2441', 'SUPPORTED', 1, 'Child and dependent care expenses (OBBBA TY 2026 50%→35%→20%, $7,500/$3,750 DCAP -> Schedule 3 Line 2 & Form 1040 Line 1e)'),
     SCH_F: entry('SCH_F', 'HARD_BLOCK', 4, 'Profit or loss from farming (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_H: entry('SCH_H', 'HARD_BLOCK', 4, 'Household employment taxes (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),
     SCH_K1: entry('SCH_K1', 'HARD_BLOCK', 4, 'Partner / S-Corp / Estate K-1 (out of scope)', 'ERR_UNSUPPORTED_COMPLEX_FORM'),

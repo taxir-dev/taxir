@@ -303,3 +303,125 @@ export const EITC_SCHEDULE_2025: EitcScheduleRules = {
     },
   },
 };
+
+const f2441Auth2025 = auth2025({
+  citation: 'IRC § 21, § 129; Form 2441 (2025) Instructions (pre-OBBBA rates & $5,000 DCAP cap)',
+  sourceId: 'irs-f1040-2025-inst',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 2441 Parts II–III / Schedule 3 Line 2 / Form 1040 Line 1e',
+});
+
+export const CHILD_CARE_2441_2025 = {
+  maxExpensesOnePersonDollars: { value: wholeDollars(3_000), authority: f2441Auth2025 },
+  maxExpensesTwoPlusPersonsDollars: { value: wholeDollars(6_000), authority: f2441Auth2025 },
+  deemedMonthlyIncomeOnePersonDollars: { value: wholeDollars(250), authority: f2441Auth2025 },
+  deemedMonthlyIncomeTwoPlusDollars: { value: wholeDollars(500), authority: f2441Auth2025 },
+  dcapMaxExclusionDollars: { value: wholeDollars(5_000), authority: f2441Auth2025 },
+  dcapMfsExclusionDollars: { value: wholeDollars(2_500), authority: f2441Auth2025 },
+  topRateBps: { value: rateBps(3_500), authority: f2441Auth2025 },
+  midRateBps: { value: rateBps(2_000), authority: f2441Auth2025 },
+  floorRateBps: { value: rateBps(2_000), authority: f2441Auth2025 },
+  phaseout1StartDollars: { value: wholeDollars(15_000), authority: f2441Auth2025 },
+  phaseout1StepDollars: { value: wholeDollars(2_000), authority: f2441Auth2025 },
+  rateDropPerStepBps: { value: rateBps(100), authority: f2441Auth2025 },
+  phaseout2StartByStatus: { value: null, authority: f2441Auth2025 },
+  phaseout2StepByStatus: { value: null, authority: f2441Auth2025 },
+} as const;
+
+const f8863Auth2025 = auth2025({
+  citation: 'IRC § 25A; Form 8863 (2025) Instructions (pre-OBBBA § 70606)',
+  sourceId: 'irs-f1040-2025-inst',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 8863 / Schedule 3 Line 3 / Form 1040 Line 29',
+});
+
+export const EDUCATION_8863_2025 = {
+  aotcTier1CapDollars: { value: wholeDollars(2_000), authority: f8863Auth2025 },
+  aotcTier1RateBps: { value: rateBps(10_000), authority: f8863Auth2025 },
+  aotcTier2CapDollars: { value: wholeDollars(2_000), authority: f8863Auth2025 },
+  aotcTier2RateBps: { value: rateBps(2_500), authority: f8863Auth2025 },
+  aotcMaxPerStudentDollars: { value: wholeDollars(2_500), authority: f8863Auth2025 },
+  aotcRefundableRateBps: { value: rateBps(4_000), authority: f8863Auth2025 },
+  aotcMaxRefundablePerStudentDollars: { value: wholeDollars(1_000), authority: f8863Auth2025 },
+  llcMaxQualifiedExpensesReturnDollars: { value: wholeDollars(10_000), authority: f8863Auth2025 },
+  llcRateBps: { value: rateBps(2_000), authority: f8863Auth2025 },
+  llcMaxCreditReturnDollars: { value: wholeDollars(2_000), authority: f8863Auth2025 },
+  phaseoutStartByStatus: {
+    SINGLE: { value: wholeDollars(80_000), authority: f8863Auth2025 },
+    HOH: { value: wholeDollars(80_000), authority: f8863Auth2025 },
+    QSS: { value: wholeDollars(80_000), authority: f8863Auth2025 },
+    MFJ: { value: wholeDollars(160_000), authority: f8863Auth2025 },
+    MFS: { value: null, authority: f8863Auth2025 },
+  },
+  phaseoutEndByStatus: {
+    SINGLE: { value: wholeDollars(90_000), authority: f8863Auth2025 },
+    HOH: { value: wholeDollars(90_000), authority: f8863Auth2025 },
+    QSS: { value: wholeDollars(90_000), authority: f8863Auth2025 },
+    MFJ: { value: wholeDollars(180_000), authority: f8863Auth2025 },
+    MFS: { value: null, authority: f8863Auth2025 },
+  },
+  requireValidWorkSsnForEducationCredits: { value: false, authority: f8863Auth2025 },
+} as const;
+
+const f8962Auth2025 = auth2025({
+  citation: 'IRC § 36B; Rev. Proc. 2024-40 (Table 5 caps); 2024 HHS FPL Guidelines; ARPA/IRA enhanced schedule',
+  sourceId: 'rev-proc-2024-40',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 8962 / Schedule 2 Line 1a / Schedule 3 Line 9',
+});
+
+export const ACA_PTC_8962_2025 = {
+  fplByRegion: {
+    CONTIGUOUS_48_DC: {
+      value: { onePersonDollars: wholeDollars(15_060), additionalPersonDollars: wholeDollars(5_380) },
+      authority: f8962Auth2025,
+    },
+    ALASKA: {
+      value: { onePersonDollars: wholeDollars(18_810), additionalPersonDollars: wholeDollars(6_730) },
+      authority: f8962Auth2025,
+    },
+    HAWAII: {
+      value: { onePersonDollars: wholeDollars(17_310), additionalPersonDollars: wholeDollars(6_190) },
+      authority: f8962Auth2025,
+    },
+  },
+  enforce400FplCliff: { value: false, authority: f8962Auth2025 },
+  applicableFigureBands: {
+    value: [
+      { minFplPctInclusive: 0, maxFplPctInclusive: 149, initialRateTenThousandths: 0, finalRateTenThousandths: 0 },
+      { minFplPctInclusive: 150, maxFplPctInclusive: 200, initialRateTenThousandths: 0, finalRateTenThousandths: 200 },
+      { minFplPctInclusive: 200, maxFplPctInclusive: 250, initialRateTenThousandths: 200, finalRateTenThousandths: 400 },
+      { minFplPctInclusive: 250, maxFplPctInclusive: 300, initialRateTenThousandths: 400, finalRateTenThousandths: 600 },
+      { minFplPctInclusive: 300, maxFplPctInclusive: 400, initialRateTenThousandths: 600, finalRateTenThousandths: 850 },
+      { minFplPctInclusive: 400, maxFplPctInclusive: null, initialRateTenThousandths: 850, finalRateTenThousandths: 850 },
+    ],
+    authority: f8962Auth2025,
+  },
+  repaymentCaps: {
+    value: {
+      enabled: true,
+      under200SingleDollars: wholeDollars(375),
+      under200OtherDollars: wholeDollars(750),
+      band200To299SingleDollars: wholeDollars(975),
+      band200To299OtherDollars: wholeDollars(1_950),
+      band300To399SingleDollars: wholeDollars(1_625),
+      band300To399OtherDollars: wholeDollars(3_250),
+    },
+    authority: f8962Auth2025,
+  },
+} as const;
+
+const f5329Auth2025 = auth2025({
+  citation: 'IRC §§ 72(t), 4973, 4974; Form 5329 (2025) Instructions',
+  sourceId: 'irs-f1040-2025-inst',
+  status: 'IRS_FINAL',
+  irsFormLine: 'Form 5329 Parts I, III, IV, VII, IX / Schedule 2 Line 8',
+});
+
+export const ADDITIONAL_TAXES_5329_2025 = {
+  earlyDistributionStandardRateBps: { value: rateBps(1_000), authority: f5329Auth2025 },
+  earlyDistributionSimple2YrRateBps: { value: rateBps(2_500), authority: f5329Auth2025 },
+  excessContributionRateBps: { value: rateBps(600), authority: f5329Auth2025 },
+  missedRmdStandardRateBps: { value: rateBps(2_500), authority: f5329Auth2025 },
+  missedRmdTimelyCorrectedRateBps: { value: rateBps(1_000), authority: f5329Auth2025 },
+} as const;

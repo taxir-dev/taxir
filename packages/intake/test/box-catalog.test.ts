@@ -14,8 +14,10 @@ import {
   type TaxYear,
 } from '@taxir/core';
 import {
+  F1095_A_BOX_CATALOG,
   F1098_BOX_CATALOG,
   F1098_E_BOX_CATALOG,
+  F1098_T_BOX_CATALOG,
   F1098_VLI_BOX_CATALOG,
   F1099_B_BOX_CATALOG,
   F1099_DIV_BOX_CATALOG,
@@ -193,6 +195,8 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('1099_G')).toHaveLength(F1099_G_BOX_CATALOG.length);
     expect(getBoxesForDocument('W2_G')).toHaveLength(W2_G_BOX_CATALOG.length);
     expect(getBoxesForDocument('1098_E')).toHaveLength(F1098_E_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1098_T')).toHaveLength(F1098_T_BOX_CATALOG.length);
+    expect(getBoxesForDocument('1095_A')).toHaveLength(F1095_A_BOX_CATALOG.length);
     expect(TIER1_BOX_CATALOG).toHaveLength(
       F1099_R_BOX_CATALOG.length +
         F1098_BOX_CATALOG.length +
@@ -204,7 +208,9 @@ describe('Tier 0 authoritative box catalog', () => {
         F1098_VLI_BOX_CATALOG.length +
         F1099_G_BOX_CATALOG.length +
         W2_G_BOX_CATALOG.length +
-        F1098_E_BOX_CATALOG.length
+        F1098_E_BOX_CATALOG.length +
+        F1098_T_BOX_CATALOG.length +
+        F1095_A_BOX_CATALOG.length
     );
 
     for (const year of [2025, 2026] as const) {

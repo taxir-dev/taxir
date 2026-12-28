@@ -11,11 +11,16 @@ import { describe, expect, it } from 'vitest';
 import { calculateReturn, toForm1040Tier0PdfInput } from '@taxir/calc';
 import {
   SCHEMA_VERSION,
+  TaxIRReturnInputSchema,
+  careProviderRef,
   cents,
   depRef,
   employerRef,
+  f1095aRef,
+  f1098tRef,
   f1099gRef,
   payerRef,
+  schoolRef,
   w2Ref,
   w2gRef,
 } from '@taxir/core';
@@ -622,5 +627,183 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     expect(allTokens).toContain('27,500');
     expect(allTokens).toContain('45,650');
     expect(allTokens).toContain('39,482');
+  });
+
+  it('renders Wave 4 lines (1e, 17, 20, 23, 29, and 31/32) from calculateReturn -> toForm1040Tier0PdfInput', async () => {
+    const wave4Input = TaxIRReturnInputSchema.parse({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'MFJ',
+        taxpayerAgeBand: '24_to_54',
+        spouseAgeBand: '24_to_54',
+        taxpayerHasValidWorkSsnInd: true,
+        spouseHasValidWorkSsnInd: true,
+      },
+      dependents: [
+        {
+          dep_ref: depRef('dep_1'),
+          relationshipCd: 'CHILD',
+          ageTierTaxYearEnd: 'under_17',
+          hasValidWorkSsnInd: true,
+        },
+        {
+          dep_ref: depRef('dep_2'),
+          relationshipCd: 'CHILD',
+          ageTierTaxYearEnd: 'student_19_to_23',
+          hasValidWorkSsnInd: true,
+        },
+      ],
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(5_500_000),
+            box2FedTaxWithheldCents: cents(500_000),
+            box10DependentCareBenefitsCents: cents(400_000),
+          },
+          {
+            w2_ref: w2Ref('w2_2'),
+            employer_ref: employerRef('emp_2'),
+            owner: 'SPOUSE',
+            box1WagesCents: cents(4_500_000),
+            box2FedTaxWithheldCents: cents(400_000),
+          },
+        ],
+      },
+      credits: {
+        childCare2441: {
+          providers: [
+            {
+              care_provider_ref: careProviderRef('prov_1'),
+              amountPaidCents: cents(600_000),
+              providerIdFurnishedInd: true,
+            },
+          ],
+          qualifyingPersons: [
+            {
+              dep_ref: depRef('dep_1'),
+              expensesPaidCents: cents(300_000),
+            },
+          ],
+        },
+        education8863: {
+          form1098T: [
+            {
+              f1098t_ref: f1098tRef('t_1'),
+              school_ref: schoolRef('sch_1'),
+              studentRole: 'DEPENDENT',
+              dep_ref: depRef('dep_2'),
+              box1PaymentsReceivedCents: cents(400_000),
+              box8HalfTimeStudentInd: true,
+              box9GraduateStudentInd: false,
+            },
+          ],
+          students: [
+            {
+              studentRole: 'DEPENDENT',
+              dep_ref: depRef('dep_2'),
+              f1098t_ref: f1098tRef('t_1'),
+              school_ref: schoolRef('sch_1'),
+              creditType: 'AOTC',
+              hasValidWorkSsnInd: true,
+            },
+          ],
+        },
+        aca8962: {
+          form1095A: [
+            {
+              f1095a_ref: f1095aRef('aca_1'),
+              annualEnrollmentPremiumCents: cents(600_000),
+              annualSlcspPremiumCents: cents(600_000),
+              annualAptcPaidCents: cents(500_000),
+              all12MonthsIdenticalInd: true,
+            },
+          ],
+        },
+      },
+      form5329: {
+        partIEarlyDistributions: [
+          {
+            owner: 'TAXPAYER',
+            earlyDistributionCents: cents(500_000),
+            exceptionCode: 'NONE',
+          },
+        ],
+      },
+    });
+
+    const computed = calculateReturn(wave4Input);
+    const pdfInput = toForm1040Tier0PdfInput(computed);
+    expect(pdfInput.line1eDependentCareBenefits).toBeGreaterThan(0);
+    expect(pdfInput.line17Schedule2Line3Tax).toBeGreaterThan(0);
+    expect(pdfInput.line20Schedule3Line8Credits).toBeGreaterThan(0);
+    expect(pdfInput.line23OtherTaxes).toBeGreaterThan(0);
+    expect(pdfInput.line29AmericanOpportunityCredit).toBeGreaterThan(0);
+
+    const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });
+    const page1Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 0);
+    const page2Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 1);
+
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line1eDependentCareBenefits!));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line17Schedule2Line3Tax));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line20Schedule3Line8Credits));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line23OtherTaxes));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line29AmericanOpportunityCredit!));
+
+    // Second sub-case: net PTC (Schedule 3 Line 9 -> Form 1040 Line 31 / Line 32)
+    const netPtcInput = TaxIRReturnInputSchema.parse({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(3_000_000),
+            box2FedTaxWithheldCents: cents(200_000),
+          },
+        ],
+      },
+      credits: {
+        aca8962: {
+          form1095A: [
+            {
+              f1095a_ref: f1095aRef('aca_2'),
+              annualEnrollmentPremiumCents: cents(720_000),
+              annualSlcspPremiumCents: cents(720_000),
+              annualAptcPaidCents: cents(200_000),
+              all12MonthsIdenticalInd: true,
+            },
+          ],
+        },
+      },
+    });
+
+    const netPtcComputed = calculateReturn(netPtcInput);
+    const netPtcPdfInput = toForm1040Tier0PdfInput(netPtcComputed);
+    expect(netPtcComputed.forms.schedule3.line9NetPremiumTaxCreditDollars).toBeGreaterThan(0);
+    expect(netPtcPdfInput.line31Schedule3Line15Payments).toBe(
+      netPtcComputed.forms.schedule3.line9NetPremiumTaxCreditDollars
+    );
+    expect(netPtcPdfInput.line32TotalOtherPayments).toBeGreaterThanOrEqual(
+      netPtcPdfInput.line31Schedule3Line15Payments!
+    );
+
+    const netPtcRendered = await renderForm1040Pdf(netPtcPdfInput, { mode: 'clean_flattened' });
+    const netPtcPage2Tokens = await extractPageTextTokens(netPtcRendered.primaryPdfBytes, 1);
+    expect(netPtcPage2Tokens).toContain(
+      formatWholeDollars(netPtcPdfInput.line31Schedule3Line15Payments!)
+    );
+    expect(netPtcPage2Tokens).toContain(
+      formatWholeDollars(netPtcPdfInput.line32TotalOtherPayments)
+    );
   });
 });

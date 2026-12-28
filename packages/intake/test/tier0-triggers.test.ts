@@ -151,7 +151,7 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
       },
       {
         code: 'ERR_ACA_8962_UNSUPPORTED',
-        signals: { hasMarketplaceCoverage1095A: true },
+        signals: { hasForm8962SharedPolicyAllocation: true },
       },
       {
         code: 'ERR_OBBBA_SCH1A_UNSUPPORTED',
@@ -364,5 +364,29 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
         `Expected ${JSON.stringify(signals)} to block ${expectedFormId}`
       ).toBe(true);
     }
+  });
+
+  it('discovers Wave 4 forms (F2441, F8863 + 1098_T, F8962 + 1095_A, F5329) and blocks only ACA Part IV/V', () => {
+    const f2441 = assessIntake({ hasW2Box10Dcap: true });
+    expect(f2441.supported).toBe(true);
+    expect(f2441.requiredForms.some((f) => f.formId === 'F2441')).toBe(true);
+
+    const f8863 = assessIntake({ hasForm1098TEducation: true });
+    expect(f8863.supported).toBe(true);
+    expect(f8863.requiredForms.some((f) => f.formId === 'F8863')).toBe(true);
+    expect(f8863.requiredDocuments.some((d) => d.docType === '1098_T' && d.required)).toBe(true);
+
+    const f8962 = assessIntake({ hasMarketplaceCoverage1095A: true });
+    expect(f8962.supported).toBe(true);
+    expect(f8962.requiredForms.some((f) => f.formId === 'F8962')).toBe(true);
+    expect(f8962.requiredDocuments.some((d) => d.docType === '1095_A' && d.required)).toBe(true);
+
+    const f5329 = assessIntake({ hasMissedRmd: true });
+    expect(f5329.supported).toBe(true);
+    expect(f5329.requiredForms.some((f) => f.formId === 'F5329')).toBe(true);
+
+    const marriageAlt = assessIntake({ electsForm8962MarriageAltCalc: true });
+    expect(marriageAlt.supported).toBe(false);
+    expect(marriageAlt.blockedForms.some((b) => b.lintCode === 'ERR_ACA_8962_UNSUPPORTED')).toBe(true);
   });
 });

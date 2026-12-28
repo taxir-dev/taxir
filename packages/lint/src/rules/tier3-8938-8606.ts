@@ -382,6 +382,9 @@ export function checkForm8606ExcessIraContribution(
   ruleset: TaxYearRuleset,
   context?: Tier3Form8938And8606LintContext
 ): LintFinding[] {
+  if (input.form5329?.partIIIExcessTraditionalIra !== undefined) {
+    return [];
+  }
   const f8606 = context?.form8606 ?? fallbackEvaluateForm8606(input, ruleset);
   const rawFilings = input.form8606 ?? [];
   const findings: LintFinding[] = [];

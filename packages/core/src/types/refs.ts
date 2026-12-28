@@ -51,6 +51,18 @@ export type W2GRef = Brand<string, 'W2GRef'>;
 /** Opaque identifier uniquely referencing a Form 1098-E student loan interest statement. */
 export type F1098ERef = Brand<string, 'F1098ERef'>;
 
+/** Opaque identifier uniquely referencing a Form 2441 care provider. */
+export type CareProviderRef = Brand<string, 'CareProviderRef'>;
+
+/** Opaque identifier uniquely referencing a Form 1098-T tuition statement. */
+export type F1098TRef = Brand<string, 'F1098TRef'>;
+
+/** Opaque identifier grouping Form 1098-T / Form 8863 entries by eligible educational institution. */
+export type SchoolRef = Brand<string, 'SchoolRef'>;
+
+/** Opaque identifier uniquely referencing a Form 1095-A Marketplace statement. */
+export type F1095ARef = Brand<string, 'F1095ARef'>;
+
 /** Opaque identifier referencing an individual Schedule A Line 8b seller-financed mortgage lender. */
 export type Line8bLenderRef = Brand<string, 'Line8bLenderRef'>;
 
@@ -71,6 +83,10 @@ export type OpaqueRef =
   | F1099GRef
   | W2GRef
   | F1098ERef
+  | CareProviderRef
+  | F1098TRef
+  | SchoolRef
+  | F1095ARef
   | Line8bLenderRef;
 
 /**
@@ -84,6 +100,10 @@ export const CANONICAL_REF_KEYS = [
   'f1099g_ref',
   'w2g_ref',
   'f1098e_ref',
+  'f1098t_ref',
+  'f1095a_ref',
+  'care_provider_ref',
+  'school_ref',
   'vehicle_ref',
   'lot_ref',
   'espp_ref',
@@ -183,6 +203,26 @@ export function w2gRef(value: string): W2GRef {
 /** Validates and brands an `F1098ERef`. */
 export function f1098eRef(value: string): F1098ERef {
   return makeRef<F1098ERef>(value, 'f1098e_ref');
+}
+
+/** Validates and brands a `CareProviderRef`. */
+export function careProviderRef(value: string): CareProviderRef {
+  return makeRef<CareProviderRef>(value, 'care_provider_ref');
+}
+
+/** Validates and brands an `F1098TRef`. */
+export function f1098tRef(value: string): F1098TRef {
+  return makeRef<F1098TRef>(value, 'f1098t_ref');
+}
+
+/** Validates and brands a `SchoolRef`. */
+export function schoolRef(value: string): SchoolRef {
+  return makeRef<SchoolRef>(value, 'school_ref');
+}
+
+/** Validates and brands an `F1095ARef`. */
+export function f1095aRef(value: string): F1095ARef {
+  return makeRef<F1095ARef>(value, 'f1095a_ref');
 }
 
 /** Validates and brands a `Line8bLenderRef`. */

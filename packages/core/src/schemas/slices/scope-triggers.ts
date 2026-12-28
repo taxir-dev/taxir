@@ -66,6 +66,8 @@ export const ScopeTriggersSchema = z
     hasSchedule1APossessionExclusion: z.boolean().default(false),
     hasPriorEitcDisallowanceForm8862: z.boolean().default(false),
     electsCombatPayForEitc: z.boolean().default(false),
+    hasForm8962SharedPolicyAllocation: z.boolean().default(false),
+    electsForm8962MarriageAltCalc: z.boolean().default(false),
   })
   .strict();
 

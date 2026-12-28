@@ -2077,6 +2077,385 @@
             }
           },
           "additionalProperties": false
+        },
+        "childCare2441": {
+          "type": "object",
+          "properties": {
+            "providers": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "care_provider_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "amountPaidCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "providerIdFurnishedInd": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "isHouseholdEmployeeInd": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "care_provider_ref",
+                  "amountPaidCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "qualifyingPersons": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "dep_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "isSpouseOrDisabledDependentInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "expensesPaidCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "expensesPaidCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "taxpayerStudentOrDisabledMonths": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12
+            },
+            "spouseStudentOrDisabledMonths": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12
+            },
+            "carryoverPriorYearDcapCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "forfeitedDcapBenefitsCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "mfsLivedApartQualifiesInd": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "education8863": {
+          "type": "object",
+          "properties": {
+            "form1098T": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "f1098t_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "school_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "studentRole": {
+                    "type": "string",
+                    "enum": [
+                      "TAXPAYER",
+                      "SPOUSE",
+                      "DEPENDENT"
+                    ]
+                  },
+                  "dep_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "box1PaymentsReceivedCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "box4PriorYearAdjustmentsCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "box5ScholarshipsOrGrantsCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "box6PriorYearScholarshipAdjustmentsCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "box7IncludesNextYearPeriodInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "box8HalfTimeStudentInd": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "box9GraduateStudentInd": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "f1098t_ref",
+                  "school_ref",
+                  "studentRole",
+                  "box1PaymentsReceivedCents"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "students": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "studentRole": {
+                    "type": "string",
+                    "enum": [
+                      "TAXPAYER",
+                      "SPOUSE",
+                      "DEPENDENT"
+                    ]
+                  },
+                  "dep_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "f1098t_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "school_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "creditType": {
+                    "type": "string",
+                    "enum": [
+                      "AOTC",
+                      "LLC"
+                    ]
+                  },
+                  "additionalQualifiedExpensesCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "additionalTaxFreeAssistanceCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "receivedForm1098TInd": {
+                    "type": "boolean"
+                  },
+                  "hasValidWorkSsnInd": {
+                    "type": "boolean"
+                  },
+                  "enrolledHalfTimeInd": {
+                    "type": "boolean"
+                  },
+                  "pursuingDegreeInd": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "completedFirst4YearsBeforeTaxYearInd": {
+                    "type": "boolean"
+                  },
+                  "priorAotcYearsClaimed": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                  },
+                  "hasFelonyDrugConvictionInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "under24NonrefundableAppliesInd": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "studentRole",
+                  "creditType"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "aca8962": {
+          "type": "object",
+          "properties": {
+            "form1095A": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "f1095a_ref": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{1,23}$"
+                  },
+                  "annualEnrollmentPremiumCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "annualSlcspPremiumCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "annualAptcPaidCents": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "all12MonthsIdenticalInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "monthlyRows": {
+                    "default": [],
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 12
+                        },
+                        "enrollmentPremiumCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "slcspPremiumCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "aptcPaidCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "ineligibleForPtcMonthInd": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "enrollmentPremiumCents",
+                        "slcspPremiumCents",
+                        "aptcPaidCents"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "isCorrectedInd": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "isVoidInd": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "f1095a_ref"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "povertyGuidelineRegion": {
+              "default": "CONTIGUOUS_48_DC",
+              "type": "string",
+              "enum": [
+                "CONTIGUOUS_48_DC",
+                "ALASKA",
+                "HAWAII"
+              ]
+            },
+            "dependentsModifiedAgiCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "mfsDomesticAbuseOrAbandonmentInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "receivedAptcUnder100FplSafeHarborInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "marketplacePremiumsEligibleForSehiInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "hasSharedPolicyAllocationPartIVInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "electsYearOfMarriageAltCalcPartVInd": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -2669,6 +3048,204 @@
         "additionalProperties": false
       }
     },
+    "form5329": {
+      "type": "object",
+      "properties": {
+        "computeEarlyDistributionTaxFrom1099RInd": {
+          "default": false,
+          "type": "boolean"
+        },
+        "partIEarlyDistributions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "f1099r_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "earlyDistributionCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "exceptionCode": {
+                "default": "NONE",
+                "type": "string",
+                "enum": [
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "14",
+                  "15",
+                  "16",
+                  "17",
+                  "18",
+                  "19",
+                  "20",
+                  "21",
+                  "22",
+                  "23",
+                  "99",
+                  "NONE",
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "05",
+                  "06",
+                  "07",
+                  "08",
+                  "09"
+                ]
+              },
+              "exceptionAmountCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "isSimpleIraWithin2YearsInd": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "earlyDistributionCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "partIIIExcessTraditionalIra": {
+          "type": "object",
+          "properties": {
+            "priorYearExcessCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "currentYearExcessOverrideCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "withdrawnOrAbsorbedCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "yearEndAccountValueCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "partIVExcessRothIra": {
+          "type": "object",
+          "properties": {
+            "priorYearExcessCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "currentYearExcessOverrideCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "withdrawnOrAbsorbedCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "yearEndAccountValueCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "partVIIExcessHsa": {
+          "type": "object",
+          "properties": {
+            "priorYearExcessCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "currentYearExcessOverrideCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "withdrawnOrAbsorbedCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "yearEndAccountValueCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "partIXMissedRmd": {
+          "type": "object",
+          "properties": {
+            "requiredMinimumDistributionCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "actualDistributionCents": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "timelyCorrectedWithinWindowInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "reasonableCauseWaiverRequestedInd": {
+              "default": false,
+              "type": "boolean"
+            },
+            "waiverAmountCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "requiredMinimumDistributionCents"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "scheduleB": {
       "type": "object",
       "properties": {
@@ -2935,6 +3512,14 @@
           "type": "boolean"
         },
         "electsCombatPayForEitc": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm8962SharedPolicyAllocation": {
+          "default": false,
+          "type": "boolean"
+        },
+        "electsForm8962MarriageAltCalc": {
           "default": false,
           "type": "boolean"
         }
