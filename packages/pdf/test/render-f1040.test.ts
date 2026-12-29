@@ -21,13 +21,16 @@ import {
   f1095aRef,
   f1098tRef,
   f1099gRef,
+  gift8283Ref,
   homeOfficeRef,
+  isoRef,
   k1Ref,
   payerRef,
   propDispRef,
   qbiAggRef,
   rentalRef,
   schoolRef,
+  trumpAccountRef,
   w2Ref,
   w2gRef,
 } from '@taxir/core';
@@ -993,6 +996,127 @@ describe('Form 1040 checkbox pre-flatten, post-flatten & multi-widget hardening'
     expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line8AdditionalIncome));
     expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line11aAdjustedGrossIncome));
     expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line16Tax));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line24TotalTax));
+  });
+
+  it('renders Wave 7 Forms 3921 + 8801 + 4952 (Line 4g) + 8283 + 4547 onto Form 1040 Pages 1 and 2', async () => {
+    const wave7Input = TaxIRReturnInputSchema.parse({
+      schemaVersion: SCHEMA_VERSION,
+      taxYear: 2026,
+      header: {
+        filingStatus: 'SINGLE',
+        taxpayerAgeBand: '24_to_54',
+      },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            owner: 'TAXPAYER',
+            box1WagesCents: cents(25_000_000),
+            box2FedTaxWithheldCents: cents(4_500_000),
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('int_1'),
+            owner: 'TAXPAYER',
+            box1InterestIncomeCents: cents(400_000),
+            box9SpecifiedPrivateActivityBondInterestCents: cents(200_000),
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_1'),
+            owner: 'TAXPAYER',
+            box1aOrdinaryDividendsCents: cents(1_500_000),
+            box1bQualifiedDividendsCents: cents(1_200_000),
+          },
+        ],
+        isoExercises: [
+          {
+            iso_ref: isoRef('iso_1'),
+            payer_ref: payerRef('brk_1'),
+            owner: 'TAXPAYER',
+            dateOptionGranted: '2023-01-10',
+            dateOptionExercised: '2026-02-01',
+            exercisePricePerShareCents: cents(1_000),
+            exerciseDateFmvPerShareCents: cents(3_000),
+            sharesTransferredMicros: 500_000_000, // $10,000 spread, same-year DQ sale
+            isDisposedInTaxYearInd: true,
+            dateSold: '2026-07-01',
+            proceedsCents: cents(2_000_000),
+            ordinaryIncomeIncludedInW2Box1Ind: false,
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(2_000_000),
+          mortgageInterestLine8aCents: cents(1_800_000),
+          investmentInterestCents: cents(1_000_000),
+        },
+      },
+      form8801: {
+        priorYearAmtPaidCents: cents(1_500_000),
+        priorYearExclusionItemsAmtCents: cents(300_000),
+      },
+      investmentInterest4952: {
+        priorYearDisallowedInvestmentInterestCents: cents(200_000),
+        electQualifiedDividendsAndLtcgCents: cents(400_000),
+      },
+      noncashCharity8283: [
+        {
+          gift_8283_ref: gift8283Ref('g_1'),
+          donee_ref: payerRef('ch_1'),
+          propertyCategory: 'PUBLICLY_TRADED_SECURITIES',
+          doneeType: 'PUBLIC_CHARITY_50PCT',
+          holdingPeriod: 'LONG_TERM',
+          dateContributed: '2026-06-15',
+          donorCostOrAdjustedBasisCents: cents(200_000),
+          fairMarketValueCents: cents(800_000),
+        },
+      ],
+      trumpAccounts4547: [
+        {
+          trump_account_ref: trumpAccountRef('ta_1'),
+          owner: 'TAXPAYER',
+          beneficiaryUnder18AtYearEndInd: true,
+          hasValidWorkSsnInd: true,
+          bornInPilotWindow2025To2028Ind: true,
+          isUsCitizenInd: true,
+          electsInitialAccountEstablishmentInd: true,
+          electsSection6434PilotContributionInd: true,
+          annualPrivateContributionCents: cents(200_000),
+        },
+      ],
+    });
+
+    const computed = calculateReturn(wave7Input);
+    expect(computed.forms.form3921?.isAttached).toBe(true);
+    expect(computed.forms.form8801?.isAttached).toBe(true);
+    expect(computed.forms.form8801?.allowableCreditLine25Dollars).toBeGreaterThan(0);
+    expect(computed.forms.form4952?.isAttached).toBe(true);
+    expect(computed.forms.form8283?.isAttached).toBe(true);
+    expect(computed.forms.form4547?.isAttached).toBe(true);
+    expect(computed.forms.schedule3.line6bMinimumTaxCreditDollars).toBe(
+      computed.forms.form8801!.allowableCreditLine25Dollars
+    );
+
+    const pdfInput = toForm1040Tier0PdfInput(computed);
+    expect(pdfInput.line20Schedule3Line8Credits).toBe(
+      computed.forms.form8801!.allowableCreditLine25Dollars
+    );
+
+    const rendered = await renderForm1040Pdf(pdfInput, { mode: 'clean_flattened' });
+    const page1Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 0);
+    const page2Tokens = await extractPageTextTokens(rendered.primaryPdfBytes, 1);
+
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line8AdditionalIncome));
+    expect(page1Tokens).toContain(formatWholeDollars(pdfInput.line11aAdjustedGrossIncome));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line16Tax));
+    expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line20Schedule3Line8Credits));
     expect(page2Tokens).toContain(formatWholeDollars(pdfInput.line24TotalTax));
   });
 });

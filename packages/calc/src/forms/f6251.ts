@@ -2,6 +2,8 @@ import type {
   Cents,
   ComputedForm1116Tier3,
   ComputedForm2555Tier3,
+  ComputedForm3921Tier7,
+  ComputedForm4952Tier7,
   ComputedForm6251Tier2,
   ComputedPass3DeductionsTier1,
   ComputedScheduleDTier1,
@@ -15,6 +17,7 @@ import type {
 import {
   ZERO_CENTS,
   ZERO_DOLLARS,
+  addCents,
   addDollars,
   addRational,
   getRuleset,
@@ -42,6 +45,8 @@ import {
   computeForm2555Line45ExclusionDollars,
   computeForm2555Tier3,
 } from './f2555.js';
+import { computeForm3921IsoTier7 } from './f3921.js';
+import { computeForm4952Tier7 } from './f4952.js';
 import { computeTier2BaselineIncomeSnapshot } from './f8960.js';
 import { computeQdcgtw } from './qdcgtw.js';
 import { computeScheduleDTaxWorksheet } from './sch-d-worksheet.js';
@@ -58,6 +63,8 @@ export interface Form6251Tier2Params {
   readonly line7aCapitalGainDistributionsDollars?: WholeDollars;
   readonly regularTaxLine16Dollars?: WholeDollars;
   readonly isoSpreadCents?: Cents;
+  readonly form3921?: ComputedForm3921Tier7;
+  readonly form4952?: ComputedForm4952Tier7;
   readonly form1116?: ComputedForm1116Tier3;
   readonly form2555?: ComputedForm2555Tier3;
   readonly form2555ExcludedForeignIncomeDollars?: WholeDollars;
@@ -216,13 +223,49 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     snapshot?.pass1.form4562.amtDepreciationAdjustmentLine2lDollars ??
     ZERO_DOLLARS;
 
+  // IRC § 56(b)(3): Form 3921 ISO exercise preference (Line 2i) & prior-year basis reversal (Line 2k)
+  const resolvedForm3921 =
+    params.form3921 ??
+    ((input.income.isoExercises?.length ?? 0) > 0
+      ? computeForm3921IsoTier7(input, ruleset, roundingMode)
+      : undefined);
+  const isoAmtPreferenceLine2iDollars =
+    resolvedForm3921?.totalAmtPreferenceLine2iDollars ?? ZERO_DOLLARS;
+  const isoDispositionAdjustmentLine2kDollars =
+    resolvedForm3921?.totalAmtDispositionAdjustmentLine2kDollars ?? ZERO_DOLLARS;
+
+  // IRC § 56(b)(1)(C): Form 4952 investment interest expense AMT adjustment (Line 2c)
+  const rawInvIntForAmtCents = addCents(
+    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS,
+    ...(input.income.scheduleK1 ?? []).map((k1) => k1.investmentInterestExpenseCents)
+  );
+  const resolvedForm4952 =
+    params.form4952 ??
+    (rawInvIntForAmtCents > 0 ||
+    (input.investmentInterest4952?.priorYearDisallowedInvestmentInterestCents ?? 0) > 0
+      ? computeForm4952Tier7({
+          input,
+          ruleset,
+          roundingMode,
+          scheduleD: schD,
+          line7aDivOnlyDistributionsDollars: line7aDivOnlyDollars,
+        })
+      : undefined);
+  const investmentInterestAmtAdjustmentLine2cDollars =
+    pass3.selectedMethod === 'ITEMIZED' && resolvedForm4952?.isAttached
+      ? resolvedForm4952.amtAdjustmentLine2cDollars
+      : ZERO_DOLLARS;
+
   const amtiBeforeMfsAddBackDollars = subDollars(
     addDollars(
       regularTaxableIncomeUnflooredDollars,
       saltAddBackDollars,
       privateActivityBondInterestDollars,
       otherAmtAdjustmentsDollars,
-      depreciationAdjustmentLine2lDollars
+      depreciationAdjustmentLine2lDollars,
+      isoAmtPreferenceLine2iDollars,
+      isoDispositionAdjustmentLine2kDollars,
+      investmentInterestAmtAdjustmentLine2cDollars
     ),
     sec68RestoreDollars
   );
@@ -304,8 +347,25 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       )
     : maxDollars(ZERO_DOLLARS, line7aDivOnlyDollars);
 
-  const usesSchDWorksheet = schD.isAttached && schD.requiresScheduleDTaxWorksheet;
-  const rawTotalPrefDollars = addDollars(qualifiedDividendsDollars, netCapGainDollars);
+  const f4952Line4g =
+    resolvedForm4952?.isAttached && resolvedForm4952.line4gElectedQualifiedDividendsAndLtcgDollars > 0
+      ? resolvedForm4952.line4gElectedQualifiedDividendsAndLtcgDollars
+      : ZERO_DOLLARS;
+  const f4952Line4e =
+    f4952Line4g > 0 ? resolvedForm4952!.line4eNetLongTermCapitalGainDollars : ZERO_DOLLARS;
+  const f4952Line8 = minDollars(f4952Line4g, f4952Line4e);
+  const f4952Line5 = maxDollars(ZERO_DOLLARS, subDollars(f4952Line4g, f4952Line4e));
+  const effectiveNetCapGainDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(netCapGainDollars, f4952Line8)
+  );
+  const effectiveQualDivsDollars = maxDollars(
+    ZERO_DOLLARS,
+    subDollars(qualifiedDividendsDollars, f4952Line5)
+  );
+
+  const usesSchDWorksheet = (schD.isAttached && schD.requiresScheduleDTaxWorksheet) || f4952Line4g > 0;
+  const rawTotalPrefDollars = addDollars(effectiveQualDivsDollars, effectiveNetCapGainDollars);
 
   // Regular-tax Schedule D Tax Worksheet (used for Part III Lines 20/27 and non-FEITW Line 16 fallback).
   // When wsLine2c > 0 and regularTI > 0, matches regular FEITW (f2555.ts) with 4-step cap-gain excess.
@@ -316,10 +376,19 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
         taxableIncomeLine15Dollars: regularTaxableIncomeFloored,
         excludedAddBackDollars: wsLine2c,
         qualifiedDividendsDollars,
-        scheduleDLine15Dollars: schD.netLongTermGainOrLossDollars,
-        scheduleDLine16Dollars: schD.combinedNetGainOrLossDollars,
-        scheduleDLine18Dollars: schD.collectibles28PctGainDollars,
-        scheduleDLine19Dollars: schD.unrecapturedSec1250GainDollars,
+        scheduleDLine15Dollars: schD.isAttached
+          ? schD.netLongTermGainOrLossDollars
+          : line7aDivOnlyDollars,
+        scheduleDLine16Dollars: schD.isAttached
+          ? schD.combinedNetGainOrLossDollars
+          : line7aDivOnlyDollars,
+        scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : ZERO_DOLLARS,
+        scheduleDLine19Dollars: schD.isAttached
+          ? schD.unrecapturedSec1250GainDollars
+          : ZERO_DOLLARS,
+        ...(f4952Line4g > 0
+          ? { form4952Line4gDollars: f4952Line4g, form4952Line4eDollars: f4952Line4e }
+          : {}),
         filingStatus,
         ruleset,
       }).worksheet;
@@ -327,10 +396,19 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       regSchDWs = computeScheduleDTaxWorksheet({
         taxableIncomeDollars: regularTaxableIncomeFloored,
         qualifiedDividendsDollars,
-        scheduleDLine15Dollars: schD.netLongTermGainOrLossDollars,
-        scheduleDLine16Dollars: schD.combinedNetGainOrLossDollars,
-        scheduleDLine18Dollars: schD.collectibles28PctGainDollars,
-        scheduleDLine19Dollars: schD.unrecapturedSec1250GainDollars,
+        scheduleDLine15Dollars: schD.isAttached
+          ? schD.netLongTermGainOrLossDollars
+          : line7aDivOnlyDollars,
+        scheduleDLine16Dollars: schD.isAttached
+          ? schD.combinedNetGainOrLossDollars
+          : line7aDivOnlyDollars,
+        scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : ZERO_DOLLARS,
+        scheduleDLine19Dollars: schD.isAttached
+          ? schD.unrecapturedSec1250GainDollars
+          : ZERO_DOLLARS,
+        ...(f4952Line4g > 0
+          ? { form4952Line4gDollars: f4952Line4g, form4952Line4eDollars: f4952Line4e }
+          : {}),
         filingStatus,
         ruleset,
       });
@@ -371,8 +449,8 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       ? maxDollars(ZERO_DOLLARS, subDollars(rawTotalPrefDollars, amtTaxableExcessDollars))
       : ZERO_DOLLARS;
 
-    let amtNetCapGain = netCapGainDollars;
-    let amtQualDivs = qualifiedDividendsDollars;
+    let amtNetCapGain = effectiveNetCapGainDollars;
+    let amtQualDivs = effectiveQualDivsDollars;
     let amtSchD18 = usesSchDWorksheet
       ? maxDollars(ZERO_DOLLARS, schD.collectibles28PctGainDollars)
       : ZERO_DOLLARS;
@@ -529,10 +607,21 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
       ruleset,
       qualifiedDividendsDollars,
       capitalGainDistributionsDollars: netCapGainDollars,
-      scheduleDLine15Dollars: schD.isAttached ? schD.netLongTermGainOrLossDollars : undefined,
-      scheduleDLine16Dollars: schD.isAttached ? schD.combinedNetGainOrLossDollars : undefined,
+      scheduleDLine15Dollars: schD.isAttached
+        ? schD.netLongTermGainOrLossDollars
+        : f4952Line4g > 0
+          ? line7aDivOnlyDollars
+          : undefined,
+      scheduleDLine16Dollars: schD.isAttached
+        ? schD.combinedNetGainOrLossDollars
+        : f4952Line4g > 0
+          ? line7aDivOnlyDollars
+          : undefined,
       scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : undefined,
       scheduleDLine19Dollars: schD.isAttached ? schD.unrecapturedSec1250GainDollars : undefined,
+      ...(f4952Line4g > 0
+        ? { form4952Line4gDollars: f4952Line4g, form4952Line4eDollars: f4952Line4e }
+        : {}),
       requiresScheduleDTaxWorksheet: usesSchDWorksheet,
     }).line6FinalTaxDollars;
   } else if (regSchDWs !== undefined) {
@@ -653,6 +742,9 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     amtTaxLine11Dollars > 0 ||
     privateActivityBondInterestDollars > 0 ||
     otherAmtAdjustmentsDollars !== 0 ||
+    isoAmtPreferenceLine2iDollars > 0 ||
+    isoDispositionAdjustmentLine2kDollars !== 0 ||
+    investmentInterestAmtAdjustmentLine2cDollars !== 0 ||
     Boolean(input.scopeTriggers?.hasAmtPreferenceItems6251);
 
   const result: ComputedForm6251Tier2 = Object.freeze({
@@ -676,6 +768,13 @@ export function computeForm6251Tier2(params: Form6251Tier2Params): ComputedForm6
     ...(seniorDeductionAddBackDollars > 0 ? { seniorDeductionAddBackDollars } : {}),
     ...(amtForeignTaxCreditLine8Dollars > 0 ? { amtForeignTaxCreditLine8Dollars } : {}),
     ...(depreciationAdjustmentLine2lDollars !== 0 ? { depreciationAdjustmentLine2lDollars } : {}),
+    ...(isoAmtPreferenceLine2iDollars !== 0 ? { isoAmtPreferenceLine2iDollars } : {}),
+    ...(isoDispositionAdjustmentLine2kDollars !== 0
+      ? { isoDispositionAdjustmentLine2kDollars }
+      : {}),
+    ...(investmentInterestAmtAdjustmentLine2cDollars !== 0
+      ? { investmentInterestAmtAdjustmentLine2cDollars }
+      : {}),
   });
 
   if (params.record !== undefined && isAttached) {

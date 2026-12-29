@@ -89,6 +89,12 @@ export interface ComputedForm6251Tier2 {
   readonly amtForeignTaxCreditLine8Dollars?: WholeDollars;
   /** Form 6251 Line 2l post-1986 depreciation adjustment for non-bonus GDS 200% DB personal property. Omitted when $0. */
   readonly depreciationAdjustmentLine2lDollars?: WholeDollars;
+  /** Form 6251 Line 2i ISO exercise AMT preference spread (`IRC § 56(b)(3)`). Omitted when $0. */
+  readonly isoAmtPreferenceLine2iDollars?: WholeDollars;
+  /** Form 6251 Line 2k ISO disposition AMT basis adjustment (typically negative). Omitted when $0. */
+  readonly isoDispositionAdjustmentLine2kDollars?: WholeDollars;
+  /** Form 6251 Line 2c investment interest expense AMT adjustment (regular minus AMT Form 4952). Omitted when $0. */
+  readonly investmentInterestAmtAdjustmentLine2cDollars?: WholeDollars;
 }
 
 /** Form 4868 Application for Automatic Extension calculation output (Tier 2). */

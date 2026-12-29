@@ -462,6 +462,40 @@ export interface PassThroughLossRules {
   readonly scheduleK1PartIISeTaxAppliesToGeneralPartner: AuthoritativeValue<boolean>;
 }
 
+/** Prior-year AMT parameters used by Form 8801 Part I exclusion-item computation. */
+export interface Form8801PriorYearAmtRules {
+  readonly priorTaxYear: AuthoritativeValue<2024 | 2025>;
+  readonly exemptionByStatus: Readonly<Record<FilingStatus, AuthoritativeValue<WholeDollars>>>;
+  readonly phaseoutThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+  readonly phaseoutRateBps: AuthoritativeValue<RateBps>;
+  readonly rate26Bps: AuthoritativeValue<RateBps>;
+  readonly rate28Bps: AuthoritativeValue<RateBps>;
+  readonly rate28ThresholdByStatus: Readonly<
+    Record<FilingStatus, AuthoritativeValue<WholeDollars>>
+  >;
+}
+
+/** Form 4547 Trump Account rules (`P.L. 119-21 § 70204; IRC §§ 530A, 128, 6434`). */
+export interface TrumpAccount4547Rules {
+  readonly enabled: AuthoritativeValue<boolean>;
+  readonly annualContributionLimitDollars: AuthoritativeValue<WholeDollars>;
+  readonly employerSec128ExclusionLimitDollars: AuthoritativeValue<WholeDollars>;
+  readonly pilotContributionDollars: AuthoritativeValue<WholeDollars>;
+}
+
+/** Wave 7 ruleset parameters (Form 8283, Form 8801 prior-year AMT, Form 4547 Trump Accounts). */
+export interface Wave7PolishRules {
+  readonly form8283SectionAThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly form8283SectionBAppraisalThresholdDollars: AuthoritativeValue<WholeDollars>;
+  readonly noncashCharity50PctAgiCeilingBps: AuthoritativeValue<RateBps>;
+  readonly noncashCharity30PctAgiCeilingBps: AuthoritativeValue<RateBps>;
+  readonly noncashCharity20PctAgiCeilingBps: AuthoritativeValue<RateBps>;
+  readonly form8801PriorYearAmt: Form8801PriorYearAmtRules;
+  readonly trumpAccount4547: TrumpAccount4547Rules;
+}
+
 /** Complete year-parameterized Federal ruleset contract consumed by downstream packages. */
 export interface TaxYearRuleset {
   readonly taxYear: TaxYear;
@@ -484,6 +518,7 @@ export interface TaxYearRuleset {
   readonly additionalTaxes5329: Form5329Rules;
   readonly depreciation4562: Depreciation4562Rules;
   readonly passThroughLoss: PassThroughLossRules;
+  readonly wave7Polish: Wave7PolishRules;
   readonly selfEmployment: SelfEmploymentRules;
   readonly qbi: QbiRules;
   readonly childTaxCredit: ChildTaxCreditRules;

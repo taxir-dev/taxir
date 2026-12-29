@@ -569,11 +569,36 @@ export function assessIntake(
   }
 
   if (signals.hasNoncashCharityOver500Form8283 === true) {
-    addBlockedForm(
+    addRequiredForm(
       'F8283',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Noncash charitable contributions over $500 requiring Form 8283 are hard-stopped until Wave 7.',
+      'Form 8283 reports noncash charitable contributions over $500 (Sections A and B, appraisal check, and IRC § 170(e) limits).',
       getFormAuthority(taxYear, 'F8283')
+    );
+    addRequiredForm(
+      'SCH_A',
+      'Schedule A Line 12 carries deductible Form 8283 noncash charitable contributions.',
+      getFormAuthority(taxYear, 'SCH_A')
+    );
+  }
+
+  if (signals.hasForm4952InvestmentInterest === true) {
+    addRequiredForm(
+      'F4952',
+      'Form 4952 computes IRC § 163(d) investment interest expense deduction, carryforward, Line 4g election, and AMT Line 2c.',
+      getFormAuthority(taxYear, 'F4952')
+    );
+    addRequiredForm(
+      'SCH_A',
+      'Schedule A Line 9 carries deductible investment interest expense from Form 4952 Line 8.',
+      getFormAuthority(taxYear, 'SCH_A')
+    );
+  }
+
+  if (signals.hasForm4547TrumpAccount === true) {
+    addRequiredForm(
+      'F4547',
+      'Form 4547 reports informational Trump Account elections (P.L. 119-21 § 70204; effective TY 2026+).',
+      getFormAuthority(taxYear, 'F4547')
     );
   }
 
@@ -1030,9 +1055,8 @@ export function buildTier0FormTriggers(
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
         'hasScheduleK1ExoticEdgeCase === true',
-        'hasIsoExercise3921 === true',
       ],
-      reason: 'Exotic Schedule K-1 edge cases (§ 754, complex Form 6198, K-3 GILTI/Subpart F) and Tier 4 forms remain deterministically blocked.',
+      reason: 'Exotic Schedule K-1 edge cases (§ 754, complex Form 6198, K-3 GILTI/Subpart F) and remaining tail Tier 4 forms remain deterministically blocked.',
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
     },
     {
@@ -1068,13 +1092,36 @@ export function buildTier0FormTriggers(
       authorityRef: getFormAuthority(taxYear, 'F4797'),
     },
     {
-      triggerId: 'wave0_f8283_noncash_charity',
+      triggerId: 'wave7_f8283_noncash_charity',
       formId: 'F8283',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: ['hasNoncashCharityOver500Form8283 === true'],
-      reason: 'Noncash charitable contributions > $500 (Form 8283) are hard-stopped until Wave 7.',
+      reason: 'Noncash charitable contributions > $500 (Form 8283) flow to Schedule A Line 12.',
       authorityRef: getFormAuthority(taxYear, 'F8283'),
+    },
+    {
+      triggerId: 'wave7_f4952_investment_interest',
+      formId: 'F4952',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasForm4952InvestmentInterest === true'],
+      reason: 'Investment interest expense deduction (Form 4952) flows to Schedule A Line 9, Form 6251 Line 2c, and Form 8960.',
+      authorityRef: getFormAuthority(taxYear, 'F4952'),
+    },
+    {
+      triggerId: 'wave7_f8801_prior_year_mtc',
+      formId: 'F8801',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasForm8801PriorYearAmtCredit === true'],
+      reason: 'Prior-year minimum tax credit (Form 8801) flows to Schedule 3 Line 6b.',
+      authorityRef: getFormAuthority(taxYear, 'F8801'),
+    },
+    {
+      triggerId: 'wave7_f4547_trump_accounts',
+      formId: 'F4547',
+      disposition: 'REQUIRED',
+      signalPredicates: ['hasForm4547TrumpAccount === true'],
+      reason: 'Informational Trump Account election (Form 4547; P.L. 119-21 § 70204, effective TY 2026+).',
+      authorityRef: getFormAuthority(taxYear, 'F4547'),
     },
     {
       triggerId: 'wave0_f3800_general_business_credit',

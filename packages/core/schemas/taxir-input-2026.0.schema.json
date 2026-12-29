@@ -200,7 +200,8 @@
         "scheduleC": [],
         "scheduleERentals": [],
         "scheduleK1": [],
-        "esppDispositions": []
+        "esppDispositions": [],
+        "isoExercises": []
       },
       "type": "object",
       "properties": {
@@ -1783,6 +1784,117 @@
               "exercisePricePerShareCents",
               "sharesSoldMicros",
               "proceedsCents"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "isoExercises": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "iso_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "employer_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "payer_ref": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,23}$"
+              },
+              "owner": {
+                "default": "TAXPAYER",
+                "type": "string",
+                "enum": [
+                  "TAXPAYER",
+                  "SPOUSE"
+                ]
+              },
+              "securitySymbolOrDesc": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "dateOptionGranted": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "dateOptionExercised": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "exercisePricePerShareCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "exerciseDateFmvPerShareCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sharesTransferredMicros": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "isDisposedInTaxYearInd": {
+                "default": false,
+                "type": "boolean"
+              },
+              "dateSold": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "proceedsCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "receivedForm1099BInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "basisReportedToIrsInd": {
+                "default": true,
+                "type": "boolean"
+              },
+              "reported1099BCostBasisCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "washSaleDisallowedCents": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ordinaryIncomeIncludedInW2Box1Ind": {
+                "default": false,
+                "type": "boolean"
+              },
+              "w2Box1ReportedOrdinaryIncomeCents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "exercisedInPriorYearAmtBasisAlreadyRecognizedInd": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "iso_ref",
+              "dateOptionGranted",
+              "dateOptionExercised",
+              "exercisePricePerShareCents",
+              "exerciseDateFmvPerShareCents",
+              "sharesTransferredMicros"
             ],
             "additionalProperties": false
           }
@@ -4054,6 +4166,286 @@
         }
       },
       "additionalProperties": false
+    },
+    "form8801": {
+      "type": "object",
+      "properties": {
+        "priorYearMinimumTaxCreditCarryforwardCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearAmtPaidCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearExclusionItemsAmtCents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearTaxableIncomeBeforeExemptionCents": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "priorYearExclusionAdjustmentsCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "priorYearRegularTaxAfterFtcCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearAmtFtcOnExclusionItemsCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "priorYearFilingStatus": {
+          "type": "string",
+          "enum": [
+            "SINGLE",
+            "MFJ",
+            "MFS",
+            "HOH",
+            "QSS"
+          ]
+        },
+        "priorYearTaxYear": {
+          "type": "number",
+          "enum": [
+            2024,
+            2025
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "investmentInterest4952": {
+      "type": "object",
+      "properties": {
+        "priorYearDisallowedInvestmentInterestCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "electQualifiedDividendsAndLtcgCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "otherInvestmentIncomeCents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "investmentExpensesLine5Cents": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "amtInvestmentInterestCarryforwardInCents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "noncashCharity8283": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "gift_8283_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "donee_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "propertyCategory": {
+            "type": "string",
+            "enum": [
+              "PUBLICLY_TRADED_SECURITIES",
+              "CLOTHING_HOUSEHOLD",
+              "REAL_ESTATE",
+              "VEHICLE_BOAT_PLANE",
+              "ART_COLLECTIBLES",
+              "CONSERVATION_EASEMENT",
+              "OTHER_PROPERTY"
+            ]
+          },
+          "doneeType": {
+            "default": "PUBLIC_CHARITY_50PCT",
+            "type": "string",
+            "enum": [
+              "PUBLIC_CHARITY_50PCT",
+              "PRIVATE_NONOPERATING_FOUNDATION_30PCT"
+            ]
+          },
+          "holdingPeriod": {
+            "default": "LONG_TERM",
+            "type": "string",
+            "enum": [
+              "LONG_TERM",
+              "SHORT_TERM_OR_ORDINARY"
+            ]
+          },
+          "dateContributed": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "dateAcquired": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "howAcquired": {
+            "default": "PURCHASE",
+            "type": "string",
+            "enum": [
+              "PURCHASE",
+              "GIFT",
+              "INHERITANCE",
+              "EXCHANGE",
+              "OTHER"
+            ]
+          },
+          "donorCostOrAdjustedBasisCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "fairMarketValueCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bargainSaleAmountReceivedCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "elects50PctBasisStepDownInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "hasQualifiedAppraisalInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "hasDoneeAcknowledgmentInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "hasForm1098CInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "isGoodUsedConditionOrBetterInd": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gift_8283_ref",
+          "donee_ref",
+          "propertyCategory",
+          "dateContributed",
+          "donorCostOrAdjustedBasisCents",
+          "fairMarketValueCents"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "trumpAccounts4547": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "trump_account_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "dep_ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,23}$"
+          },
+          "owner": {
+            "default": "TAXPAYER",
+            "type": "string",
+            "enum": [
+              "TAXPAYER",
+              "SPOUSE"
+            ]
+          },
+          "beneficiaryUnder18AtYearEndInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "hasValidWorkSsnInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "bornInPilotWindow2025To2028Ind": {
+            "default": false,
+            "type": "boolean"
+          },
+          "isUsCitizenInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "electsInitialAccountEstablishmentInd": {
+            "default": true,
+            "type": "boolean"
+          },
+          "electsSection6434PilotContributionInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "priorSection6434ElectionMadeInd": {
+            "default": false,
+            "type": "boolean"
+          },
+          "annualPrivateContributionCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "employerSection128ContributionCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "qualifiedGeneralContributionCents": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "trump_account_ref"
+        ],
+        "additionalProperties": false
+      }
     },
     "scheduleB": {
       "type": "object",

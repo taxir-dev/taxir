@@ -131,3 +131,18 @@ export const K1RefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'K1Ref'>()
 
 /** Opaque `qbi_agg_ref` identifier schema (Form 8995-A Schedule B). */
 export const QbiAggRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'QbiAggRef'>();
+
+/** Opaque `iso_ref` identifier schema (Form 3921 ISO exercise). */
+export const IsoRefSchema = z.string().regex(OPAQUE_REF_PATTERN).brand<'IsoRef'>();
+
+/** Opaque `gift_8283_ref` identifier schema (Form 8283 noncash charitable gift). */
+export const CharityGift8283RefSchema = z
+  .string()
+  .regex(OPAQUE_REF_PATTERN)
+  .brand<'CharityGift8283Ref'>();
+
+/** Opaque `trump_account_ref` identifier schema (Form 4547 Trump Account election). */
+export const TrumpAccountRefSchema = z
+  .string()
+  .regex(OPAQUE_REF_PATTERN)
+  .brand<'TrumpAccountRef'>();

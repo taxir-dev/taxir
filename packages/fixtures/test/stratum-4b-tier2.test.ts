@@ -145,13 +145,21 @@ describe('Stratum 4b Tier 2 Golden Suite (Rentals, PAL, Surtaxes, Core AMT & For
     expect(s4b07_2025.expected.form6251.exemptionPhaseoutReductionDollars).toBe(4_325);
     expect(s4b07.expected.form6251.usedPartIIIPreferentialRates).toBe(true);
 
-    const form3921Blocked = TaxIRReturnInputSchema.parse({
+    const form3921Allowed = TaxIRReturnInputSchema.parse({
       ...s4b07.input,
       scopeTriggers: { hasForm3921IsoExercise: true },
     });
-    const f3921Lint = lintReturn(form3921Blocked);
-    expect(f3921Lint.hardBlocked).toBe(true);
-    expect(f3921Lint.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    const f3921Lint = lintReturn(form3921Allowed);
+    expect(f3921Lint.hardBlocked).toBe(false);
+    expect(f3921Lint.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+
+    const form3800Blocked = TaxIRReturnInputSchema.parse({
+      ...s4b07.input,
+      scopeTriggers: { hasForm3800GeneralBusinessCredit: true },
+    });
+    const f3800Lint = lintReturn(form3800Blocked);
+    expect(f3800Lint.hardBlocked).toBe(true);
+    expect(f3800Lint.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
 
     // 6. Schedule E array-shuffle order invariance on S4B-03 (4 properties)
     const reversedRentals = TaxIRReturnInputSchema.parse({

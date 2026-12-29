@@ -24,7 +24,6 @@ import {
   type TaxYearRuleset,
   type WholeDollars,
 } from '@taxir/core';
-import { computeBasicNetInvestmentIncomeDollars } from '@taxir/calc';
 import { form1040Authority, obbbaSch1AAuthority } from '../authorities.js';
 
 /** PFIC Form 8621 aggregate value threshold for MFJ ($50,000 in cents). */
@@ -785,14 +784,14 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
     | 'hasForm8829HomeOffice'
     | 'hasForm4797BusinessPropertySale'
     | 'hasScheduleK1'
+    | 'hasForm3921IsoExercise'
+    | 'hasForm8801PriorYearAmtCredit'
+    | 'hasNoncashCharityOver500Form8283'
   >;
   readonly forms: readonly FormId[];
 }> = [
-  { key: 'hasForm3921IsoExercise', forms: ['F3921'] },
-  { key: 'hasForm8801PriorYearAmtCredit', forms: ['F8801'] },
   { key: 'hasForm8833TreatyPosition', forms: ['F8833'] },
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
-  { key: 'hasNoncashCharityOver500Form8283', forms: ['F8283'] },
   { key: 'hasForm3800GeneralBusinessCredit', forms: ['F3800'] },
   { key: 'hasSocialSecurityLumpSumElection', forms: ['F1040'] },
 ];
@@ -827,42 +826,6 @@ export function checkUnsupportedComplexFormsGate(
       blockedForms.push('SCH_K1');
     }
   });
-
-  const rawInvestmentInterestCents = addCents(
-    input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS,
-    ...k1List.map((k1) => k1.investmentInterestExpenseCents)
-  );
-  if (rawInvestmentInterestCents > 0) {
-    const rawInvestmentInterestDollars = roundCentsToDollars(rawInvestmentInterestCents);
-    const basicNiiDollars = computeBasicNetInvestmentIncomeDollars(input);
-    const hasOtherInvestmentExpenses =
-      (input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS) > 0;
-    const hasPrivateActivityBondInterest =
-      input.income.interest1099.some(
-        (slip) => slip.box9SpecifiedPrivateActivityBondInterestCents > 0
-      ) || k1List.some((k1) => k1.privateActivityBondInterestCents > 0);
-    // IRS Form 4952 Page 2 "Who Must File — Exception" requires basic investment income
-    // (interest + non-qualified ordinary dividends) to be strictly "more than" investment
-    // interest expense (whereas Schedule A Line 9 Instructions say "not more than"). The
-    // closed-world gate conservatively blocks `>=` (plus other investment expenses or PAB
-    // interest requiring AMT Form 4952), while `sch-a.ts` caps via statutory `min(raw, basicNii)`
-    // per IRC § 163(d)(1).
-    if (
-      rawInvestmentInterestDollars >= basicNiiDollars ||
-      hasOtherInvestmentExpenses ||
-      hasPrivateActivityBondInterest
-    ) {
-      if ((input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS) > 0) {
-        pointers.push('/deductions/itemized/investmentInterestCents');
-      }
-      k1List.forEach((k1, idx) => {
-        if (k1.investmentInterestExpenseCents > 0) {
-          pointers.push(`/income/scheduleK1/${idx}/investmentInterestExpenseCents`);
-        }
-      });
-      blockedForms.push('F4952');
-    }
-  }
 
   const triggers = input.scopeTriggers;
   if (triggers !== undefined) {

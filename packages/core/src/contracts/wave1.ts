@@ -54,6 +54,13 @@ import type {
   ComputedForm8829Tier5,
 } from './wave5.js';
 import type { ComputedForm461Tier6, ComputedScheduleK1Tier6 } from './wave6.js';
+import type {
+  ComputedForm3921Tier7,
+  ComputedForm4547Tier7,
+  ComputedForm4952Tier7,
+  ComputedForm8283Tier7,
+  ComputedForm8801Tier7,
+} from './wave7.js';
 
 /** Rounding policy supported by `@taxir/calc` (`irs_whole_dollar` is the normative default). */
 export const ROUNDING_MODES = ['irs_whole_dollar', 'per_document_rounding'] as const;
@@ -162,6 +169,7 @@ export interface ComputedSchedule3Tier0 {
   readonly line2ChildDependentCareCreditDollars?: WholeDollars;
   readonly line3EducationCreditsDollars?: WholeDollars;
   readonly line4SaversCreditDollars?: WholeDollars;
+  readonly line6bMinimumTaxCreditDollars?: WholeDollars;
   readonly line8TotalNonrefundableCreditsDollars?: WholeDollars;
   readonly line9NetPremiumTaxCreditDollars?: WholeDollars;
   readonly line10ExtensionPaymentDollars: WholeDollars;
@@ -246,6 +254,11 @@ export interface ComputedFederalReturn {
     readonly form4797?: ComputedForm4797Tier5;
     readonly scheduleK1?: ComputedScheduleK1Tier6;
     readonly form461?: ComputedForm461Tier6;
+    readonly form3921?: ComputedForm3921Tier7;
+    readonly form8801?: ComputedForm8801Tier7;
+    readonly form4952?: ComputedForm4952Tier7;
+    readonly form8283?: ComputedForm8283Tier7;
+    readonly form4547?: ComputedForm4547Tier7;
   };
   readonly attachedForms: readonly FormId[];
   readonly excessSsDiagnostics: Readonly<Partial<Record<OwnerRole, ExcessSsDiagnostic>>>;
@@ -365,6 +378,19 @@ export const OTHER_LINT_CODES = [
   'INFO_K1_PTP_SEPARATE_PAL_BASKET_APPLIED',
   'INFO_FORM_461_EXCESS_BUSINESS_LOSS_APPLIED',
   'INFO_QBI_SCHEDULE_B_AGGREGATION_APPLIED',
+  'ERR_FORM_3921_INVALID_DATE_ORDER',
+  'WARN_FORM_3921_W2_ORDINARY_INCOME_MISMATCH',
+  'INFO_FORM_3921_ISO_AMT_PREFERENCE_APPLIED',
+  'INFO_FORM_8801_MINIMUM_TAX_CREDIT_APPLIED',
+  'INFO_FORM_8801_CARRYFORWARD_GENERATED',
+  'INFO_FORM_4952_LINE4G_PREFERENTIAL_ELECTION_APPLIED',
+  'INFO_FORM_4952_CARRYFORWARD_GENERATED',
+  'ERR_FORM_8283_SCHEDULE_REQUIRED',
+  'ERR_FORM_8283_QUALIFIED_APPRAISAL_REQUIRED',
+  'WARN_FORM_8283_FORM_1098C_OR_CONDITION_MISSING',
+  'ERR_FORM_4547_NOT_EFFECTIVE_BEFORE_2026',
+  'ERR_FORM_4547_PILOT_INELIGIBLE',
+  'WARN_FORM_4547_CONTRIBUTION_LIMIT_EXCEEDED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

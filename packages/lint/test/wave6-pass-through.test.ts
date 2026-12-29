@@ -215,8 +215,8 @@ describe('Wave 6 — Schedule K-1, Form 7203, § 465, Form 461 & QBI Schedule B 
         },
       })
     );
-    expect(r4952.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
-    expect(r4952.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds).toContain('F4952');
+    expect(r4952.hardBlocked).toBe(false);
+    expect(r4952.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
 
     const r4952Pab = lintReturn(
       makeInput({
@@ -234,7 +234,7 @@ describe('Wave 6 — Schedule K-1, Form 7203, § 465, Form 461 & QBI Schedule B 
         },
       })
     );
-    expect(r4952Pab.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
-    expect(r4952Pab.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds).toContain('F4952');
+    expect(r4952Pab.hardBlocked).toBe(false);
+    expect(r4952Pab.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
   });
 });

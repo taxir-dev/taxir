@@ -139,7 +139,7 @@ describe('@taxir/intake Tier 2: Form 8959, Form 8960, Form 6251 & Form 4868 Trig
       'INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED',
     ]);
 
-    // 3. High SALT + $550,000 AGI + Form 4868 extension + Form 3921 ISO hard-stop
+    // 3. High SALT + $550,000 AGI + Form 4868 extension + promoted Form 3921 ISO
     const complex = assessTier2SurtaxesAmtIntake({
       filingStatus: 'SINGLE',
       hasHighSaltItemizedDeductions: true,
@@ -149,12 +149,11 @@ describe('@taxir/intake Tier 2: Form 8959, Form 8960, Form 6251 & Form 4868 Trig
       requestingExtension4868: true,
       outOfCountryOnDueDateInd: true,
     });
-    expect(complex.supported).toBe(false);
-    expect(complex.blockedForms).toHaveLength(1);
-    expect(complex.blockedForms[0]?.formId).toBe('F3921');
-    expect(complex.blockedForms[0]?.lintCode).toBe('ERR_UNSUPPORTED_COMPLEX_FORM');
+    expect(complex.supported).toBe(true);
+    expect(complex.blockedForms).toHaveLength(0);
     expect(complex.requiredForms.map((f) => f.formId)).toEqual([
       'F1040',
+      'F3921',
       'F6251',
       'SCH_2',
       'F4868',
@@ -163,6 +162,7 @@ describe('@taxir/intake Tier 2: Form 8959, Form 8960, Form 6251 & Form 4868 Trig
       'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED',
     ]);
     expect(complex.requiredDocuments.map((d) => d.docType)).toEqual([
+      'FORM_3921',
       '1099_INT',
       'PAYMENT_RECORD',
     ]);

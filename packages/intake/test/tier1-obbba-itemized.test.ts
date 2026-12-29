@@ -207,28 +207,27 @@ describe('@taxir/intake Wave 2B: Form 1098 Box Catalog & OBBBA Itemized Triggers
       expect(getObbbaItemizedRuleFacts({ topic: 'charitable' }, year)).toHaveLength(1);
     }
 
-    // F3: sch_a_investment_interest guardrail & Form 4952 missing-inputs alignment
+    // F3: sch_a_investment_interest guardrail & Form 4952 missing-inputs alignment (promoted in Wave 7)
     const invIntBox = getForm1098BoxByPointer('/deductions/itemized/investmentInterestCents');
     expect(invIntBox?.targetForms).toEqual(['SCH_A', 'F4952']);
     expect(
       invIntBox?.guardrails.some(
-        (g) =>
-          g.lintCode === 'ERR_UNSUPPORTED_COMPLEX_FORM' &&
-          g.blockedFormIds?.includes('F4952')
+        (g) => g.lintCode === 'INFO_FORM_4952_CARRYFORWARD_GENERATED'
       )
     ).toBe(true);
 
-    const f4952Blocked = getObbbaItemizedMissingInputs({
+    const f4952Resolved = getObbbaItemizedMissingInputs({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
       income: { interest1099: [{ box1InterestIncomeCents: cents(300_000) }] },
       deductions: {
         method: 'ITEMIZED',
-        itemized: { investmentInterestCents: cents(300_000) }, // tie >= basicNii -> blocked
+        itemized: { investmentInterestCents: cents(300_000) },
       },
     });
-    expect(f4952Blocked.activeBlockedCodes).toEqual(['ERR_UNSUPPORTED_COMPLEX_FORM']);
-    expect(f4952Blocked.isCompleteForCalculation).toBe(false);
+    expect(f4952Resolved.activeBlockedCodes).toEqual([]);
+    expect(f4952Resolved.resolvedForms).toContain('F4952');
+    expect(f4952Resolved.isCompleteForCalculation).toBe(true);
 
     const f4952Exempt = getObbbaItemizedMissingInputs({
       taxYear: 2026,

@@ -81,6 +81,15 @@ export type K1Ref = Brand<string, 'K1Ref'>;
 /** Opaque identifier uniquely referencing a Form 8995-A Schedule B QBI aggregation group. */
 export type QbiAggRef = Brand<string, 'QbiAggRef'>;
 
+/** Opaque identifier uniquely referencing a Form 3921 ISO exercise/disposition record. */
+export type IsoRef = Brand<string, 'IsoRef'>;
+
+/** Opaque identifier uniquely referencing a Form 8283 noncash charitable gift. */
+export type CharityGift8283Ref = Brand<string, 'CharityGift8283Ref'>;
+
+/** Opaque identifier uniquely referencing a Form 4547 Trump Account election. */
+export type TrumpAccountRef = Brand<string, 'TrumpAccountRef'>;
+
 /** Union of all canonical opaque `*_ref` identifier types. */
 export type OpaqueRef =
   | W2Ref
@@ -107,7 +116,10 @@ export type OpaqueRef =
   | HomeOfficeRef
   | PropDispRef
   | K1Ref
-  | QbiAggRef;
+  | QbiAggRef
+  | IsoRef
+  | CharityGift8283Ref
+  | TrumpAccountRef;
 
 /**
  * Deterministic canonicalization key priority for sorting unordered entity/slip arrays.
@@ -130,6 +142,9 @@ export const CANONICAL_REF_KEYS = [
   'prop_disp_ref',
   'k1_ref',
   'qbi_agg_ref',
+  'iso_ref',
+  'gift_8283_ref',
+  'trump_account_ref',
   'lot_ref',
   'espp_ref',
   'biz_ref',
@@ -278,4 +293,19 @@ export function k1Ref(value: string): K1Ref {
 /** Validates and brands a `QbiAggRef`. */
 export function qbiAggRef(value: string): QbiAggRef {
   return makeRef<QbiAggRef>(value, 'qbi_agg_ref');
+}
+
+/** Validates and brands an `IsoRef`. */
+export function isoRef(value: string): IsoRef {
+  return makeRef<IsoRef>(value, 'iso_ref');
+}
+
+/** Validates and brands a `CharityGift8283Ref`. */
+export function gift8283Ref(value: string): CharityGift8283Ref {
+  return makeRef<CharityGift8283Ref>(value, 'gift_8283_ref');
+}
+
+/** Validates and brands a `TrumpAccountRef`. */
+export function trumpAccountRef(value: string): TrumpAccountRef {
+  return makeRef<TrumpAccountRef>(value, 'trump_account_ref');
 }

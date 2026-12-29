@@ -439,8 +439,10 @@ describe('Wave 6 cross-package E2E — Schedule K-1, Form 7203, Form 461, and QB
     expect(computed.forms.form1116?.usedSec904jDirectCreditBypass).toBe(false);
     expect(computed.forms.form1116?.schedule3Line1ForeignTaxCreditDollars).toBeGreaterThan(0);
 
+    expect(computed.forms.form4952?.isAttached).toBe(true);
     const lint = lintReturn(input, computed);
-    expect(lint.findings.some((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')).toBe(true);
+    expect(lint.hardBlocked).toBe(false);
+    expect(lint.findings.some((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')).toBe(false);
   });
 
   it('6. Narrow exotic K-1 hard-blocks (§ 754, Form 6198, K-3, Form 8865) and SSTB Schedule B QBI aggregation error', () => {

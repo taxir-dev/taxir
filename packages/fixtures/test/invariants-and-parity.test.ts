@@ -481,7 +481,7 @@ function referenceTier0LintReturn(
         k.hasScheduleK3GiltiOrSubpartFInd
     ) ||
     triggers?.hasForm8833TreatyPosition ||
-    triggers?.hasForm3921IsoExercise
+    triggers?.hasForm3800GeneralBusinessCredit
   ) {
     pushHardStop('ERR_UNSUPPORTED_COMPLEX_FORM', 'Complex form out of Tier 1 scope', [
       '/scopeTriggers',
@@ -569,8 +569,8 @@ function referenceAssessIntake(
   if (signals.hasScheduleK1ExoticEdgeCase) {
     blocked.push({ formId: 'SCH_K1', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
   }
-  if (signals.hasIsoExercise3921) {
-    blocked.push({ formId: 'F3921', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  if (signals.hasForm3800GeneralBusinessCredit) {
+    blocked.push({ formId: 'F3800', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
   }
   if (signals.kiddieTaxApplies || signals.electsForm8814) {
     blocked.push({ formId: 'F8615', lintCode: 'ERR_KIDDIE_TAX_UNSUPPORTED' });
@@ -717,12 +717,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(659);
+    expect(leaves.length).toBe(722);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(659);
-    expect(report.classifiedCount).toBe(659);
+    expect(report.totalSchemaLeaves).toBe(722);
+    expect(report.classifiedCount).toBe(722);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

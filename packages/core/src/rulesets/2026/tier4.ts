@@ -7,6 +7,7 @@ import type {
   Schedule1AParts2To4Rules,
   Schedule1CommonRules,
   SocialSecurityRules,
+  Wave7PolishRules,
 } from '../types.js';
 import { auth2026 } from './authorities.js';
 
@@ -512,4 +513,69 @@ export const PASS_THROUGH_LOSS_2026: PassThroughLossRules = {
   },
   excessBusinessLossPermanentInd: { value: true, authority: f461PermAuth2026 },
   scheduleK1PartIISeTaxAppliesToGeneralPartner: { value: true, authority: k1SeAuth2026 },
+};
+
+const f8283Auth2026 = auth2026({
+  citation: 'IRC § 170(b), § 170(e), § 170(f)(11); Form 8283 Instructions',
+  sourceId: 'irs-f1040-2026-draft',
+  status: 'IRS_DRAFT',
+  irsFormLine: 'Form 8283 / Schedule A Line 12',
+});
+
+const f8801Auth2026 = auth2026({
+  citation: 'IRC § 53, § 55(d); Rev. Proc. 2024-40 (TY 2025 prior-year AMT parameters for TY 2026 Form 8801)',
+  sourceId: 'irs-f1040-2026-draft',
+  status: 'IRS_DRAFT',
+  irsFormLine: 'Form 8801 Part I / Schedule 3 Line 6b',
+});
+
+const f4547Auth2026 = auth2026({
+  citation: 'P.L. 119-21 § 70204; IRC §§ 530A, 128, 6434',
+  sourceId: 'pl-119-21-obbba',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 4547 (Trump Account Election)',
+});
+
+export const WAVE7_POLISH_2026: Wave7PolishRules = {
+  form8283SectionAThresholdDollars: { value: wholeDollars(500), authority: f8283Auth2026 },
+  form8283SectionBAppraisalThresholdDollars: {
+    value: wholeDollars(5_000),
+    authority: f8283Auth2026,
+  },
+  noncashCharity50PctAgiCeilingBps: { value: rateBps(5_000), authority: f8283Auth2026 },
+  noncashCharity30PctAgiCeilingBps: { value: rateBps(3_000), authority: f8283Auth2026 },
+  noncashCharity20PctAgiCeilingBps: { value: rateBps(2_000), authority: f8283Auth2026 },
+  form8801PriorYearAmt: {
+    priorTaxYear: { value: 2025, authority: f8801Auth2026 },
+    exemptionByStatus: {
+      SINGLE: { value: wholeDollars(88_100), authority: f8801Auth2026 },
+      HOH: { value: wholeDollars(88_100), authority: f8801Auth2026 },
+      MFJ: { value: wholeDollars(137_000), authority: f8801Auth2026 },
+      QSS: { value: wholeDollars(137_000), authority: f8801Auth2026 },
+      MFS: { value: wholeDollars(68_500), authority: f8801Auth2026 },
+    },
+    phaseoutThresholdByStatus: {
+      SINGLE: { value: wholeDollars(626_350), authority: f8801Auth2026 },
+      HOH: { value: wholeDollars(626_350), authority: f8801Auth2026 },
+      MFS: { value: wholeDollars(626_350), authority: f8801Auth2026 },
+      MFJ: { value: wholeDollars(1_252_700), authority: f8801Auth2026 },
+      QSS: { value: wholeDollars(1_252_700), authority: f8801Auth2026 },
+    },
+    phaseoutRateBps: { value: rateBps(2_500), authority: f8801Auth2026 },
+    rate26Bps: { value: rateBps(2_600), authority: f8801Auth2026 },
+    rate28Bps: { value: rateBps(2_800), authority: f8801Auth2026 },
+    rate28ThresholdByStatus: {
+      SINGLE: { value: wholeDollars(239_100), authority: f8801Auth2026 },
+      HOH: { value: wholeDollars(239_100), authority: f8801Auth2026 },
+      MFJ: { value: wholeDollars(239_100), authority: f8801Auth2026 },
+      QSS: { value: wholeDollars(239_100), authority: f8801Auth2026 },
+      MFS: { value: wholeDollars(119_550), authority: f8801Auth2026 },
+    },
+  },
+  trumpAccount4547: {
+    enabled: { value: true, authority: f4547Auth2026 },
+    annualContributionLimitDollars: { value: wholeDollars(5_000), authority: f4547Auth2026 },
+    employerSec128ExclusionLimitDollars: { value: wholeDollars(2_500), authority: f4547Auth2026 },
+    pilotContributionDollars: { value: wholeDollars(1_000), authority: f4547Auth2026 },
+  },
 };

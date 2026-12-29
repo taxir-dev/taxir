@@ -10,6 +10,7 @@ import { F1099_DIV_BOX_CATALOG, get1099DivBoxCatalog } from './f1099-div.js';
 import { F1099_G_BOX_CATALOG, get1099GBoxCatalog } from './f1099-g.js';
 import { F1099_INT_BOX_CATALOG, get1099IntBoxCatalog } from './f1099-int.js';
 import { F1099_R_BOX_CATALOG, get1099RBoxCatalog } from './f1099-r.js';
+import { F3921_BOX_CATALOG, getForm3921BoxCatalog } from './f3921.js';
 import { F3922_BOX_CATALOG, getForm3922BoxCatalog } from './f3922.js';
 import { SCHEDULE_E_BOX_CATALOG, getScheduleEBoxCatalog } from './schedule-e.js';
 import { SCHEDULE_K1_BOX_CATALOG, getScheduleK1BoxCatalog } from './schedule-k1.js';
@@ -69,6 +70,11 @@ export {
   type Form1099BBoxUnitSemantic,
 } from './f1099-b.js';
 export {
+  F3921_BOX_CATALOG,
+  getForm3921BoxCatalog,
+  type Form3921BoxCatalogEntry,
+} from './f3921.js';
+export {
   F3922_BOX_CATALOG,
   getForm3922BoxCatalog,
   type Form3922BoxCatalogEntry,
@@ -102,6 +108,7 @@ export function getBoxCatalog(taxYear: TaxYear = TAX_YEAR): readonly BoxCatalogE
     ...getForm1098BoxCatalog(taxYear),
     ...getForm1098VliBoxCatalog(taxYear),
     ...get1099BBoxCatalog(taxYear),
+    ...getForm3921BoxCatalog(taxYear),
     ...getForm3922BoxCatalog(taxYear),
     ...getScheduleEBoxCatalog(taxYear),
     ...getScheduleK1BoxCatalog(taxYear),
@@ -120,6 +127,7 @@ export const TIER1_BOX_CATALOG: readonly BoxCatalogEntry[] = [
   ...F1099_R_BOX_CATALOG,
   ...F1098_BOX_CATALOG,
   ...F1099_B_BOX_CATALOG,
+  ...F3921_BOX_CATALOG,
   ...F3922_BOX_CATALOG,
 ];
 
@@ -177,6 +185,8 @@ export function getBoxesForDocument(
       ];
     case '1099_B':
       return get1099BBoxCatalog(taxYear);
+    case 'FORM_3921':
+      return getForm3921BoxCatalog(taxYear);
     case 'FORM_3922':
       return getForm3922BoxCatalog(taxYear);
     case 'SCHEDULE_K1':

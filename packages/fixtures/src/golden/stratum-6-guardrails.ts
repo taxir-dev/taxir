@@ -542,12 +542,12 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
     stratum: 6,
     isPrimary: false,
     taxYear: 2026,
-    title: 'Complex out-of-scope forms (8833 / 3921) hard-stop',
+    title: 'Complex out-of-scope forms (8833 / 3800) hard-stop',
     description:
-      'Presence of Form 8833 or 3921 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
-    authorityCitation: 'Closed-World Scope Gate (Form 8833 / 3921)',
+      'Presence of Form 8833 or 3800 triggers ERR_UNSUPPORTED_COMPLEX_FORM.',
+    authorityCitation: 'Closed-World Scope Gate (Form 8833 / 3800)',
     expectedHardStopCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-    expectedBlockedFormIds: ['F8833', 'F3921'],
+    expectedBlockedFormIds: ['F8833', 'F3800'],
     input: parseInput({
       taxYear: 2026,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -556,14 +556,14 @@ export const STRATUM_6_VARIANT_RETURNS: readonly Stratum6GuardrailCase[] = [
       },
       scopeTriggers: {
         hasForm8833TreatyPosition: true,
-        hasForm3921IsoExercise: true,
+        hasForm3800GeneralBusinessCredit: true,
       },
     }),
     intakeSignals: {
       filingStatus: 'SINGLE',
       ageBand: '24_to_54',
       hasW2Wages: true,
-      hasIsoExercise3921: true,
+      hasForm3800GeneralBusinessCredit: true,
     },
   },
 ];

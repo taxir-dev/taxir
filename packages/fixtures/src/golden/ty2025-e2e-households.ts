@@ -2389,17 +2389,17 @@ export const TY2025_E2E_HOUSEHOLDS: readonly Ty2025E2eHouseholdCase[] = Object.f
  */
 export const TY2025_E2E_NEGATIVE_CASES: readonly Ty2025E2eHouseholdCase[] = Object.freeze([
   {
-    id: 'TY25-NEG-01-F4952-HARD-BLOCK',
+    id: 'TY25-NEG-01-F3800-HARD-BLOCK',
     taxYear: 2025,
     filingStatus: 'SINGLE',
-    persona: 'Negative Robustness Case 1 — Form 4952 Investment Interest Exceeding Basic NII (HARD_BLOCK)',
-    authorityCitation: 'IRC § 163(d), § 1411; Form 4952 (2025); Form 8960 Line 9a',
-    title: 'Negative 1: F4952 Hard-Block When Margin Interest ($12k) Exceeds Basic NII ($6k) With Clean Statutory Cap & NIIT',
+    persona: 'Negative Robustness Case 1 — Form 3800 General Business Credit Hard-Block + Form 4952 Cap',
+    authorityCitation: 'IRC § 163(d), § 1411, § 38; Form 4952 (2025); Form 8960 Line 9a; Form 3800',
+    title: 'Negative 1: Form 3800 Hard-Block With Wave 7 Form 4952 ($12k Margin Interest → $6k Cap / $6k CF) & NIIT',
     description:
-      'Proves calc enforces the $6,000 IRC § 163(d) cap on Schedule A Line 9 and Form 8960 Line 9a ($4,000 NII → $152 NIIT) without throwing, while lint and intake emit HARD_BLOCK ERR_UNSUPPORTED_COMPLEX_FORM [F4952].',
+      'Proves calc computes Form 4952 ($6,000 Schedule A Line 9, $6,000 carryforward) and Form 8960 Line 9a ($4,000 NII → $152 NIIT) without throwing, while lint and intake emit HARD_BLOCK ERR_UNSUPPORTED_COMPLEX_FORM [F3800] plus INFO_FORM_4952_CARRYFORWARD_GENERATED.',
     exercisedFeatures: [
-      'NEG_FORM_4952_HARD_BLOCK',
-      'SCHEDULE_A_LINE_9_NII_CAP',
+      'NEG_FORM_3800_HARD_BLOCK',
+      'FORM_4952_NII_CAP_AND_CARRYFORWARD',
       'FORM_8960_LINE_9A_CAPPED_DEDUCTION',
     ],
     input: parseInput({
@@ -2432,6 +2432,9 @@ export const TY2025_E2E_NEGATIVE_CASES: readonly Ty2025E2eHouseholdCase[] = Obje
         },
       },
       niit: { investmentExpensesAllocableToNiiCents: ZERO_CENTS },
+      scopeTriggers: {
+        hasForm3800GeneralBusinessCredit: true,
+      },
     }),
     expected: {
       f1040: makeF1040Expected({
@@ -2469,6 +2472,27 @@ export const TY2025_E2E_NEGATIVE_CASES: readonly Ty2025E2eHouseholdCase[] = Obje
         otherwiseAllowableItemizedDollars: wholeDollars(35_000),
         finalItemizedDeductionsDollars: wholeDollars(35_000),
       }),
+      form4952: {
+        isAttached: true,
+        line1CurrentYearInvestmentInterestDollars: wholeDollars(12_000),
+        line2PriorYearDisallowedCarryforwardInDollars: ZERO_DOLLARS,
+        line3TotalInvestmentInterestDollars: wholeDollars(12_000),
+        line4aGrossInvestmentIncomeDollars: wholeDollars(10_000),
+        line4bQualifiedDividendsDollars: wholeDollars(4_000),
+        line4cNetNonQualifiedInvestmentIncomeDollars: wholeDollars(6_000),
+        line4dNetGainFromPropertyHeldDollars: ZERO_DOLLARS,
+        line4eNetLongTermCapitalGainDollars: ZERO_DOLLARS,
+        line4fNetShortTermCapitalGainDollars: ZERO_DOLLARS,
+        line4gElectedQualifiedDividendsAndLtcgDollars: ZERO_DOLLARS,
+        line4hTotalInvestmentIncomeDollars: wholeDollars(6_000),
+        line5InvestmentExpensesDollars: ZERO_DOLLARS,
+        line6NetInvestmentIncomeDollars: wholeDollars(6_000),
+        line7DisallowedCarryforwardOutDollars: wholeDollars(6_000),
+        line8DeductibleInvestmentInterestDollars: wholeDollars(6_000),
+        amtLine6NetInvestmentIncomeDollars: wholeDollars(6_000),
+        amtLine8DeductibleInvestmentInterestDollars: wholeDollars(6_000),
+        amtAdjustmentLine2cDollars: ZERO_DOLLARS,
+      },
       form8959: {
         isAttached: true,
         filingThresholdDollars: wholeDollars(200_000),
@@ -2506,13 +2530,13 @@ export const TY2025_E2E_NEGATIVE_CASES: readonly Ty2025E2eHouseholdCase[] = Obje
         line12NetInvestmentIncomeTaxDollars: wholeDollars(152),
         line21TotalOtherTaxesDollars: wholeDollars(332),
       },
-      attachedForms: ['F1040', 'SCH_B', 'SCH_2', 'SCH_A', 'F8959', 'F8960'],
+      attachedForms: ['F1040', 'SCH_B', 'SCH_2', 'SCH_A', 'F4952', 'F8959', 'F8960'],
       expectedLint: {
         hardBlocked: true,
         passed: false,
-        codes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],
+        codes: ['ERR_UNSUPPORTED_COMPLEX_FORM', 'INFO_FORM_4952_CARRYFORWARD_GENERATED'],
         blockedCodes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],
-        blockedFormIds: ['F4952'],
+        blockedFormIds: ['F3800'],
       },
       expectedIntakeComplete: false,
       expectedIntakeBlockedCodes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],

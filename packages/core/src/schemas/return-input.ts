@@ -15,18 +15,23 @@ import {
   Form1099GSchema,
   Form1116SliceSchema,
   Form2555FilingSchema,
+  Form4547TrumpAccountElectionSchema,
   Form4562DepreciationSchema,
   Form4797SliceSchema,
   Form4868ExtensionSchema,
+  Form4952InvestmentInterestSchema,
   Form5329AdditionalTaxesSchema,
   Form6251CoreAmtOptionsSchema,
+  Form8283NoncashGiftSchema,
   Form8606FilingSchema,
+  Form8801PriorYearAmtSchema,
   Form8829HomeOfficeSchema,
   Form8938SliceSchema,
   Form8960OptionsSchema,
   GamblingW2GSchema,
   HeaderSchema,
   Interest1099Schema,
+  IsoExercise3921Schema,
   OtherIncomeSliceSchema,
   PassiveActivityOptionsSchema,
   PaymentsSchema,
@@ -79,6 +84,7 @@ export const TaxIRIncomeSchema = z
     scheduleK1: z.array(ScheduleK1Schema).default([]),
     capitalAssets: CapitalAssetsSliceSchema.optional(),
     esppDispositions: z.array(EsppDispositionSchema).default([]),
+    isoExercises: z.array(IsoExercise3921Schema).default([]),
   })
   .strict();
 
@@ -107,6 +113,7 @@ export const TaxIRReturnInputSchema = z
       scheduleERentals: [],
       scheduleK1: [],
       esppDispositions: [],
+      isoExercises: [],
     }),
     selfEmployment: ScheduleSEOptionsSchema.optional(),
     passiveActivity: PassiveActivityOptionsSchema.optional(),
@@ -136,6 +143,10 @@ export const TaxIRReturnInputSchema = z
     businessPropertySales4797: Form4797SliceSchema.optional(),
     qbiAggregations: z.array(QbiAggregationGroupSchema).optional(),
     excessBusinessLoss461: ExcessBusinessLoss461OptionsSchema.optional(),
+    form8801: Form8801PriorYearAmtSchema.optional(),
+    investmentInterest4952: Form4952InvestmentInterestSchema.optional(),
+    noncashCharity8283: z.array(Form8283NoncashGiftSchema).optional(),
+    trumpAccounts4547: z.array(Form4547TrumpAccountElectionSchema).optional(),
     scheduleB: ScheduleBPartIIISchema.optional(),
     scopeTriggers: ScopeTriggersSchema.optional(),
     provenance: ProvenanceMapSchema.optional(),
@@ -517,6 +528,71 @@ export const TaxIRReturnInputSchema = z
             seenK1InAgg.add(ref);
           }
         });
+      });
+    }
+
+    enforceUniqueRefs(data.income.isoExercises, 'iso_ref', ['income', 'isoExercises'], ctx);
+    {
+      const existingLotOrEsppRefs = new Set<string>([
+        ...(data.income.capitalAssets?.lots.map((lot) => lot.lot_ref) ?? []),
+        ...data.income.esppDispositions.map((espp) => espp.espp_ref),
+      ]);
+      data.income.isoExercises.forEach((iso, index) => {
+        if (existingLotOrEsppRefs.has(iso.iso_ref)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'isoExercises', index, 'iso_ref'],
+            message: `iso_ref "${iso.iso_ref}" collides with existing lot_ref or espp_ref`,
+          });
+        }
+        if (data.header.filingStatus !== 'MFJ' && iso.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['income', 'isoExercises', index, 'owner'],
+            message: 'SPOUSE Form 3921 ISO entry is only allowed when filingStatus is MFJ',
+          });
+        }
+        if (iso.isDisposedInTaxYearInd) {
+          if (iso.dateSold === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['income', 'isoExercises', index, 'dateSold'],
+              message: `Form 3921 ISO "${iso.iso_ref}" requires dateSold when isDisposedInTaxYearInd is true`,
+            });
+          }
+          if (iso.proceedsCents === undefined) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['income', 'isoExercises', index, 'proceedsCents'],
+              message: `Form 3921 ISO "${iso.iso_ref}" requires proceedsCents when isDisposedInTaxYearInd is true`,
+            });
+          }
+        }
+      });
+    }
+
+    if (data.noncashCharity8283 !== undefined) {
+      enforceUniqueRefs(data.noncashCharity8283, 'gift_8283_ref', ['noncashCharity8283'], ctx);
+    }
+
+    if (data.trumpAccounts4547 !== undefined) {
+      enforceUniqueRefs(data.trumpAccounts4547, 'trump_account_ref', ['trumpAccounts4547'], ctx);
+      const validDepRefs = new Set<string>(data.dependents.map((d) => d.dep_ref));
+      data.trumpAccounts4547.forEach((acct, index) => {
+        if (data.header.filingStatus !== 'MFJ' && acct.owner === 'SPOUSE') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['trumpAccounts4547', index, 'owner'],
+            message: 'SPOUSE Form 4547 Trump Account entry is only allowed when filingStatus is MFJ',
+          });
+        }
+        if (acct.dep_ref !== undefined && !validDepRefs.has(acct.dep_ref)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['trumpAccounts4547', index, 'dep_ref'],
+            message: `Form 4547 Trump Account "${acct.trump_account_ref}" references unknown dep_ref "${acct.dep_ref}"`,
+          });
+        }
       });
     }
 

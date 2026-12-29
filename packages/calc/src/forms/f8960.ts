@@ -2,6 +2,7 @@ import type {
   Computed1099RSummaryTier1,
   ComputedEsppSummaryTier1,
   ComputedForm2555Tier3,
+  ComputedForm4952Tier7,
   ComputedForm8582Tier2,
   ComputedForm8606Tier3,
   ComputedForm8889Tier1,
@@ -63,6 +64,7 @@ export interface Form8960Tier2Params {
   readonly form8582?: ComputedForm8582Tier2 | Form8582Tier2Result;
   readonly netPassiveRentalAndRoyaltiesDollars?: WholeDollars;
   readonly scheduleA?: ComputedScheduleATier1;
+  readonly form4952?: ComputedForm4952Tier7;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly form4797NiitAdjustmentDollars?: WholeDollars;
   readonly record?: AuditTraceRecorder;
@@ -274,6 +276,7 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
         (input.income.scheduleK1 ?? []).some((k) => k.netSec1231GainCents !== 0))) ||
     (params.scheduleA === undefined &&
       ((input.deductions.itemized?.investmentInterestCents ?? 0) > 0 ||
+        (input.investmentInterest4952?.priorYearDisallowedInvestmentInterestCents ?? 0) > 0 ||
         (input.income.scheduleK1 ?? []).some((k) => k.investmentInterestExpenseCents > 0)));
 
   const snapshot = needsSnapshot
@@ -356,16 +359,19 @@ export function computeForm8960Tier2(params: Form8960Tier2Params): ComputedForm8
 
   const rawInvestmentInterestCents = addCents(
     input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS,
+    input.investmentInterest4952?.priorYearDisallowedInvestmentInterestCents ?? ZERO_CENTS,
     ...(input.income.scheduleK1 ?? []).map((k1) => k1.investmentInterestExpenseCents)
   );
   const itemizedInvestmentInterestDollars =
     isItemizing && rawInvestmentInterestCents > 0
-      ? (params.scheduleA?.deductibleInvestmentInterestDollars ??
-        snapshot?.pass3.scheduleA.deductibleInvestmentInterestDollars ??
-        minDollars(
-          roundCentsToDollars(rawInvestmentInterestCents),
-          computeBasicNetInvestmentIncomeDollars(input, roundingMode)
-        ))
+      ? params.form4952?.isAttached
+        ? params.form4952.line8DeductibleInvestmentInterestDollars
+        : (params.scheduleA?.deductibleInvestmentInterestDollars ??
+          snapshot?.pass3.scheduleA.deductibleInvestmentInterestDollars ??
+          minDollars(
+            roundCentsToDollars(rawInvestmentInterestCents),
+            computeBasicNetInvestmentIncomeDollars(input, roundingMode)
+          ))
       : ZERO_DOLLARS;
 
   const allocableNiiExpensesDollars = roundCentsToDollars(

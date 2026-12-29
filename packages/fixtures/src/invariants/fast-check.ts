@@ -748,7 +748,12 @@ export function assertStatutoryBounds(
     if (f.taxComputationMethod !== 'FEITW') {
       fail(`taxComputationMethod=${f.taxComputationMethod} expected FEITW`);
     }
-  } else if (f.line15TaxableIncome > 0 && schD?.requiresScheduleDTaxWorksheet === true) {
+  } else if (
+    f.line15TaxableIncome > 0 &&
+    (schD?.requiresScheduleDTaxWorksheet === true ||
+      (computed.forms.form4952?.isAttached === true &&
+        computed.forms.form4952.line4gElectedQualifiedDividendsAndLtcgDollars > 0))
+  ) {
     if (f.taxComputationMethod !== 'SCHEDULE_D_TAX_WORKSHEET') {
       fail(`taxComputationMethod=${f.taxComputationMethod} expected SCHEDULE_D_TAX_WORKSHEET`);
     }

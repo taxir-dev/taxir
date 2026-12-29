@@ -22,5 +22,6 @@ export * from './wave3-income.js';
 export * from './wave4-credits-penalties.js';
 export * from './wave5-business-assets.js';
 export * from './wave6-pass-through.js';
+export * from './wave7-polish.js';
 export * from './credits.js';
 export * from './scope-triggers.js';

@@ -51,6 +51,7 @@ const SUBFORM_KEYS = [
   'form1116',
   'form8938',
   'form8606',
+  'form4952',
 ] as const;
 
 const ALL_FIVE_FILING_STATUSES: readonly FilingStatus[] = ['SINGLE', 'MFJ', 'MFS', 'HOH', 'QSS'];
@@ -83,6 +84,7 @@ const FORM_ID_TO_SUBFORM_KEY: Readonly<
   F1116: 'form1116',
   F8938: 'form8938',
   F8606: 'form8606',
+  F4952: 'form4952',
 };
 
 const EXPECTED_ESPP_ROWS: Readonly<Record<string, readonly (readonly string[])[]>> = {

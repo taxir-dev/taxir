@@ -855,7 +855,9 @@ export function getObbbaItemizedMissingInputs(
       hasOtherInvestmentExpenses ||
       hasPrivateActivityBondInterest
     ) {
-      blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+      if (!resolvedForms.includes('F4952')) {
+        resolvedForms.push('F4952');
+      }
     }
   }
 

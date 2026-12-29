@@ -24,6 +24,7 @@ import {
   F1099_G_BOX_CATALOG,
   F1099_INT_BOX_CATALOG,
   F1099_R_BOX_CATALOG,
+  F3921_BOX_CATALOG,
   F3922_BOX_CATALOG,
   SSA_1099_BOX_CATALOG,
   W2_G_BOX_CATALOG,
@@ -190,6 +191,7 @@ describe('Tier 0 authoritative box catalog', () => {
     expect(getBoxesForDocument('1099_DIV')).toHaveLength(F1099_DIV_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_R')).toHaveLength(F1099_R_BOX_CATALOG.length);
     expect(getBoxesForDocument('1099_B')).toHaveLength(F1099_B_BOX_CATALOG.length);
+    expect(getBoxesForDocument('FORM_3921')).toHaveLength(F3921_BOX_CATALOG.length);
     expect(getBoxesForDocument('FORM_3922')).toHaveLength(F3922_BOX_CATALOG.length);
     expect(getBoxesForDocument('SCHEDULE_K1').length).toBeGreaterThanOrEqual(20);
     expect(getBoxesForDocument('1098_VLI')).toHaveLength(F1098_VLI_BOX_CATALOG.length);
@@ -202,6 +204,7 @@ describe('Tier 0 authoritative box catalog', () => {
       F1099_R_BOX_CATALOG.length +
         F1098_BOX_CATALOG.length +
         F1099_B_BOX_CATALOG.length +
+        F3921_BOX_CATALOG.length +
         F3922_BOX_CATALOG.length
     );
     expect(TIER4_BOX_CATALOG).toHaveLength(

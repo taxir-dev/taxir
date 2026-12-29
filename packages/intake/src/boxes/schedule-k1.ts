@@ -235,14 +235,14 @@ export function getScheduleK1BoxCatalog(
       pointerPattern: '/income/scheduleK1/{i}/investmentInterestExpenseCents',
       unit: 'Cents',
       required: false,
-      targetForms: ['SCH_K1', 'SCH_A', 'F8960'],
-      targetFormLines: ['Schedule A Line 9'],
+      targetForms: ['SCH_K1', 'SCH_A', 'F4952', 'F8960'],
+      targetFormLines: ['Schedule A Line 9', 'Form 4952 Line 1'],
       guardrails: [
         {
-          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-          severity: 'HARD_BLOCK',
-          condition: 'investmentInterest >= basicNII or PAB interest present triggers Form 4952',
-          blockedFormIds: ['F4952'],
+          lintCode: 'INFO_FORM_4952_CARRYFORWARD_GENERATED',
+          severity: 'INFO',
+          condition:
+            'Disallowed investment interest above net investment income (Form 4952 Line 7) carries forward to future tax years',
         },
       ],
       authorityRef: k1Line('Schedule A Line 9', 'IRC § 163(d); Schedule A Line 9'),

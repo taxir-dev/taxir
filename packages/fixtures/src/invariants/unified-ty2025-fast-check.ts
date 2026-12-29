@@ -2649,6 +2649,7 @@ export function assertUnifiedTy2025AccountingConservation(
   if (scheduleC.isAttached) expectedAttached.push('SCH_C');
   if (scheduleD.isAttached) expectedAttached.push('SCH_D');
   if (scheduleE.isAttached) expectedAttached.push('SCH_E');
+  if (computed.forms.form4952?.isAttached) expectedAttached.push('F4952');
   if (scheduleSE.isAttached) expectedAttached.push('SCH_SE');
   if (schedule8812.isAttached) expectedAttached.push('SCH_8812');
   if (computed.forms.form8880?.isAttached) expectedAttached.push('F8880');
@@ -2970,7 +2971,8 @@ export function assertUnifiedTy2025AccountingConservation(
       (schedule3.line1ForeignTaxCreditDollars ?? 0) +
         (schedule3.line2ChildDependentCareCreditDollars ?? 0) +
         (schedule3.line3EducationCreditsDollars ?? 0) +
-        (schedule3.line4SaversCreditDollars ?? 0) ||
+        (schedule3.line4SaversCreditDollars ?? 0) +
+        (schedule3.line6bMinimumTaxCreditDollars ?? 0) ||
     line20 !== (schedule3.line8TotalNonrefundableCreditsDollars ?? 0)
   ) {
     failUnified('Schedule 3 Part I / Line 20 nonrefundable credits mismatch');
@@ -3538,7 +3540,11 @@ export function assertUnifiedTy2025Phase1Invariants(
     form6251.regularTaxableIncomeUnflooredDollars +
     form6251.saltAddBackDollars +
     form6251.privateActivityBondInterestDollars +
-    form6251.otherAmtAdjustmentsDollars;
+    form6251.otherAmtAdjustmentsDollars +
+    (form6251.depreciationAdjustmentLine2lDollars ?? 0) +
+    (form6251.isoAmtPreferenceLine2iDollars ?? 0) +
+    (form6251.isoDispositionAdjustmentLine2kDollars ?? 0) +
+    (form6251.investmentInterestAmtAdjustmentLine2cDollars ?? 0);
   if (form6251.amtiBeforeMfsAddBackDollars !== expectedAmtiBeforeMfs) {
     failUnified('Form 6251 amtiBeforeMfsAddBackDollars mismatch');
   }
@@ -3668,9 +3674,51 @@ export function assertUnifiedTy2025Phase1Invariants(
   // 5. P1.5: Schedule A Line 9 IRC § 163(d) NII Cap & Form 8960 Line 9a & Exact Line 12 NII
   const rawInvIntCents = input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
   const basicNii = computeBasicNiiDollarsIndependent(input.income);
-  if (rawInvIntCents === 0) {
+  const form4952 = computed.forms.form4952;
+  const scheduleD = computed.forms.scheduleD;
+  if (rawInvIntCents === 0 && !(form4952?.isAttached === true)) {
     if (scheduleA.deductibleInvestmentInterestDollars !== undefined) {
       failUnified('scheduleA.deductibleInvestmentInterestDollars must be undefined when input is 0');
+    }
+  } else if (form4952?.isAttached === true) {
+    const schDLine4d = scheduleD?.isAttached
+      ? Math.max(0, scheduleD.combinedNetGainOrLossDollars)
+      : Math.max(0, f1040.line7aCapitalGainDistributions);
+    const schDLine4e = scheduleD?.isAttached
+      ? Math.min(
+          Math.max(0, scheduleD.netLongTermGainOrLossDollars),
+          Math.max(0, scheduleD.combinedNetGainOrLossDollars)
+        )
+      : Math.max(0, f1040.line7aCapitalGainDistributions);
+    const line4fStcg = Math.max(0, schDLine4d - schDLine4e);
+    const otherInvInc = roundCentsToDollars(
+      input.investmentInterest4952?.otherInvestmentIncomeCents ?? ZERO_CENTS
+    );
+    const line5Exp = roundCentsToDollars(
+      input.investmentInterest4952 !== undefined
+        ? input.investmentInterest4952.investmentExpensesLine5Cents
+        : (input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS)
+    );
+    const expectedLine6Nii = Math.max(
+      0,
+      basicNii +
+        otherInvInc +
+        line4fStcg +
+        form4952.line4gElectedQualifiedDividendsAndLtcgDollars -
+        line5Exp
+    );
+    const expectedDedInvInt = Math.min(
+      form4952.line3TotalInvestmentInterestDollars,
+      expectedLine6Nii
+    );
+    if (
+      form4952.line6NetInvestmentIncomeDollars !== expectedLine6Nii ||
+      form4952.line8DeductibleInvestmentInterestDollars !== expectedDedInvInt ||
+      scheduleA.deductibleInvestmentInterestDollars !== expectedDedInvInt
+    ) {
+      failUnified(
+        `Schedule A Line 9 / Form 4952 § 163(d) cap mismatch: schA=${scheduleA.deductibleInvestmentInterestDollars} f4952.line8=${form4952.line8DeductibleInvestmentInterestDollars} expected=${expectedDedInvInt}`
+      );
     }
   } else {
     const expectedDedInvInt = Math.min(roundCentsToDollars(rawInvIntCents), basicNii);
@@ -4005,20 +4053,25 @@ export function assertUnifiedTy2025LintInvariants(
     failUnified('LintReport passed flag inconsistent with HARD_BLOCK/ERROR findings');
   }
 
-  // F4952 closed-world gate parity
-  const rawInvIntCents = input.deductions.itemized?.investmentInterestCents ?? ZERO_CENTS;
-  const expectF4952Block =
-    rawInvIntCents > 0 &&
-    (roundCentsToDollars(rawInvIntCents) >= computeBasicNiiDollarsIndependent(input.income) ||
-      (input.niit?.investmentExpensesAllocableToNiiCents ?? ZERO_CENTS) > 0 ||
-      input.income.interest1099.some((i) => i.box9SpecifiedPrivateActivityBondInterestCents > 0));
+  // F4952 Wave 7 support & carryforward advisory parity (never hard-blocked)
   const hasF4952Block = lintReport.findings.some(
     (f) =>
       f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM' &&
       (f.blockedFormIds?.includes('F4952') ?? false)
   );
-  if (hasF4952Block !== expectF4952Block) {
-    failUnified(`F4952 gate parity mismatch: actual=${hasF4952Block} expected=${expectF4952Block}`);
+  if (hasF4952Block) {
+    failUnified('F4952 must not emit ERR_UNSUPPORTED_COMPLEX_FORM hard-block in Wave 7');
+  }
+  const expectF4952CfInfo =
+    computed.forms.form4952?.isAttached === true &&
+    computed.forms.form4952.line7DisallowedCarryforwardOutDollars > 0;
+  const hasF4952CfInfo = lintReport.findings.some(
+    (f) => f.code === 'INFO_FORM_4952_CARRYFORWARD_GENERATED'
+  );
+  if (hasF4952CfInfo !== expectF4952CfInfo) {
+    failUnified(
+      `F4952 carryforward advisory parity mismatch: actual=${hasF4952CfInfo} expected=${expectF4952CfInfo}`
+    );
   }
 
   // ESPP Line 8k advisory parity

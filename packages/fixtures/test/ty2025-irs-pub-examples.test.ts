@@ -43,6 +43,7 @@ const SUBFORM_KEYS = [
   'form1116',
   'form8938',
   'form8606',
+  'form4952',
 ] as const;
 
 const FORM_ID_TO_SUBFORM_KEY: Readonly<
@@ -73,6 +74,7 @@ const FORM_ID_TO_SUBFORM_KEY: Readonly<
   F1116: 'form1116',
   F8938: 'form8938',
   F8606: 'form8606',
+  F4952: 'form4952',
 };
 
 function assertExpectedFormsExact(

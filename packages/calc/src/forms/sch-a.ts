@@ -1,6 +1,8 @@
 import type {
   AuthorityRef,
   Cents,
+  ComputedForm4952Tier7,
+  ComputedForm8283Tier7,
   ComputedScheduleATier1,
   RoundingMode,
   TaxIRReturnInput,
@@ -104,7 +106,9 @@ export function computeScheduleATier1(
   record?: AuditTraceRecorder,
   roundingMode: RoundingMode = DEFAULT_ROUNDING_MODE,
   gamblingWinningsLine8bDollars: WholeDollars = ZERO_DOLLARS,
-  homeOfficeOffsets?: ScheduleAHomeOfficeOffsets
+  homeOfficeOffsets?: ScheduleAHomeOfficeOffsets,
+  form4952?: ComputedForm4952Tier7,
+  form8283?: ComputedForm8283Tier7
 ): ComputedScheduleATier1 {
   const { filingStatus } = input.header;
   const itemized = input.deductions.itemized;
@@ -190,15 +194,23 @@ export function computeScheduleATier1(
     rawInvestmentInterestCents > 0
       ? minDollars(rawInvestmentInterestDollars, basicNiiDollars)
       : ZERO_DOLLARS;
+  const hasForm4952Override = form4952 !== undefined && form4952.isAttached;
+  const effectiveDeductibleInvestmentInterestDollars = hasForm4952Override
+    ? form4952.line8DeductibleInvestmentInterestDollars
+    : deductibleInvestmentInterestDollars;
+  const hasAnyInvestmentInterest = rawInvestmentInterestCents > 0 || hasForm4952Override;
   const deductibleInterestCents =
-    rawInvestmentInterestCents > 0
-      ? addCents(mortgageAndPointsCents, dollarsToCents(deductibleInvestmentInterestDollars))
+    hasAnyInvestmentInterest
+      ? addCents(
+          mortgageAndPointsCents,
+          dollarsToCents(effectiveDeductibleInvestmentInterestDollars)
+        )
       : mortgageAndPointsCents;
   const deductibleInterestDollars =
-    rawInvestmentInterestCents > 0
+    hasAnyInvestmentInterest
       ? addDollars(
           roundCentsToDollars(mortgageAndPointsCents),
-          deductibleInvestmentInterestDollars
+          effectiveDeductibleInvestmentInterestDollars
         )
       : roundCentsToDollars(mortgageAndPointsCents);
 
@@ -215,7 +227,14 @@ export function computeScheduleATier1(
       ...(input.income.scheduleK1 ?? []).map((k1) => k1.nonCashCharitableContributionsCents)
     )
   );
-  const cyTotal = addDollars(cyCash, cyNonCash);
+  const hasForm8283Gifts = form8283 !== undefined && form8283.gifts.length > 0;
+  const f8283Bucket50 = hasForm8283Gifts ? form8283.bucket50PctDollars : ZERO_DOLLARS;
+  const f8283Bucket30 = hasForm8283Gifts ? form8283.bucket30PctDollars : ZERO_DOLLARS;
+  const f8283Bucket20 = hasForm8283Gifts ? form8283.bucket20PctDollars : ZERO_DOLLARS;
+  const cyNonCashTotal = hasForm8283Gifts
+    ? addDollars(cyNonCash, form8283.totalDeductibleDollars)
+    : cyNonCash;
+  const cyTotal = addDollars(cyCash, cyNonCashTotal);
   const pre2026CashCo = roundCentsToDollars(
     itemized?.charitableCashPre2026CarryoverCents ?? ZERO_CENTS
   );
@@ -229,12 +248,12 @@ export function computeScheduleATier1(
   );
   const charitableFloorDollars = cyTotal > 0 ? rawFloor : ZERO_DOLLARS;
 
-  // Apply 0.5% AGI floor to lower-limit 30% non-cash gifts first, then 60% cash gifts.
-  const floorDisallowedNonCash = minDollars(cyNonCash, charitableFloorDollars);
+  // Apply 0.5% AGI floor to lower-limit non-cash gifts first (20% -> 30% -> 50%), then 60% cash gifts.
+  const floorDisallowedNonCash = minDollars(cyNonCashTotal, charitableFloorDollars);
   const remainingFloor = subDollars(charitableFloorDollars, floorDisallowedNonCash);
   const floorDisallowedCash = minDollars(cyCash, remainingFloor);
 
-  const cyNonCashAfterFloor = subDollars(cyNonCash, floorDisallowedNonCash);
+  const cyNonCashAfterFloor = subDollars(cyNonCashTotal, floorDisallowedNonCash);
   const cyCashAfterFloor = subDollars(cyCash, floorDisallowedCash);
 
   const cashCeiling = multiplyDollarsByRateBpsToDollars(
@@ -252,9 +271,47 @@ export function computeScheduleATier1(
     ZERO_DOLLARS,
     subDollars(cashCeiling, cyCashAllowed)
   );
-  const cyNonCashCap = minDollars(nonCashCeiling, remainingOverallAfterCyCash);
-  const cyNonCashAllowed = minDollars(cyNonCashAfterFloor, cyNonCashCap);
-  const cyNonCashExcessOverCeiling = subDollars(cyNonCashAfterFloor, cyNonCashAllowed);
+  let cyNonCashAllowed: WholeDollars;
+  let cyNonCashExcessOverCeiling: WholeDollars;
+  if (hasForm8283Gifts) {
+    const floorOn20 = minDollars(f8283Bucket20, charitableFloorDollars);
+    const remFloorAfter20 = subDollars(charitableFloorDollars, floorOn20);
+    const cy30Total = addDollars(cyNonCash, f8283Bucket30);
+    const floorOn30 = minDollars(cy30Total, remFloorAfter20);
+    const remFloorAfter30 = subDollars(remFloorAfter20, floorOn30);
+    const floorOn50 = minDollars(f8283Bucket50, remFloorAfter30);
+
+    const b20AfterFloor = subDollars(f8283Bucket20, floorOn20);
+    const b30AfterFloor = subDollars(cy30Total, floorOn30);
+    const b50AfterFloor = subDollars(f8283Bucket50, floorOn50);
+
+    const ceiling50 = multiplyDollarsByRateBpsToDollars(
+      agiNonNeg,
+      ruleset.wave7Polish.noncashCharity50PctAgiCeilingBps.value
+    );
+    const ceiling20 = multiplyDollarsByRateBpsToDollars(
+      agiNonNeg,
+      ruleset.wave7Polish.noncashCharity20PctAgiCeilingBps.value
+    );
+
+    const roomAfterCash50 = minDollars(ceiling50, remainingOverallAfterCyCash);
+    const allowed50 = minDollars(b50AfterFloor, roomAfterCash50);
+    const roomAfter50 = maxDollars(ZERO_DOLLARS, subDollars(roomAfterCash50, allowed50));
+    const allowed30 = minDollars(b30AfterFloor, minDollars(nonCashCeiling, roomAfter50));
+    const roomAfter30 = maxDollars(ZERO_DOLLARS, subDollars(roomAfter50, allowed30));
+    const allowed20 = minDollars(b20AfterFloor, minDollars(ceiling20, roomAfter30));
+
+    cyNonCashAllowed = addDollars(allowed50, allowed30, allowed20);
+    cyNonCashExcessOverCeiling = addDollars(
+      subDollars(b50AfterFloor, allowed50),
+      subDollars(b30AfterFloor, allowed30),
+      subDollars(b20AfterFloor, allowed20)
+    );
+  } else {
+    const cyNonCashCap = minDollars(nonCashCeiling, remainingOverallAfterCyCash);
+    cyNonCashAllowed = minDollars(cyNonCashAfterFloor, cyNonCashCap);
+    cyNonCashExcessOverCeiling = subDollars(cyNonCashAfterFloor, cyNonCashAllowed);
+  }
 
   const charitableCurrentYearAllowedDollars = addDollars(cyCashAllowed, cyNonCashAllowed);
 
@@ -392,11 +449,11 @@ export function computeScheduleATier1(
         ),
       })
     );
-    if (rawInvestmentInterestCents > 0) {
+    if (hasAnyInvestmentInterest) {
       record(
         createDollarLineTrace({
           lineId: 'schA.line9InvestmentInterest',
-          outputDollars: deductibleInvestmentInterestDollars,
+          outputDollars: effectiveDeductibleInvestmentInterestDollars,
           inputs: [
             'deductions.itemized.investmentInterestCents',
             'income.interest1099[*].box1InterestIncomeCents',
@@ -404,7 +461,7 @@ export function computeScheduleATier1(
             'income.dividends1099[*].box1aOrdinaryDividendsCents',
             'income.dividends1099[*].box1bQualifiedDividendsCents',
           ],
-          formulaId: 'irc_163d_basic_nii_cap',
+          formulaId: hasForm4952Override ? 'irc_163d_form_4952' : 'irc_163d_basic_nii_cap',
           authorityRef: withAuthorityLine(schAAuth, 'Schedule A Line 9'),
         })
       );
@@ -508,7 +565,9 @@ export function computeScheduleATier1(
     effectiveSaltCapDollars,
     deductibleSaltDollars,
     deductibleInterestDollars,
-    ...(rawInvestmentInterestCents > 0 ? { deductibleInvestmentInterestDollars } : {}),
+    ...(hasAnyInvestmentInterest
+      ? { deductibleInvestmentInterestDollars: effectiveDeductibleInvestmentInterestDollars }
+      : {}),
     charitableFloorDollars,
     charitableCurrentYearAllowedDollars,
     charitableCarryoverPre2026UsedDollars,

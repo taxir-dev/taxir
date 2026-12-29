@@ -188,11 +188,10 @@ export function getForm1098BoxCatalog(
       targetFormLines: ['Schedule A Line 9', 'Schedule A Line 10', 'Form 4952'],
       guardrails: [
         {
-          lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
-          severity: 'HARD_BLOCK',
-          blockedFormIds: ['F4952'],
+          lintCode: 'INFO_FORM_4952_CARRYFORWARD_GENERATED',
+          severity: 'INFO',
           condition:
-            'investmentInterestCents > 0 and Form 4952 filing exception is unmet (investment interest >= basic NII from interest + non-qualified ordinary dividends, other deductible investment expenses > $0, or PAB interest > $0)',
+            'Disallowed investment interest above net investment income (Form 4952 Line 7) carries forward to future tax years',
         },
         sec68Guardrail,
       ],

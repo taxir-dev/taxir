@@ -831,11 +831,8 @@ export function getMissingInputs(
   }
 
   const complexTriggerKeys = [
-    'hasForm3921IsoExercise',
-    'hasForm8801PriorYearAmtCredit',
     'hasForm8833TreatyPosition',
     'hasScheduleFOrH',
-    'hasNoncashCharityOver500Form8283',
     'hasForm3800GeneralBusinessCredit',
     'hasSocialSecurityLumpSumElection',
   ] as const;
@@ -845,6 +842,75 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+
+  // Wave 7: Forms 3921, 8801, 4952, 8283, and 4547 missing-input prompts
+  const isoList = asArray(income?.isoExercises);
+  if (
+    (scopeTriggers?.hasForm3921IsoExercise === true || signals?.hasIsoExercise3921 === true) &&
+    isoList.length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/income/isoExercises',
+      required: true,
+      formId: 'F3921',
+      sourceDocType: 'FORM_3921',
+      boxRef: 'Form 3921 Boxes 1–5',
+      reason: 'Form 3921 ISO exercise/disposition entries are required when hasForm3921IsoExercise is true.',
+      authorityRef: getFormAuthority(taxYear, 'F3921'),
+    });
+  }
+  if (
+    (scopeTriggers?.hasForm8801PriorYearAmtCredit === true ||
+      signals?.hasForm8801PriorYearAmtCredit === true) &&
+    partialReturn.form8801 === undefined
+  ) {
+    missingInputs.push({
+      pointer: '/form8801',
+      required: true,
+      formId: 'F8801',
+      reason: 'Form 8801 prior-year AMT paid / credit carryforward inputs are required when claiming MTC.',
+      authorityRef: getFormAuthority(taxYear, 'F8801'),
+    });
+  }
+  const itemizedRecFor4952 = asRecord(deductions?.itemized);
+  if (
+    signals?.hasForm4952InvestmentInterest === true &&
+    partialReturn.investmentInterest4952 === undefined &&
+    !isNonNegativeInt(itemizedRecFor4952?.investmentInterestCents)
+  ) {
+    missingInputs.push({
+      pointer: '/investmentInterest4952',
+      required: true,
+      formId: 'F4952',
+      reason: 'Form 4952 investment interest expense or prior-year disallowed carryforward inputs are required.',
+      authorityRef: getFormAuthority(taxYear, 'F4952'),
+    });
+  }
+  const gifts8283List = asArray(partialReturn.noncashCharity8283);
+  if (
+    (scopeTriggers?.hasNoncashCharityOver500Form8283 === true ||
+      signals?.hasNoncashCharityOver500Form8283 === true) &&
+    gifts8283List.length === 0
+  ) {
+    missingInputs.push({
+      pointer: '/noncashCharity8283',
+      required: true,
+      formId: 'F8283',
+      sourceDocType: 'CHARITABLE_RECEIPT',
+      reason: 'Noncash charitable contributions over $500 require itemized Form 8283 entries in noncashCharity8283[].',
+      authorityRef: getFormAuthority(taxYear, 'F8283'),
+    });
+  }
+  const trumpAccountsList = asArray(partialReturn.trumpAccounts4547);
+  if (signals?.hasForm4547TrumpAccount === true && trumpAccountsList.length === 0) {
+    missingInputs.push({
+      pointer: '/trumpAccounts4547',
+      required: true,
+      formId: 'F4547',
+      reason: 'Form 4547 Trump Account election records are required when hasForm4547TrumpAccount is true.',
+      authorityRef: getFormAuthority(taxYear, 'F4547'),
+    });
   }
 
   // Wave 6: Schedule K-1 (1065 / 1120-S / 1041) missing-input checks & narrow exotic hard-blocks
@@ -1377,6 +1443,40 @@ export function getMissingInputs(
     ) {
       resolvedFormSet.add('F7203');
     }
+  }
+  if (
+    isoList.length > 0 ||
+    scopeTriggers?.hasForm3921IsoExercise === true ||
+    signals?.hasIsoExercise3921 === true
+  ) {
+    resolvedFormSet.add('F3921');
+    resolvedFormSet.add('F6251');
+  }
+  if (
+    partialReturn.form8801 !== undefined ||
+    scopeTriggers?.hasForm8801PriorYearAmtCredit === true ||
+    signals?.hasForm8801PriorYearAmtCredit === true
+  ) {
+    resolvedFormSet.add('F8801');
+    resolvedFormSet.add('SCH_3');
+  }
+  if (
+    partialReturn.investmentInterest4952 !== undefined ||
+    signals?.hasForm4952InvestmentInterest === true
+  ) {
+    resolvedFormSet.add('F4952');
+    resolvedFormSet.add('SCH_A');
+  }
+  if (
+    gifts8283List.length > 0 ||
+    scopeTriggers?.hasNoncashCharityOver500Form8283 === true ||
+    signals?.hasNoncashCharityOver500Form8283 === true
+  ) {
+    resolvedFormSet.add('F8283');
+    resolvedFormSet.add('SCH_A');
+  }
+  if (trumpAccountsList.length > 0 || signals?.hasForm4547TrumpAccount === true) {
+    resolvedFormSet.add('F4547');
   }
 
   const resolvedForms = [...resolvedFormSet];

@@ -22,6 +22,7 @@ import {
   type ComputedForm1116Tier3,
   type ComputedForm2555Tier3,
   type ComputedForm4868Tier2,
+  type ComputedForm4952Tier7,
   type ComputedForm6251Tier2,
   type ComputedForm8582Tier2,
   type ComputedForm8606Tier3,
@@ -103,6 +104,7 @@ export interface Ty2025ExpectedFormsSnapshot {
   readonly form1116?: ComputedForm1116Tier3;
   readonly form8938?: ComputedForm8938Tier3;
   readonly form8606?: ComputedForm8606Tier3;
+  readonly form4952?: ComputedForm4952Tier7;
   readonly attachedForms: readonly FormId[];
   readonly expectedLint: Ty2025ExpectedLint;
   readonly expectedIntakeComplete: boolean;
@@ -1483,9 +1485,9 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
     sourceGroup: 'PUB_550_INVESTMENTS',
     irsPublication: 'IRS Pub. 550 (2025) Ch. 3 IRC § 163(d) NII Cap & Form 4952 Gate',
     authorityCitation: 'IRC § 163(d)(1); Form 4952 (2025); Pub. 550 (2025)',
-    title: 'Schedule A Line 9 Investment Interest Exceeding Basic NII (Capped at $6,000 + F4952 Hard-Block)',
+    title: 'Schedule A Line 9 Investment Interest Exceeding Basic NII (Form 4952: $6,000 Deductible + $6,000 Carryforward)',
     description:
-      'Margin interest of $12,000 exceeds basic NII ($6,000): calc enforces exact IRC § 163(d) cap ($6,000 on Schedule A Line 9) while lint and intake emit closed-world HARD_BLOCK for Form 4952.',
+      'Margin interest of $12,000 exceeds basic NII ($6,000): Form 4952 calculates $6,000 deductible on Schedule A Line 9 and $6,000 carryforward out, emitting INFO_FORM_4952_CARRYFORWARD_GENERATED (non-blocking).',
     input: parseInput({
       taxYear: 2025,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -1543,6 +1545,27 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         otherwiseAllowableItemizedDollars: wholeDollars(32_000),
         finalItemizedDeductionsDollars: wholeDollars(32_000),
       }),
+      form4952: {
+        isAttached: true,
+        line1CurrentYearInvestmentInterestDollars: wholeDollars(12_000),
+        line2PriorYearDisallowedCarryforwardInDollars: ZERO_DOLLARS,
+        line3TotalInvestmentInterestDollars: wholeDollars(12_000),
+        line4aGrossInvestmentIncomeDollars: wholeDollars(10_000),
+        line4bQualifiedDividendsDollars: wholeDollars(4_000),
+        line4cNetNonQualifiedInvestmentIncomeDollars: wholeDollars(6_000),
+        line4dNetGainFromPropertyHeldDollars: ZERO_DOLLARS,
+        line4eNetLongTermCapitalGainDollars: ZERO_DOLLARS,
+        line4fNetShortTermCapitalGainDollars: ZERO_DOLLARS,
+        line4gElectedQualifiedDividendsAndLtcgDollars: ZERO_DOLLARS,
+        line4hTotalInvestmentIncomeDollars: wholeDollars(6_000),
+        line5InvestmentExpensesDollars: ZERO_DOLLARS,
+        line6NetInvestmentIncomeDollars: wholeDollars(6_000),
+        line7DisallowedCarryforwardOutDollars: wholeDollars(6_000),
+        line8DeductibleInvestmentInterestDollars: wholeDollars(6_000),
+        amtLine6NetInvestmentIncomeDollars: wholeDollars(6_000),
+        amtLine8DeductibleInvestmentInterestDollars: wholeDollars(6_000),
+        amtAdjustmentLine2cDollars: ZERO_DOLLARS,
+      },
       scheduleB: {
         isAttached: true,
         partITotalInterestDollars: wholeDollars(4_000),
@@ -1551,16 +1574,13 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         partIIIFbarRequired: false,
         partIIIHasForeignTrust: false,
       },
-      attachedForms: ['F1040', 'SCH_B', 'SCH_A'],
+      attachedForms: ['F1040', 'SCH_B', 'SCH_A', 'F4952'],
       expectedLint: {
-        hardBlocked: true,
-        passed: false,
-        codes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],
-        blockedCodes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],
-        blockedFormIds: ['F4952'],
+        hardBlocked: false,
+        passed: true,
+        codes: ['INFO_FORM_4952_CARRYFORWARD_GENERATED'],
       },
-      expectedIntakeComplete: false,
-      expectedIntakeBlockedCodes: ['ERR_UNSUPPORTED_COMPLEX_FORM'],
+      expectedIntakeComplete: true,
     },
   },
   {

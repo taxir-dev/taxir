@@ -265,11 +265,16 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
         'SCH_K1',
         'F7203',
         'F461',
+        'F3921',
+        'F8801',
+        'F4952',
+        'F8283',
+        'F4547',
       ] as const) {
         expect(manifest.forms[tier1Supported].status, `${year} ${tier1Supported}`).toBe('SUPPORTED');
       }
 
-      for (const gated of ['F3921', 'F4952', 'F8833'] as const) {
+      for (const gated of ['F8833', 'F3800', 'SCH_F', 'SCH_H'] as const) {
         expect(manifest.forms[gated].status, `${year} ${gated}`).toBe('HARD_BLOCK');
       }
     }
@@ -292,6 +297,16 @@ describe('TaxYearRuleset (TY 2026 & TY 2025) and manifest integrity', () => {
     expect(r2026.passThroughLoss.excessBusinessLossLimitByStatus.SINGLE.value).toBe(256_000);
     expect(r2026.passThroughLoss.excessBusinessLossLimitByStatus.MFJ.value).toBe(512_000);
     expect(r2026.passThroughLoss.excessBusinessLossPermanentInd.value).toBe(true);
+    expect(r2025.wave7Polish.trumpAccount4547.enabled.value).toBe(false);
+    expect(r2025.wave7Polish.trumpAccount4547.pilotContributionDollars.value).toBe(0);
+    expect(r2026.wave7Polish.trumpAccount4547.enabled.value).toBe(true);
+    expect(r2026.wave7Polish.trumpAccount4547.annualContributionLimitDollars.value).toBe(5_000);
+    expect(r2026.wave7Polish.trumpAccount4547.employerSec128ExclusionLimitDollars.value).toBe(2_500);
+    expect(r2026.wave7Polish.trumpAccount4547.pilotContributionDollars.value).toBe(1_000);
+    expect(r2025.wave7Polish.form8801PriorYearAmt.exemptionByStatus.SINGLE.value).toBe(85_700);
+    expect(r2026.wave7Polish.form8801PriorYearAmt.exemptionByStatus.SINGLE.value).toBe(88_100);
+    expect(r2026.wave7Polish.form8283SectionAThresholdDollars.value).toBe(500);
+    expect(r2026.wave7Polish.form8283SectionBAppraisalThresholdDollars.value).toBe(5_000);
 
     expect(() => getRuleset(2024 as 2025)).toThrow(RangeError);
   });

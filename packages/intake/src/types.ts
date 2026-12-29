@@ -24,6 +24,7 @@ export type SourceDocumentType =
   | '1099_INT'
   | '1099_DIV'
   | '1099_B'
+  | 'FORM_3921'
   | 'FORM_3922'
   | '1099_NEC'
   | '1099_MISC'
@@ -201,6 +202,9 @@ export interface IntakeSignals {
   readonly electsCombatPayForEitc?: boolean;
   readonly hasForm4797BusinessPropertySale?: boolean;
   readonly hasNoncashCharityOver500Form8283?: boolean;
+  readonly hasForm8801PriorYearAmtCredit?: boolean;
+  readonly hasForm4952InvestmentInterest?: boolean;
+  readonly hasForm4547TrumpAccount?: boolean;
   readonly hasForm3800GeneralBusinessCredit?: boolean;
   readonly hasScheduleK1ExoticEdgeCase?: boolean;
 }
@@ -277,6 +281,7 @@ export type BoxCatalogDocType =
   | '1098_VLI'
   | '1095_A'
   | '1099_B'
+  | 'FORM_3921'
   | 'FORM_3922'
   | 'SCHEDULE_K1'
   | 'CHARITABLE_RECEIPT'

@@ -361,8 +361,20 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
     expect(wave5F8829.supported).toBe(true);
     expect(wave5F8829.requiredForms.some((f) => f.formId === 'F8829')).toBe(true);
 
+    const wave7F8283 = assessIntake({ hasNoncashCharityOver500Form8283: true });
+    expect(wave7F8283.supported).toBe(true);
+    expect(wave7F8283.requiredForms.some((f) => f.formId === 'F8283')).toBe(true);
+    expect(wave7F8283.requiredForms.some((f) => f.formId === 'SCH_A')).toBe(true);
+
+    const wave7F4952 = assessIntake({ hasForm4952InvestmentInterest: true });
+    expect(wave7F4952.supported).toBe(true);
+    expect(wave7F4952.requiredForms.some((f) => f.formId === 'F4952')).toBe(true);
+
+    const wave7F4547 = assessIntake({ hasForm4547TrumpAccount: true });
+    expect(wave7F4547.supported).toBe(true);
+    expect(wave7F4547.requiredForms.some((f) => f.formId === 'F4547')).toBe(true);
+
     const wave0Cases = [
-      [{ hasNoncashCharityOver500Form8283: true }, 'F8283'],
       [{ hasForm3800GeneralBusinessCredit: true }, 'F3800'],
     ] as const;
 

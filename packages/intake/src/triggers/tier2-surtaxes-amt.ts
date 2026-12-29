@@ -250,20 +250,45 @@ export function assessTier2SurtaxesAmtIntake(
     );
   }
 
-  // 3. Form 6251 Core AMT (ISO Form 3921 remains hard-stopped)
+  // 3. Form 6251 Core AMT & promoted Wave 7 Form 3921 / Form 8801
   if (signals.hasIsoExercise3921 === true) {
-    addBlockedForm(
+    addRequiredForm(
       'F3921',
-      'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Incentive Stock Option exercises (Form 3921) remain out of Tier 2 Core AMT scope.',
+      'Form 3921 Incentive Stock Option exercise/disposition feeds Form 6251 Lines 2i/2k, Schedule 1 Line 8k, and Form 8949.',
       getFormAuthority(taxYear, 'F3921')
+    );
+    addRequiredForm(
+      'F6251',
+      'Form 6251 evaluates ISO AMT spread (Line 2i) and prior-year AMT basis reversal (Line 2k).',
+      getFormAuthority(taxYear, 'F6251')
+    );
+    addDocument(
+      'FORM_3921',
+      true,
+      ['F3921', 'F6251', 'F8949'],
+      'Form 3921 Exercise of an Incentive Stock Option Under Section 422(b).',
+      getFormAuthority(taxYear, 'F3921')
+    );
+  }
+
+  if (signals.hasForm8801PriorYearAmtCredit === true) {
+    addRequiredForm(
+      'F8801',
+      'Form 8801 computes the Prior Year Minimum Tax Credit (IRC § 53) flowing to Schedule 3 Line 6b.',
+      getFormAuthority(taxYear, 'F8801')
+    );
+    addRequiredForm(
+      'SCH_3',
+      'Schedule 3 Line 6b carries the nonrefundable Minimum Tax Credit from Form 8801 Line 25.',
+      getFormAuthority(taxYear, 'SCH_3')
     );
   }
 
   const amtPhaseoutThresh = ruleset.amt.phaseoutThresholdByStatus[status].value;
   const f6251Required =
     signals.hasAmtPreferenceItems6251 === true ||
-    signals.hasPrivateActivityBondInterest === true;
+    signals.hasPrivateActivityBondInterest === true ||
+    signals.hasIsoExercise3921 === true;
   const f6251Optional =
     !f6251Required &&
     (signals.hasHighSaltItemizedDeductions === true ||
@@ -454,16 +479,15 @@ export function buildTier2SurtaxesAmtFormTriggers(
       authorityRef: ruleset.amt.phaseoutRateBps.authority,
     },
     {
-      triggerId: 'tier2_f3921_iso_hard_stop',
+      triggerId: 'tier2_f3921_iso_exercise',
       formId: 'F3921',
-      disposition: 'HARD_BLOCK',
-      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      disposition: 'REQUIRED',
       signalPredicates: [
         'hasIsoExercise3921 === true',
         'scopeTriggers.hasForm3921IsoExercise === true',
       ],
       reason:
-        'Form 3921 Incentive Stock Option exercises remain hard-stopped outside Tier 2 Core AMT scope.',
+        'Form 3921 Incentive Stock Option exercises and dispositions feed Form 6251 Lines 2i/2k, Schedule 1 Line 8k, and Form 8949.',
       authorityRef: getFormAuthority(taxYear, 'F3921'),
     },
     {
@@ -531,7 +555,16 @@ export function getTier2SurtaxesAmtMissingInputs(
   const f4868Auth = getFormAuthority(taxYear, 'F4868');
 
   if (scopeTriggers?.hasForm3921IsoExercise === true || signals?.hasIsoExercise3921 === true) {
-    blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
+    resolvedFormSet.add('F3921');
+    resolvedFormSet.add('F6251');
+  }
+  if (
+    scopeTriggers?.hasForm8801PriorYearAmtCredit === true ||
+    signals?.hasForm8801PriorYearAmtCredit === true ||
+    partialReturn.form8801 !== undefined
+  ) {
+    resolvedFormSet.add('F8801');
+    resolvedFormSet.add('SCH_3');
   }
 
   // 1. Form 8959 W-2 Medicare Boxes
@@ -837,7 +870,7 @@ export function getTier2SurtaxesAmtRuleFacts(
         rate28ThresholdDollars: rate28Thresh,
         saltAddBackSupported: true,
         preferentialLtcgQdivPreserved: true,
-        isoForm3921HardStopped: true,
+        isoForm3921HardStopped: false,
       },
       summary: `AMT exemption $${exemption.value.toLocaleString('en-US')} phases out at ${phaseoutRateBps / 100}% above $${phaseoutThresh.value.toLocaleString('en-US')} (zero at $${completePhaseout.toLocaleString('en-US')}); 26% up to $${rate28Thresh.toLocaleString('en-US')} / 28% above with Part III preferential LTCG/QDIV preservation.`,
       authorityRef: phaseoutThresh.authority,

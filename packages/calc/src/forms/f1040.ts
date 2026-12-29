@@ -9,14 +9,19 @@ import type {
   ComputedForm2441PartIIIDcap,
   ComputedForm2441Tier4,
   ComputedForm2555Tier3,
+  ComputedForm3921Tier7,
+  ComputedForm4547Tier7,
   ComputedForm4562Tier5,
   ComputedForm461Tier6,
   ComputedForm4797Tier5,
   ComputedForm4868Tier2,
+  ComputedForm4952Tier7,
   ComputedForm5329Tier4,
   ComputedForm6251Tier2,
+  ComputedForm8283Tier7,
   ComputedForm8582Tier2,
   ComputedForm8606Tier3,
+  ComputedForm8801Tier7,
   ComputedForm8829Tier5,
   ComputedForm8863Tier4,
   ComputedForm8880Tier4,
@@ -99,11 +104,15 @@ import {
   computeForm2555Line45ExclusionDollars,
   computeForm2555NiitMagiAddBackDollars,
 } from './f2555.js';
+import { computeForm4547Tier7 } from './f4547.js';
 import { computeForm461Tier6 } from './f461.js';
 import { computeForm4868Tier2 } from './f4868.js';
+import { computeForm4952Tier7 } from './f4952.js';
 import { computeForm5329Tier4 } from './f5329.js';
 import { computeForm6251Tier2 } from './f6251.js';
+import { computeForm8283Tier7 } from './f8283.js';
 import { computeForm8582Tier2 } from './f8582.js';
+import { computeForm8801Tier7 } from './f8801.js';
 import { computeForm8863Tier4 } from './f8863.js';
 import { computeForm8880Tier4 } from './f8880.js';
 import { computeForm8938Tier3 } from './f8938.js';
@@ -166,6 +175,7 @@ interface CalcWorkingState {
   form1099R?: Computed1099RSummaryTier1;
   socialSecurity?: ComputedSocialSecuritySummary;
   espp?: ComputedEsppSummaryTier1;
+  form3921?: ComputedForm3921Tier7;
   form8949?: ComputedForm8949Tier1;
   scheduleD?: ComputedScheduleDTier1;
   scheduleE?: ComputedScheduleETier2;
@@ -181,6 +191,9 @@ interface CalcWorkingState {
   form4797?: ComputedForm4797Tier5;
   scheduleK1?: ComputedScheduleK1Tier6;
   form461?: ComputedForm461Tier6;
+  form4952?: ComputedForm4952Tier7;
+  form8283?: ComputedForm8283Tier7;
+  form4547?: ComputedForm4547Tier7;
   traditionalIra?: ComputedTraditionalIraTier4;
   studentLoanInterest?: ComputedStudentLoanInterestTier4;
   netPassiveRentalAndRoyaltiesForNiitDollars: WholeDollars;
@@ -214,6 +227,7 @@ interface CalcWorkingState {
   form2441?: ComputedForm2441Tier4;
   form8863?: ComputedForm8863Tier4;
   form8880?: ComputedForm8880Tier4;
+  form8801?: ComputedForm8801Tier7;
   schedule8812?: ComputedSchedule8812Tier1;
   schedule2?: ComputedSchedule2Tier1;
   form5329?: ComputedForm5329Tier4;
@@ -398,6 +412,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
 
       const line7aDivOnly = pass1.line7aDivOnlyAgg;
       state.espp = pass1.espp;
+      state.form3921 = pass1.form3921;
       state.form8949 = pass1.form8949;
       state.scheduleD = pass1.initialScheduleD;
       state.line7aCapitalGainDistributions = pass1.line7aCapitalGainOrLossDollars;
@@ -409,6 +424,8 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       state.form4797 = pass1.form4797;
       state.form8889 = pass1.form8889;
       state.form2555 = pass1.form2555;
+      state.form8283 = computeForm8283Tier7(input, ruleset, record);
+      state.form4547 = computeForm4547Tier7(input, ruleset, record);
 
       const form8938 = computeForm8938Tier3({
         input,
@@ -962,6 +979,18 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         form2555ExcludedDollars
       );
 
+      const form4952 = computeForm4952Tier7({
+        input,
+        ruleset,
+        roundingMode,
+        scheduleD: schD,
+        ...(!schD.isAttached
+          ? { line7aDivOnlyDistributionsDollars: state.line7aCapitalGainDistributions }
+          : {}),
+        record,
+      });
+      state.form4952 = form4952;
+
       const pass3 = computePass3DeductionsTier1({
         input,
         ruleset,
@@ -969,6 +998,10 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         magiDollars: magiWithForm2555AddBack,
         scheduleC: schC,
         ...(state.form8829?.isAttached ? { form8829: state.form8829 } : {}),
+        ...(form4952.isAttached ? { form4952 } : {}),
+        ...(state.form8283 !== undefined && state.form8283.gifts.length > 0
+          ? { form8283: state.form8283 }
+          : {}),
         form2555ExcludedDollars,
         gamblingWinningsLine8bDollars: state.schedule1?.line8bGamblingIncomeDollars ?? ZERO_DOLLARS,
         earnedIncomeDollars: dependentEarnedIncome,
@@ -1064,6 +1097,16 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const hasPreferentialIncome =
         state.line15TaxableIncome > 0 &&
         (state.line3aQualifiedDividends > 0 || qdcgtwCapGainDollars > 0);
+      const hasForm4952Line4gElection = Boolean(
+        state.form4952?.isAttached &&
+          state.form4952.line4gElectedQualifiedDividendsAndLtcgDollars > 0
+      );
+      const f4952Line4gDollars = hasForm4952Line4gElection
+        ? state.form4952!.line4gElectedQualifiedDividendsAndLtcgDollars
+        : undefined;
+      const f4952Line4eDollars = hasForm4952Line4gElection
+        ? state.form4952!.line4eNetLongTermCapitalGainDollars
+        : undefined;
 
       if (
         state.form2555!.isAttached &&
@@ -1077,11 +1120,22 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           ruleset,
           qualifiedDividendsDollars: state.line3aQualifiedDividends,
           capitalGainDistributionsDollars: qdcgtwCapGainDollars,
-          scheduleDLine15Dollars: schD.isAttached ? schD.netLongTermGainOrLossDollars : undefined,
-          scheduleDLine16Dollars: schD.isAttached ? schD.combinedNetGainOrLossDollars : undefined,
+          scheduleDLine15Dollars: schD.isAttached
+            ? schD.netLongTermGainOrLossDollars
+            : hasForm4952Line4gElection
+              ? state.line7aCapitalGainDistributions
+              : undefined,
+          scheduleDLine16Dollars: schD.isAttached
+            ? schD.combinedNetGainOrLossDollars
+            : hasForm4952Line4gElection
+              ? state.line7aCapitalGainDistributions
+              : undefined,
           scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : undefined,
           scheduleDLine19Dollars: schD.isAttached ? schD.unrecapturedSec1250GainDollars : undefined,
-          requiresScheduleDTaxWorksheet: schD.requiresScheduleDTaxWorksheet,
+          ...(f4952Line4gDollars !== undefined ? { form4952Line4gDollars: f4952Line4gDollars } : {}),
+          ...(f4952Line4eDollars !== undefined ? { form4952Line4eDollars: f4952Line4eDollars } : {}),
+          requiresScheduleDTaxWorksheet:
+            schD.requiresScheduleDTaxWorksheet || hasForm4952Line4gElection,
           record,
         });
         state.taxComputationMethod = 'FEITW';
@@ -1096,14 +1150,25 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             authorityRef: withAuthorityLine(feitw.authorityRef, 'Form 1040 Line 16'),
           })
         );
-      } else if (state.line15TaxableIncome > 0 && schD.requiresScheduleDTaxWorksheet) {
+      } else if (
+        state.line15TaxableIncome > 0 &&
+        (schD.requiresScheduleDTaxWorksheet || hasForm4952Line4gElection)
+      ) {
         const ws = computeScheduleDTaxWorksheet({
           taxableIncomeDollars: state.line15TaxableIncome,
           qualifiedDividendsDollars: state.line3aQualifiedDividends,
-          scheduleDLine15Dollars: schD.netLongTermGainOrLossDollars,
-          scheduleDLine16Dollars: schD.combinedNetGainOrLossDollars,
-          scheduleDLine18Dollars: schD.collectibles28PctGainDollars,
-          scheduleDLine19Dollars: schD.unrecapturedSec1250GainDollars,
+          scheduleDLine15Dollars: schD.isAttached
+            ? schD.netLongTermGainOrLossDollars
+            : state.line7aCapitalGainDistributions,
+          scheduleDLine16Dollars: schD.isAttached
+            ? schD.combinedNetGainOrLossDollars
+            : state.line7aCapitalGainDistributions,
+          scheduleDLine18Dollars: schD.isAttached ? schD.collectibles28PctGainDollars : ZERO_DOLLARS,
+          scheduleDLine19Dollars: schD.isAttached
+            ? schD.unrecapturedSec1250GainDollars
+            : ZERO_DOLLARS,
+          ...(f4952Line4gDollars !== undefined ? { form4952Line4gDollars: f4952Line4gDollars } : {}),
+          ...(f4952Line4eDollars !== undefined ? { form4952Line4eDollars: f4952Line4eDollars } : {}),
           filingStatus,
           ruleset,
         });
@@ -1361,11 +1426,28 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       });
       state.form8880 = form8880;
 
+      const taxLimitBefore8801Dollars = maxDollars(
+        ZERO_DOLLARS,
+        subDollars(taxLimitBeforeSaversDollars, form8880.allowableCreditLine12Dollars)
+      );
+      const form8801 = computeForm8801Tier7({
+        input,
+        ruleset,
+        form6251,
+        line22RegularTaxReducedByOtherCreditsDollars: maxDollars(
+          ZERO_DOLLARS,
+          subDollars(taxLimitBefore8801Dollars, form6251.amtTaxLine11Dollars)
+        ),
+        record,
+      });
+      state.form8801 = form8801;
+
       state.line20Schedule3NonrefundableCredits = addDollars(
         form1116.schedule3Line1ForeignTaxCreditDollars,
         form2441.allowableCreditLine11Dollars,
         form8863.nonrefundableCreditLine19Dollars,
-        form8880.allowableCreditLine12Dollars
+        form8880.allowableCreditLine12Dollars,
+        form8801.allowableCreditLine25Dollars
       );
 
       const regularTaxAfterSch3CreditsDollars = maxDollars(
@@ -1425,6 +1507,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         scheduleE: state.scheduleE!,
         form8582: state.form8582!,
         scheduleA: state.scheduleA!,
+        ...(state.form4952?.isAttached ? { form4952: state.form4952 } : {}),
         netPassiveRentalAndRoyaltiesDollars: state.netPassiveRentalAndRoyaltiesForNiitDollars,
         form2555ExcludedDollars: computeForm2555NiitMagiAddBackDollars(form2555),
         form4797NiitAdjustmentDollars: state.form4797!.niitForm8960AdjustmentDollars,
@@ -1594,6 +1677,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const line2ChildDependentCareCreditDollars = state.form2441!.allowableCreditLine11Dollars;
       const line3EducationCreditsDollars = state.form8863!.nonrefundableCreditLine19Dollars;
       const line4SaversCreditDollars = state.form8880!.allowableCreditLine12Dollars;
+      const line6bMinimumTaxCreditDollars = state.form8801!.allowableCreditLine25Dollars;
       const line8TotalNonrefundableCreditsDollars = state.line20Schedule3NonrefundableCredits;
       const line9NetPremiumTaxCreditDollars = state.form8962!.netPremiumTaxCreditLine26Dollars;
       const line15TotalOtherPaymentsDollars = addDollars(
@@ -1612,6 +1696,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           : {}),
         ...(line3EducationCreditsDollars > 0 ? { line3EducationCreditsDollars } : {}),
         ...(line4SaversCreditDollars > 0 ? { line4SaversCreditDollars } : {}),
+        ...(line6bMinimumTaxCreditDollars > 0 ? { line6bMinimumTaxCreditDollars } : {}),
         line8TotalNonrefundableCreditsDollars,
         ...(line9NetPremiumTaxCreditDollars > 0 ? { line9NetPremiumTaxCreditDollars } : {}),
         line15TotalOtherPaymentsDollars,
@@ -2044,6 +2129,11 @@ export function calculateReturn(
   const form4797 = s.form4797!;
   const scheduleK1 = s.scheduleK1;
   const form461 = s.form461;
+  const form3921 = s.form3921;
+  const form8801 = s.form8801;
+  const form4952 = s.form4952;
+  const form8283 = s.form8283;
+  const form4547 = s.form4547;
 
   const forms = Object.freeze({
     f1040,
@@ -2088,6 +2178,11 @@ export function calculateReturn(
     ...(form4797.isAttached ? { form4797 } : {}),
     ...(scheduleK1?.isAttached ? { scheduleK1 } : {}),
     ...(form461?.isAttached ? { form461 } : {}),
+    ...(form3921?.isAttached ? { form3921 } : {}),
+    ...(form8801?.isAttached ? { form8801 } : {}),
+    ...(form4952?.isAttached ? { form4952 } : {}),
+    ...(form8283?.isAttached ? { form8283 } : {}),
+    ...(form4547?.isAttached ? { form4547 } : {}),
   });
 
   const attachedFormsList: FormId[] = ['F1040'];
@@ -2126,6 +2221,21 @@ export function calculateReturn(
   }
   if (form461?.isAttached) {
     attachedFormsList.push('F461');
+  }
+  if (form3921?.isAttached) {
+    attachedFormsList.push('F3921');
+  }
+  if (form8801?.isAttached) {
+    attachedFormsList.push('F8801');
+  }
+  if (form4952?.isAttached) {
+    attachedFormsList.push('F4952');
+  }
+  if (form8283?.isAttached) {
+    attachedFormsList.push('F8283');
+  }
+  if (form4547?.isAttached) {
+    attachedFormsList.push('F4547');
   }
   if (scheduleSE.isAttached) {
     attachedFormsList.push('SCH_SE');

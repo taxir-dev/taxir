@@ -771,6 +771,8 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasForm8829HomeOffice',
       'hasForm4797BusinessPropertySale',
       'hasScheduleK1',
+      'hasForm3921IsoExercise',
+      'hasForm8801PriorYearAmtCredit',
     ] as const;
 
     for (const flag of promotedTier1And2Flags) {
@@ -779,8 +781,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
 
     const tier3To4Flags = [
-      'hasForm3921IsoExercise',
-      'hasForm8801PriorYearAmtCredit',
       'hasForm8833TreatyPosition',
       'hasScheduleFOrH',
     ] as const;
@@ -856,26 +856,8 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
   });
 
-  it('enforces closed-world Form 4952 (F4952) hard-block whenever the Form 4952 filing exception is unmet', () => {
-    // (a) Strictly exempt: $3,000 investment interest < $5,000 taxable interest, no other inv expenses, no PAB
-    const exempt = lintReturn(
-      makeCleanReturn({
-        income: {
-          w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
-          interest1099: [{ payer_ref: payerRef('int_1'), box1InterestIncomeCents: cents(500_000) }],
-          dividends1099: [],
-        },
-        deductions: {
-          method: 'ITEMIZED',
-          itemized: { investmentInterestCents: cents(300_000) },
-        },
-      })
-    );
-    expect(exempt.hardBlocked).toBe(false);
-    expect(exempt.passed).toBe(true);
-
-    // (b) Exact equality ($5,000 === $5,000) conservatively hard-blocks F4952 per Form 4952 p. 2 ("more than")
-    const tie = lintReturn(
+  it('allows Form 4952 (F4952) investment interest cases without hard-blocking after Wave 7 promotion', () => {
+    const cases = [
       makeCleanReturn({
         income: {
           w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
@@ -886,15 +868,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           method: 'ITEMIZED',
           itemized: { investmentInterestCents: cents(500_000) },
         },
-      })
-    );
-    expect(tie.hardBlocked).toBe(true);
-    expect(tie.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
-    const tieFinding = tie.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
-    expect(tieFinding?.blockedFormIds).toContain('F4952');
-
-    // (c) $12,000 investment interest > $3,000 basic NII ($2k interest + $5k ord - $4k qual div) -> F4952 hard-block
-    const excessWithQualDiv = lintReturn(
+      }),
       makeCleanReturn({
         income: {
           w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
@@ -911,16 +885,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           method: 'ITEMIZED',
           itemized: { investmentInterestCents: cents(1_200_000) },
         },
-      })
-    );
-    expect(excessWithQualDiv.hardBlocked).toBe(true);
-    expect(
-      excessWithQualDiv.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')
-        ?.blockedFormIds
-    ).toContain('F4952');
-
-    // (d) $3,000 < $5,000 BUT other allocable investment expenses > $0 -> F4952 hard-block
-    const otherExpenses = lintReturn(
+      }),
       makeCleanReturn({
         income: {
           w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
@@ -932,15 +897,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           itemized: { investmentInterestCents: cents(300_000) },
         },
         niit: { investmentExpensesAllocableToNiiCents: cents(10_000) },
-      })
-    );
-    expect(otherExpenses.hardBlocked).toBe(true);
-    expect(
-      otherExpenses.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds
-    ).toContain('F4952');
-
-    // (e) $3,000 < $5,000 BUT specified PAB interest > $0 -> AMT Form 4952 hard-block
-    const pabInterest = lintReturn(
+      }),
       makeCleanReturn({
         income: {
           w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(10_000_000) }],
@@ -958,15 +915,17 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
           method: 'ITEMIZED',
           itemized: { investmentInterestCents: cents(300_000) },
         },
-      })
-    );
-    expect(pabInterest.hardBlocked).toBe(true);
-    expect(
-      pabInterest.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM')?.blockedFormIds
-    ).toContain('F4952');
+      }),
+    ];
+
+    for (const sample of cases) {
+      const report = lintReturn(sample);
+      expect(report.hardBlocked).toBe(false);
+      expect(report.blockedCodes).not.toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    }
   });
 
-  it('allows 8 promoted Wave 3 scopeTriggers and hard-blocks remaining 4 Wave 0 triggers plus ssa1099 lump-sum elections', () => {
+  it('allows promoted Wave 3 and Wave 7 scopeTriggers and hard-blocks remaining tail triggers plus ssa1099 lump-sum elections', () => {
     const promotedWave3Triggers = [
       'hasStudentLoanInterest1098E',
       'hasUnemployment1099G',
@@ -976,6 +935,7 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
       'hasGamblingW2G',
       'hasOtherIncomeSch1Line8z',
       'claimsSaversCredit8880',
+      'hasNoncashCharityOver500Form8283',
     ] as const;
 
     for (const key of promotedWave3Triggers) {
@@ -990,7 +950,6 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     }
 
     const remainingWave0Triggers = [
-      'hasNoncashCharityOver500Form8283',
       'hasForm3800GeneralBusinessCredit',
       'hasSocialSecurityLumpSumElection',
     ] as const;

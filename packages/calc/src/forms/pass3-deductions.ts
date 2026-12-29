@@ -1,4 +1,6 @@
 import type {
+  ComputedForm4952Tier7,
+  ComputedForm8283Tier7,
   ComputedForm8829Tier5,
   ComputedPass3DeductionsTier1,
   ComputedScheduleATier1,
@@ -45,6 +47,8 @@ export interface Pass3DeductionsTier1Params {
   readonly magiDollars: WholeDollars;
   readonly scheduleC?: ComputedScheduleCTier1;
   readonly form8829?: ComputedForm8829Tier5;
+  readonly form4952?: ComputedForm4952Tier7;
+  readonly form8283?: ComputedForm8283Tier7;
   readonly form2555ExcludedDollars?: WholeDollars;
   readonly gamblingWinningsLine8bDollars?: WholeDollars;
   readonly earnedIncomeDollars?: WholeDollars;
@@ -134,6 +138,8 @@ export function computePass3DeductionsTier1(
     magiDollars,
     scheduleC,
     form8829,
+    form4952,
+    form8283,
     form2555ExcludedDollars = ZERO_DOLLARS,
     gamblingWinningsLine8bDollars = ZERO_DOLLARS,
     earnedIncomeDollars,
@@ -223,7 +229,9 @@ export function computePass3DeductionsTier1(
       undefined,
       roundingMode,
       gamblingWinningsLine8bDollars,
-      homeOfficeOffsets
+      homeOfficeOffsets,
+      form4952,
+      form8283
     );
 
     const standardTotal = addDollars(standardDeductionDollars, nonItemizerCharitableIfStandard);
@@ -299,7 +307,9 @@ export function computePass3DeductionsTier1(
       record,
       roundingMode,
       gamblingWinningsLine8bDollars,
-      homeOfficeOffsets
+      homeOfficeOffsets,
+      form4952,
+      form8283
     );
 
     const line12eAuthority =

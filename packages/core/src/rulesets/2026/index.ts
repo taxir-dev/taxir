@@ -38,6 +38,7 @@ import {
   SCHEDULE_1A_PARTS_2_TO_4_2026,
   SCHEDULE_1_COMMON_2026,
   SOCIAL_SECURITY_2026,
+  WAVE7_POLISH_2026,
 } from './tier4.js';
 
 export const RULESET_2026: TaxYearRuleset = {
@@ -61,6 +62,7 @@ export const RULESET_2026: TaxYearRuleset = {
   additionalTaxes5329: ADDITIONAL_TAXES_5329_2026,
   depreciation4562: DEPRECIATION_4562_2026,
   passThroughLoss: PASS_THROUGH_LOSS_2026,
+  wave7Polish: WAVE7_POLISH_2026,
   selfEmployment: SELF_EMPLOYMENT_2026,
   qbi: QBI_2026,
   childTaxCredit: CHILD_TAX_CREDIT_2026,
