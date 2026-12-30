@@ -17,7 +17,7 @@ describe('Waves 1-7 critical-boundary mutation audit', () => {
       `[mutation-audit-waves1to7] killed=${report.killedMutants}/${report.totalMutants} (${report.killScorePct.toFixed(1)}%), survived=[${report.survivedIds.join(', ')}], durationMs=${report.durationMs}`
     );
 
-    expect(report.totalMutants).toBe(70);
+    expect(report.totalMutants).toBe(72);
     expect(report.killedMutants + report.survivedMutants).toBe(report.totalMutants);
     expect(report.killScore).toBeGreaterThanOrEqual(0.95);
     expect(report.durationMs).toBeLessThan(8_000);

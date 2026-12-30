@@ -376,6 +376,13 @@ describe('assessIntake Tier 0 discovery and scope gates', () => {
 
     const wave0Cases = [
       [{ hasForm3800GeneralBusinessCredit: true }, 'F3800'],
+      [{ hasForm6781Sec1256Contracts: true }, 'F6781'],
+      [{ hasForm6252InstallmentSale: true }, 'F6252'],
+      [{ hasPriorYearNolCarryover: true }, 'SCH_1'],
+      [{ hasForm8839AdoptionCredit: true }, 'F8839'],
+      [{ hasForm2210UnderpaymentPenalty: true }, 'F2210'],
+      [{ hasOtherUnsupportedTaxFormOrCredit: true }, 'F1040'],
+      [{ hasScheduleK1UnsupportedOtherCodes: true }, 'SCH_K1'],
     ] as const;
 
     for (const [signals, expectedFormId] of wave0Cases) {

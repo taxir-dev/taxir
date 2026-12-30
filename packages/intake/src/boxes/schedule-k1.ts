@@ -402,6 +402,19 @@ export function getScheduleK1BoxCatalog(
       ],
       authorityRef: getFormAuthority(taxYear, 'F8865'),
     },
+    {
+      id: 'k1_has_unsupported_other_codes',
+      docType: 'SCHEDULE_K1',
+      boxRef: 'Boxes 13 / 15 / 17 / 20 Other Codes',
+      label: 'Narrow exotic flag for unsupported Schedule K-1 Box 13/15/17/20 other codes',
+      pointerPattern: '/income/scheduleK1/{i}/hasUnsupportedK1OtherCodesInd',
+      unit: 'boolean',
+      required: false,
+      targetForms: ['SCH_K1'],
+      targetFormLines: ['Schedule K-1 Boxes 13, 15, 17, 20'],
+      guardrails: [exoticGuardrail],
+      authorityRef: k1Auth,
+    },
   ];
 }
 

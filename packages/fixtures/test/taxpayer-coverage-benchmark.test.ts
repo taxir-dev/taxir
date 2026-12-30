@@ -73,6 +73,8 @@ describe('IRS-calibrated synthetic taxpayer coverage benchmark (TY 2026)', () =>
     // Empirical true coverage should sit cleanly within the calibrated calc-scope range
     expect(report.trueCalcCoveredPct).toBeGreaterThanOrEqual(84);
     expect(report.trueCalcCoveredPct).toBeLessThanOrEqual(94);
-    expect(report.lintUnblockedPct).toBeGreaterThan(report.trueCalcCoveredPct);
+    expect(report.silentTailExcludedCount).toBe(0);
+    expect(report.lintUnblockedCount).toBe(report.trueCalcCoveredCount);
+    expect(report.lintUnblockedPct).toBe(report.trueCalcCoveredPct);
   }, 30_000);
 });

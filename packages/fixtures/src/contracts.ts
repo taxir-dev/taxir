@@ -56,6 +56,13 @@ export interface IntakeSignalsInput {
   readonly hasScheduleK1ExoticEdgeCase?: boolean;
   readonly hasIsoExercise3921?: boolean;
   readonly hasForm3800GeneralBusinessCredit?: boolean;
+  readonly hasForm6781Sec1256Contracts?: boolean;
+  readonly hasForm6252InstallmentSale?: boolean;
+  readonly hasPriorYearNolCarryover?: boolean;
+  readonly hasForm8839AdoptionCredit?: boolean;
+  readonly hasForm2210UnderpaymentPenalty?: boolean;
+  readonly hasOtherUnsupportedTaxFormOrCredit?: boolean;
+  readonly hasScheduleK1UnsupportedOtherCodes?: boolean;
   readonly hasPficExposure?: boolean;
   readonly electsForm8814?: boolean;
   readonly claimsVehicleLoanInterest?: boolean;

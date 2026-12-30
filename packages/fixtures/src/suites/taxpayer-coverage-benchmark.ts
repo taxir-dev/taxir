@@ -466,9 +466,22 @@ function generateHousehold(
       usesWaves.add('W4');
     }
     if (rng.chance(0.005)) scopeTriggers.hasScheduleFOrH = true;
-    if (rng.chance(0.008)) silentTailReasons.push('FORM_6252_INSTALLMENT');
-    if (rng.chance(0.006)) silentTailReasons.push('FORM_6781_SEC1256');
-    if (rng.chance(0.016)) silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+    if (rng.chance(0.008)) {
+      silentTailReasons.push('FORM_6252_INSTALLMENT');
+      scopeTriggers.hasForm6252InstallmentSale = true;
+    }
+    if (rng.chance(0.006)) {
+      silentTailReasons.push('FORM_6781_SEC1256');
+      scopeTriggers.hasForm6781Sec1256Contracts = true;
+    }
+    if (rng.chance(0.016)) {
+      silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+      if (index % 2 === 0) {
+        scopeTriggers.hasForm2210UnderpaymentPenalty = true;
+      } else {
+        scopeTriggers.hasOtherUnsupportedTaxFormOrCredit = true;
+      }
+    }
     if (rng.chance(0.02)) {
       form5329 = {
         partIXMissedRmd: {
@@ -693,10 +706,26 @@ function generateHousehold(
     if (rng.chance(0.008)) scopeTriggers.hasForm3800GeneralBusinessCredit = true;
     if (rng.chance(0.004)) scopeTriggers.electsForm8814 = true;
     // Silent tail markers
-    if (rng.chance(0.02)) silentTailReasons.push('FORM_6781_SEC1256');
-    if (rng.chance(0.01)) silentTailReasons.push('FORM_6252_INSTALLMENT');
-    if (rng.chance(0.006)) silentTailReasons.push('FORM_8839_ADOPTION');
-    if (rng.chance(0.015)) silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+    if (rng.chance(0.02)) {
+      silentTailReasons.push('FORM_6781_SEC1256');
+      scopeTriggers.hasForm6781Sec1256Contracts = true;
+    }
+    if (rng.chance(0.01)) {
+      silentTailReasons.push('FORM_6252_INSTALLMENT');
+      scopeTriggers.hasForm6252InstallmentSale = true;
+    }
+    if (rng.chance(0.006)) {
+      silentTailReasons.push('FORM_8839_ADOPTION');
+      scopeTriggers.hasForm8839AdoptionCredit = true;
+    }
+    if (rng.chance(0.015)) {
+      silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+      if (index % 2 === 0) {
+        scopeTriggers.hasForm2210UnderpaymentPenalty = true;
+      } else {
+        scopeTriggers.hasOtherUnsupportedTaxFormOrCredit = true;
+      }
+    }
   } else if (cohort === 'MIDDLE_INCOME_W2_FAMILY') {
     filingStatus = rng.chance(0.52) ? 'MFJ' : rng.chance(0.75) ? 'SINGLE' : 'HOH';
     taxpayerAgeBand = rng.chance(0.84) ? '24_to_54' : '55_to_64';
@@ -881,9 +910,22 @@ function generateHousehold(
     }
     if (rng.chance(0.003)) scopeTriggers.hasForm3800GeneralBusinessCredit = true;
     if (rng.chance(0.001)) scopeTriggers.hasScheduleFOrH = true;
-    if (rng.chance(0.009)) silentTailReasons.push('NOL_CARRYOVER');
-    if (rng.chance(0.004)) silentTailReasons.push('FORM_8839_ADOPTION');
-    if (rng.chance(0.016)) silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+    if (rng.chance(0.009)) {
+      silentTailReasons.push('NOL_CARRYOVER');
+      scopeTriggers.hasPriorYearNolCarryover = true;
+    }
+    if (rng.chance(0.004)) {
+      silentTailReasons.push('FORM_8839_ADOPTION');
+      scopeTriggers.hasForm8839AdoptionCredit = true;
+    }
+    if (rng.chance(0.016)) {
+      silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+      if (index % 2 === 0) {
+        scopeTriggers.hasForm2210UnderpaymentPenalty = true;
+      } else {
+        scopeTriggers.hasOtherUnsupportedTaxFormOrCredit = true;
+      }
+    }
   } else if (cohort === 'LOWER_INCOME_WORKER') {
     filingStatus = rng.chance(0.6) ? 'SINGLE' : rng.chance(0.7) ? 'HOH' : 'MFJ';
     if (filingStatus === 'MFJ') spouseAgeBand = '24_to_54';
@@ -1005,8 +1047,18 @@ function generateHousehold(
       taxpayerAgeBand = 'under_19';
       interest1099.push({ payer_ref: payerRef(`kt_${tag}`), box1InterestIncomeCents: cents(450_000) });
     }
-    if (rng.chance(0.01)) silentTailReasons.push('NOL_CARRYOVER');
-    if (rng.chance(0.014)) silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+    if (rng.chance(0.01)) {
+      silentTailReasons.push('NOL_CARRYOVER');
+      scopeTriggers.hasPriorYearNolCarryover = true;
+    }
+    if (rng.chance(0.014)) {
+      silentTailReasons.push('FORM_2210_OR_MISC_TAIL');
+      if (index % 2 === 0) {
+        scopeTriggers.hasForm2210UnderpaymentPenalty = true;
+      } else {
+        scopeTriggers.hasOtherUnsupportedTaxFormOrCredit = true;
+      }
+    }
   } else {
     // PASS_THROUGH_FARM_COMPLEX_BUS (6.2%)
     filingStatus = rng.chance(0.64) ? 'MFJ' : rng.chance(0.88) ? 'SINGLE' : 'HOH';
@@ -1030,7 +1082,16 @@ function generateHousehold(
       });
       formTags.add('SCH_K1');
       usesWaves.add('W6');
-      if (rng.chance(0.025)) silentTailReasons.push('COMPLEX_K1_OTHER_CODES');
+      if (rng.chance(0.025)) {
+        silentTailReasons.push('COMPLEX_K1_OTHER_CODES');
+        const lastK1 = scheduleK1[scheduleK1.length - 1];
+        if (lastK1 !== undefined) {
+          scheduleK1[scheduleK1.length - 1] = {
+            ...lastK1,
+            hasUnsupportedK1OtherCodesInd: true,
+          };
+        }
+      }
     }
     if (rng.chance(0.45)) {
       const bRef = bizRef(`bz_${tag}`);
@@ -1124,9 +1185,18 @@ function generateHousehold(
     }
     if (rng.chance(0.18)) scopeTriggers.hasScheduleFOrH = true;
     if (rng.chance(0.04)) scopeTriggers.hasForm3800GeneralBusinessCredit = true;
-    if (rng.chance(0.035)) silentTailReasons.push('FORM_6252_INSTALLMENT');
-    if (rng.chance(0.02)) silentTailReasons.push('FORM_6781_SEC1256');
-    if (rng.chance(0.04)) silentTailReasons.push('NOL_CARRYOVER');
+    if (rng.chance(0.035)) {
+      silentTailReasons.push('FORM_6252_INSTALLMENT');
+      scopeTriggers.hasForm6252InstallmentSale = true;
+    }
+    if (rng.chance(0.02)) {
+      silentTailReasons.push('FORM_6781_SEC1256');
+      scopeTriggers.hasForm6781Sec1256Contracts = true;
+    }
+    if (rng.chance(0.04)) {
+      silentTailReasons.push('NOL_CARRYOVER');
+      scopeTriggers.hasPriorYearNolCarryover = true;
+    }
   }
 
   const raw: TaxIRReturnInputRaw = {
@@ -1244,6 +1314,15 @@ function toIntakeSignals(input: TaxIRReturnInput): IntakeSignals {
     hasForeignPooledFundPfic: input.scopeTriggers?.ownsForeignPooledFundPfic === true,
     ownsForeignCorporationOrPartnership: input.scopeTriggers?.ownsForeignCorp10PctPlus === true,
     hasForm3800GeneralBusinessCredit: input.scopeTriggers?.hasForm3800GeneralBusinessCredit === true,
+    hasForm6781Sec1256Contracts: input.scopeTriggers?.hasForm6781Sec1256Contracts === true,
+    hasForm6252InstallmentSale: input.scopeTriggers?.hasForm6252InstallmentSale === true,
+    hasPriorYearNolCarryover: input.scopeTriggers?.hasPriorYearNolCarryover === true,
+    hasForm8839AdoptionCredit: input.scopeTriggers?.hasForm8839AdoptionCredit === true,
+    hasForm2210UnderpaymentPenalty: input.scopeTriggers?.hasForm2210UnderpaymentPenalty === true,
+    hasOtherUnsupportedTaxFormOrCredit: input.scopeTriggers?.hasOtherUnsupportedTaxFormOrCredit === true,
+    hasScheduleK1UnsupportedOtherCodes: input.income.scheduleK1.some(
+      (k) => k.hasUnsupportedK1OtherCodesInd === true
+    ),
     hasForm4137UnreportedTips: input.scopeTriggers?.hasForm4137UnreportedTips === true,
     hasSchedule1APossessionExclusion: input.scopeTriggers?.hasSchedule1APossessionExclusion === true,
     hasPriorEitcDisallowanceForm8862: input.scopeTriggers?.hasPriorEitcDisallowanceForm8862 === true,
@@ -1360,7 +1439,10 @@ export function runTaxpayerCoverageBenchmark(
 
       if (globalIdx % runIntakeEveryNth === 0) {
         try {
-          assessIntake(toIntakeSignals(input), taxYear);
+          const intake = assessIntake(toIntakeSignals(input), taxYear);
+          if (gen.silentTailReasons.length > 0 && intake.supported) {
+            intakeCrashCount += 1;
+          }
         } catch {
           intakeCrashCount += 1;
         }

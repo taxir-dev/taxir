@@ -904,6 +904,31 @@ export async function runWaves1To7MutationAudit(
     rulesetMut('RS-09', 2025, 'Erroneously enable TY25 ACA 400% FPL cliff', (rs) => { rs.acaPtc8962.enforce400FplCliff.value = true; }, (rs) => JSON.stringify(computeForm8962Tier4({ input: c.aca25, ruleset: rs, agiDollars: wholeDollars(70_000), line2aTaxExemptInterestDollars: ZERO_DOLLARS, untaxedSocialSecurityDollars: ZERO_DOLLARS, form2555ExcludedDollars: ZERO_DOLLARS })), baseAca25),
     rulesetMut('RS-10', 2026, 'Mutate TY26 Form 461 Single EBL limit (+10,000)', (rs) => { rs.passThroughLoss.excessBusinessLossLimitByStatus.SINGLE.value = wholeDollars(266_000); }, (rs) => JSON.stringify(computeForm461Tier6({ ...f461Args, ruleset: rs })), base461),
     rulesetMut('RS-11', 2026, 'Mutate TY26 Form 4547 annual contribution limit ($5k -> $4k)', (rs) => { rs.wave7Polish.trumpAccount4547.annualContributionLimitDollars.value = wholeDollars(4_000); }, (rs) => JSON.stringify(computeForm4547Tier7(c.f4547Case, rs)), base4547),
+
+    // --- Silent-Tail Scope-Gate Hard-Block Mutants (2 mutants) ---
+    lintMut(
+      'ST-01',
+      'WAVE6_PASSTHROUGH_CALC_LINT',
+      'scope-gate.js',
+      'Disable K-1 hasUnsupportedK1OtherCodesInd hard-block check',
+      'if (k1.hasUnsupportedK1OtherCodesInd === true) {',
+      'if (k1.hasUnsupportedK1OtherCodesInd === false) {',
+      (m) => codesOf(m.evaluateScopeGates!(parse({ taxYear: 2026, header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' }, income: { scheduleK1: [{ k1_ref: k1Ref('k1_st'), entityType: 'PARTNERSHIP_1065', hasUnsupportedK1OtherCodesInd: true }] } }) as never) as readonly { code: string }[]),
+      JSON.stringify(['ERR_UNSUPPORTED_COMPLEX_FORM'])
+    ),
+    lintMut(
+      'ST-02',
+      'WAVE7_POLISH_CALC_LINT',
+      'scope-gate.js',
+      'Invert COMPLEX_SCOPE_TRIGGER_MAPPINGS boolean check',
+      'if (triggers[mapping.key] === true) {',
+      'if (triggers[mapping.key] === false) {',
+      (m) => {
+        const res = m.evaluateScopeGates!(parse({ taxYear: 2026, header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' }, scopeTriggers: { hasForm6781Sec1256Contracts: true } }) as never) as readonly { code: string; pointers: readonly string[]; blockedFormIds: readonly string[] }[];
+        return JSON.stringify(res.map((f) => ({ code: f.code, pointers: f.pointers, blockedFormIds: f.blockedFormIds })));
+      },
+      JSON.stringify([{ code: 'ERR_UNSUPPORTED_COMPLEX_FORM', pointers: ['/scopeTriggers/hasForm6781Sec1256Contracts'], blockedFormIds: ['F6781'] }])
+    ),
   ];
 
   const results: Waves1To7MutantExecutionResult[] = [];

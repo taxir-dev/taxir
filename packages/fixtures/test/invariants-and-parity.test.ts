@@ -478,10 +478,17 @@ function referenceTier0LintReturn(
       (k) =>
         k.hasSec754ElectionInd ||
         k.hasComplexForm6198AtRiskInd ||
-        k.hasScheduleK3GiltiOrSubpartFInd
+        k.hasScheduleK3GiltiOrSubpartFInd ||
+        k.hasUnsupportedK1OtherCodesInd
     ) ||
     triggers?.hasForm8833TreatyPosition ||
-    triggers?.hasForm3800GeneralBusinessCredit
+    triggers?.hasForm3800GeneralBusinessCredit ||
+    triggers?.hasForm6781Sec1256Contracts ||
+    triggers?.hasForm6252InstallmentSale ||
+    triggers?.hasPriorYearNolCarryover ||
+    triggers?.hasForm8839AdoptionCredit ||
+    triggers?.hasForm2210UnderpaymentPenalty ||
+    triggers?.hasOtherUnsupportedTaxFormOrCredit
   ) {
     pushHardStop('ERR_UNSUPPORTED_COMPLEX_FORM', 'Complex form out of Tier 1 scope', [
       '/scopeTriggers',
@@ -566,11 +573,29 @@ function referenceAssessIntake(
   if (signals.hasScheduleK1OrForeignEntity) {
     blocked.push({ formId: 'F5471', lintCode: 'ERR_INTL_ENTITY_OR_GIFT' });
   }
-  if (signals.hasScheduleK1ExoticEdgeCase) {
+  if (signals.hasScheduleK1ExoticEdgeCase || signals.hasScheduleK1UnsupportedOtherCodes) {
     blocked.push({ formId: 'SCH_K1', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
   }
   if (signals.hasForm3800GeneralBusinessCredit) {
     blocked.push({ formId: 'F3800', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasForm6781Sec1256Contracts) {
+    blocked.push({ formId: 'F6781', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasForm6252InstallmentSale) {
+    blocked.push({ formId: 'F6252', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasPriorYearNolCarryover) {
+    blocked.push({ formId: 'SCH_1', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasForm8839AdoptionCredit) {
+    blocked.push({ formId: 'F8839', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasForm2210UnderpaymentPenalty) {
+    blocked.push({ formId: 'F2210', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
+  }
+  if (signals.hasOtherUnsupportedTaxFormOrCredit) {
+    blocked.push({ formId: 'F1040', lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM' });
   }
   if (signals.kiddieTaxApplies || signals.electsForm8814) {
     blocked.push({ formId: 'F8615', lintCode: 'ERR_KIDDIE_TAX_UNSUPPORTED' });
@@ -717,12 +742,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(722);
+    expect(leaves.length).toBe(729);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(722);
-    expect(report.classifiedCount).toBe(722);
+    expect(report.totalSchemaLeaves).toBe(729);
+    expect(report.classifiedCount).toBe(729);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

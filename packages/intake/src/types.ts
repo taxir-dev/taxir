@@ -207,6 +207,13 @@ export interface IntakeSignals {
   readonly hasForm4547TrumpAccount?: boolean;
   readonly hasForm3800GeneralBusinessCredit?: boolean;
   readonly hasScheduleK1ExoticEdgeCase?: boolean;
+  readonly hasForm6781Sec1256Contracts?: boolean;
+  readonly hasForm6252InstallmentSale?: boolean;
+  readonly hasPriorYearNolCarryover?: boolean;
+  readonly hasForm8839AdoptionCredit?: boolean;
+  readonly hasForm2210UnderpaymentPenalty?: boolean;
+  readonly hasOtherUnsupportedTaxFormOrCredit?: boolean;
+  readonly hasScheduleK1UnsupportedOtherCodes?: boolean;
 }
 
 /** Federal form/schedule discovered as required or conditionally optional. */

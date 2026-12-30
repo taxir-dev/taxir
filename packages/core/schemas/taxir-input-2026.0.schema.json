@@ -1524,6 +1524,10 @@
               "hasForm8865ForeignPartnershipInd": {
                 "default": false,
                 "type": "boolean"
+              },
+              "hasUnsupportedK1OtherCodesInd": {
+                "default": false,
+                "type": "boolean"
               }
             },
             "required": [
@@ -4721,6 +4725,30 @@
           "type": "boolean"
         },
         "electsForm8962MarriageAltCalc": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm6781Sec1256Contracts": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm6252InstallmentSale": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasPriorYearNolCarryover": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm8839AdoptionCredit": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasForm2210UnderpaymentPenalty": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hasOtherUnsupportedTaxFormOrCredit": {
           "default": false,
           "type": "boolean"
         }

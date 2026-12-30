@@ -68,6 +68,12 @@ export const ScopeTriggersSchema = z
     electsCombatPayForEitc: z.boolean().default(false),
     hasForm8962SharedPolicyAllocation: z.boolean().default(false),
     electsForm8962MarriageAltCalc: z.boolean().default(false),
+    hasForm6781Sec1256Contracts: z.boolean().default(false),
+    hasForm6252InstallmentSale: z.boolean().default(false),
+    hasPriorYearNolCarryover: z.boolean().default(false),
+    hasForm8839AdoptionCredit: z.boolean().default(false),
+    hasForm2210UnderpaymentPenalty: z.boolean().default(false),
+    hasOtherUnsupportedTaxFormOrCredit: z.boolean().default(false),
   })
   .strict();
 

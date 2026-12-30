@@ -462,11 +462,14 @@ export function assessIntake(
       getFormAuthority(taxYear, 'SCH_E')
     );
   }
-  if (signals.hasScheduleK1ExoticEdgeCase === true) {
+  if (
+    signals.hasScheduleK1ExoticEdgeCase === true ||
+    signals.hasScheduleK1UnsupportedOtherCodes === true
+  ) {
     addBlockedForm(
       'SCH_K1',
       'ERR_UNSUPPORTED_COMPLEX_FORM',
-      'Exotic Schedule K-1 edge cases (§ 754 elections, complex Form 6198 at-risk, or Schedule K-3 GILTI/Subpart F) remain out of scope.',
+      'Exotic Schedule K-1 edge cases (§ 754 elections, complex Form 6198 at-risk, Schedule K-3 GILTI/Subpart F, or unsupported Box 13/15/17/20 other codes) remain out of scope.',
       getFormAuthority(taxYear, 'SCH_K1')
     );
   }
@@ -608,6 +611,60 @@ export function assessIntake(
       'ERR_UNSUPPORTED_COMPLEX_FORM',
       'General business credit (Form 3800) is out of scope.',
       getFormAuthority(taxYear, 'F3800')
+    );
+  }
+
+  if (signals.hasForm6781Sec1256Contracts === true) {
+    addBlockedForm(
+      'F6781',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Section 1256 contracts and straddles (Form 6781, IRC § 1256) are out of scope.',
+      getFormAuthority(taxYear, 'F6781')
+    );
+  }
+
+  if (signals.hasForm6252InstallmentSale === true) {
+    addBlockedForm(
+      'F6252',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Installment sale income (Form 6252, IRC § 453) is out of scope.',
+      getFormAuthority(taxYear, 'F6252')
+    );
+  }
+
+  if (signals.hasPriorYearNolCarryover === true) {
+    addBlockedForm(
+      'SCH_1',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Prior-year Net Operating Loss carryover (IRC § 172, Schedule 1 Line 8a) is out of scope.',
+      getFormAuthority(taxYear, 'SCH_1')
+    );
+  }
+
+  if (signals.hasForm8839AdoptionCredit === true) {
+    addBlockedForm(
+      'F8839',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Qualified Adoption Expenses credit (Form 8839, IRC § 23) is out of scope.',
+      getFormAuthority(taxYear, 'F8839')
+    );
+  }
+
+  if (signals.hasForm2210UnderpaymentPenalty === true) {
+    addBlockedForm(
+      'F2210',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Estimated tax underpayment penalty and annualized income installment method (Form 2210, IRC § 6654) are out of scope.',
+      getFormAuthority(taxYear, 'F2210')
+    );
+  }
+
+  if (signals.hasOtherUnsupportedTaxFormOrCredit === true) {
+    addBlockedForm(
+      'F1040',
+      'ERR_UNSUPPORTED_COMPLEX_FORM',
+      'Other unsupported specialized tax forms or credits (e.g., Form 8824, 8853, 8885, 8910, 5405) are out of scope.',
+      getFormAuthority(taxYear, 'F1040')
     );
   }
 
@@ -1055,8 +1112,9 @@ export function buildTier0FormTriggers(
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: [
         'hasScheduleK1ExoticEdgeCase === true',
+        'hasScheduleK1UnsupportedOtherCodes === true',
       ],
-      reason: 'Exotic Schedule K-1 edge cases (§ 754, complex Form 6198, K-3 GILTI/Subpart F) and remaining tail Tier 4 forms remain deterministically blocked.',
+      reason: 'Exotic Schedule K-1 edge cases (§ 754, complex Form 6198, K-3 GILTI/Subpart F, unsupported Box 13/15/17/20 other codes) and remaining tail Tier 4 forms remain deterministically blocked.',
       authorityRef: getFormAuthority(taxYear, 'SCH_K1'),
     },
     {
@@ -1155,6 +1213,60 @@ export function buildTier0FormTriggers(
       lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
       signalPredicates: ['electsSocialSecurityLumpSumPriorYear === true'],
       reason: 'IRS Pub. 915 prior-year lump-sum Social Security election is hard-stopped.',
+      authorityRef: getFormAuthority(taxYear, 'F1040'),
+    },
+    {
+      triggerId: 'silent_tail_f6781_sec1256',
+      formId: 'F6781',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm6781Sec1256Contracts === true'],
+      reason: 'Section 1256 contracts and straddles (Form 6781, IRC § 1256) are hard-stopped out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'F6781'),
+    },
+    {
+      triggerId: 'silent_tail_f6252_installment',
+      formId: 'F6252',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm6252InstallmentSale === true'],
+      reason: 'Installment sale income (Form 6252, IRC § 453) is hard-stopped out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'F6252'),
+    },
+    {
+      triggerId: 'silent_tail_nol_carryover',
+      formId: 'SCH_1',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasPriorYearNolCarryover === true'],
+      reason: 'Prior-year Net Operating Loss carryover (IRC § 172, Schedule 1 Line 8a) is hard-stopped out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'SCH_1'),
+    },
+    {
+      triggerId: 'silent_tail_f8839_adoption',
+      formId: 'F8839',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm8839AdoptionCredit === true'],
+      reason: 'Qualified Adoption Expenses credit (Form 8839, IRC § 23) is hard-stopped out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'F8839'),
+    },
+    {
+      triggerId: 'silent_tail_f2210_underpayment',
+      formId: 'F2210',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasForm2210UnderpaymentPenalty === true'],
+      reason: 'Estimated tax underpayment penalty and annualized income installment method (Form 2210, IRC § 6654) are hard-stopped out of scope.',
+      authorityRef: getFormAuthority(taxYear, 'F2210'),
+    },
+    {
+      triggerId: 'silent_tail_other_unsupported_form',
+      formId: 'F1040',
+      disposition: 'HARD_BLOCK',
+      lintCode: 'ERR_UNSUPPORTED_COMPLEX_FORM',
+      signalPredicates: ['hasOtherUnsupportedTaxFormOrCredit === true'],
+      reason: 'Other unsupported specialized tax forms or credits (e.g., Form 8824, 8853, 8885, 8910, 5405) are hard-stopped out of scope.',
       authorityRef: getFormAuthority(taxYear, 'F1040'),
     },
   ];

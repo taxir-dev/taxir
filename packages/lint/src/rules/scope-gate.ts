@@ -161,6 +161,10 @@ export const SCOPE_GATE_CATALOG: Readonly<Record<HardStopLintCode, ScopeGateCata
       'SCH_K1',
       'F8283',
       'F3800',
+      'F6781',
+      'F6252',
+      'F8839',
+      'F2210',
     ],
     authorityRef: form1040Authority(
       TAX_YEAR,
@@ -794,6 +798,12 @@ const COMPLEX_SCOPE_TRIGGER_MAPPINGS: ReadonlyArray<{
   { key: 'hasScheduleFOrH', forms: ['SCH_F', 'SCH_H'] },
   { key: 'hasForm3800GeneralBusinessCredit', forms: ['F3800'] },
   { key: 'hasSocialSecurityLumpSumElection', forms: ['F1040'] },
+  { key: 'hasForm6781Sec1256Contracts', forms: ['F6781'] },
+  { key: 'hasForm6252InstallmentSale', forms: ['F6252'] },
+  { key: 'hasPriorYearNolCarryover', forms: ['SCH_1'] },
+  { key: 'hasForm8839AdoptionCredit', forms: ['F8839'] },
+  { key: 'hasForm2210UnderpaymentPenalty', forms: ['F2210'] },
+  { key: 'hasOtherUnsupportedTaxFormOrCredit', forms: ['F1040'] },
 ];
 
 /** Evaluates `ERR_UNSUPPORTED_COMPLEX_FORM` for all remaining Tier 4 triggers and box gates. */
@@ -823,6 +833,10 @@ export function checkUnsupportedComplexFormsGate(
     }
     if (k1.hasScheduleK3GiltiOrSubpartFInd === true) {
       pointers.push(`/income/scheduleK1/${idx}/hasScheduleK3GiltiOrSubpartFInd`);
+      blockedForms.push('SCH_K1');
+    }
+    if (k1.hasUnsupportedK1OtherCodesInd === true) {
+      pointers.push(`/income/scheduleK1/${idx}/hasUnsupportedK1OtherCodesInd`);
       blockedForms.push('SCH_K1');
     }
   });

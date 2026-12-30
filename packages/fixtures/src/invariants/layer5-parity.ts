@@ -275,6 +275,12 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/scopeTriggers/hasNoncashCharityOver500Form8283': lintEntry('Triggers ERR_FORM_8283_SCHEDULE_REQUIRED when noncashCharity8283[] is omitted; signals Form 8283 intake'),
   '/scopeTriggers/hasForm3800GeneralBusinessCredit': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 3800 General Business Credit)'),
   '/scopeTriggers/hasSocialSecurityLumpSumElection': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Pub. 915 Social Security Lump-Sum Election)'),
+  '/scopeTriggers/hasForm6781Sec1256Contracts': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 6781 Section 1256 Contracts and Straddles)'),
+  '/scopeTriggers/hasForm6252InstallmentSale': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 6252 Installment Sale Income)'),
+  '/scopeTriggers/hasPriorYearNolCarryover': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Prior-year NOL carryover, Schedule 1 Line 8a)'),
+  '/scopeTriggers/hasForm8839AdoptionCredit': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 8839 Qualified Adoption Expenses Credit)'),
+  '/scopeTriggers/hasForm2210UnderpaymentPenalty': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Form 2210 Underpayment of Estimated Tax Penalty)'),
+  '/scopeTriggers/hasOtherUnsupportedTaxFormOrCredit': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM (Other unsupported specialized tax form or credit)'),
 
   // Wave 4: Form 2441, Form 8863 (1098-T), Form 8962 (1095-A), and Form 5329
   '/credits/childCare2441/providers/*/care_provider_ref': metaEntry('Opaque Form 2441 care provider anchor for canonicalization & provenance'),
@@ -823,6 +829,7 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/income/scheduleK1/*/hasComplexForm6198AtRiskInd': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM for complex Form 6198 at-risk K-1'),
   '/income/scheduleK1/*/hasScheduleK3GiltiOrSubpartFInd': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM for Schedule K-3 GILTI/Subpart F K-1'),
   '/income/scheduleK1/*/hasForm8865ForeignPartnershipInd': lintEntry('Triggers ERR_INTL_ENTITY_OR_GIFT for Form 8865 foreign partnership K-1'),
+  '/income/scheduleK1/*/hasUnsupportedK1OtherCodesInd': lintEntry('Triggers ERR_UNSUPPORTED_COMPLEX_FORM for unsupported K-1 Box 13/15/17/20 other codes'),
   '/selfEmployment/priorYearReitPtpQbiLossCarryforwardCents': calcEntry('Reduces separate Form 8995/8995-A qualified REIT/PTP income pool'),
   '/qbiAggregations/*/qbi_agg_ref': metaEntry('Opaque Form 8995-A Schedule B aggregation group anchor'),
   '/qbiAggregations/*/bizRefs/*': calcEntry('Assigns Schedule C businesses to Form 8995-A Schedule B aggregation group'),

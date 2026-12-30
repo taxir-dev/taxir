@@ -39,10 +39,10 @@ function makeRaw(raw: Partial<TaxIRReturnInputRaw> = {}): TaxIRReturnInputRaw {
 }
 
 describe('Wave 7 Coverage Expansion E2E (intake -> lint -> calc -> pdf)', () => {
-  it('verifies 100% Layer 5 schema leaf classification (722 leaves, 0 missing, 0 extra)', () => {
+  it('verifies 100% Layer 5 schema leaf classification (729 leaves, 0 missing, 0 extra)', () => {
     const parity = verifySchemaFieldClassification();
     expect(parity.passed).toBe(true);
-    expect(parity.totalSchemaLeaves).toBe(722);
+    expect(parity.totalSchemaLeaves).toBe(729);
     expect(parity.missingLeaves).toEqual([]);
     expect(parity.extraRegistryEntries).toEqual([]);
   });
@@ -364,6 +364,27 @@ describe('Wave 7 Coverage Expansion E2E (intake -> lint -> calc -> pdf)', () => 
       [{ scopeTriggers: { hasScheduleFOrH: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
       [{ scopeTriggers: { hasForm3800GeneralBusinessCredit: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
       [{ scopeTriggers: { hasForm8833TreatyPosition: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasForm6781Sec1256Contracts: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasForm6252InstallmentSale: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasPriorYearNolCarryover: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasForm8839AdoptionCredit: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasForm2210UnderpaymentPenalty: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [{ scopeTriggers: { hasOtherUnsupportedTaxFormOrCredit: true } }, 'ERR_UNSUPPORTED_COMPLEX_FORM'],
+      [
+        {
+          income: {
+            w2: [],
+            scheduleK1: [
+              {
+                k1_ref: 'k1_tail',
+                entityType: 'PARTNERSHIP_1065',
+                hasUnsupportedK1OtherCodesInd: true,
+              },
+            ],
+          },
+        },
+        'ERR_UNSUPPORTED_COMPLEX_FORM',
+      ],
     ];
 
     for (const [override, expectedCode] of blockedCases) {
@@ -375,5 +396,16 @@ describe('Wave 7 Coverage Expansion E2E (intake -> lint -> calc -> pdf)', () => 
 
     expect(assessIntake({ hasForm3800GeneralBusinessCredit: true }).supported).toBe(false);
     expect(assessIntake({ electsForm8814: true }).supported).toBe(false);
+    for (const signalKey of [
+      'hasForm6781Sec1256Contracts',
+      'hasForm6252InstallmentSale',
+      'hasPriorYearNolCarryover',
+      'hasForm8839AdoptionCredit',
+      'hasForm2210UnderpaymentPenalty',
+      'hasOtherUnsupportedTaxFormOrCredit',
+      'hasScheduleK1UnsupportedOtherCodes',
+    ] as const) {
+      expect(assessIntake({ [signalKey]: true }).supported, signalKey).toBe(false);
+    }
   });
 });

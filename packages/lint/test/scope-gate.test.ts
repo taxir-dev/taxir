@@ -989,6 +989,52 @@ describe('@taxir/lint Tier 0 Scope Gate & Catalog', () => {
     ).toContain('/income/ssa1099/0/electsLumpSumPriorYearInd');
   });
 
+  it('hard-blocks all 6 silent-tail scopeTriggers and Schedule K-1 hasUnsupportedK1OtherCodesInd', () => {
+    const silentTailCases = [
+      ['hasForm6781Sec1256Contracts', 'F6781'],
+      ['hasForm6252InstallmentSale', 'F6252'],
+      ['hasPriorYearNolCarryover', 'SCH_1'],
+      ['hasForm8839AdoptionCredit', 'F8839'],
+      ['hasForm2210UnderpaymentPenalty', 'F2210'],
+      ['hasOtherUnsupportedTaxFormOrCredit', 'F1040'],
+    ] as const;
+
+    for (const [key, expectedFormId] of silentTailCases) {
+      const report = lintReturn(
+        makeCleanReturn({
+          scopeTriggers: { [key]: true },
+        })
+      );
+      expect(report.hardBlocked, `Expected ${key} to hard-block`).toBe(true);
+      expect(report.blockedCodes, `Expected ${key} in blockedCodes`).toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+      const finding = report.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
+      expect(finding?.pointers).toContain(`/scopeTriggers/${key}`);
+      expect(finding?.blockedFormIds).toContain(expectedFormId);
+    }
+
+    const k1Other = lintReturn(
+      makeCleanReturn({
+        income: {
+          w2: [],
+          scheduleK1: [
+            {
+              k1_ref: 'k1_other',
+              entityType: 'PARTNERSHIP_1065',
+              hasUnsupportedK1OtherCodesInd: true,
+            },
+          ],
+        },
+      })
+    );
+    expect(k1Other.hardBlocked).toBe(true);
+    expect(k1Other.blockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
+    const k1Finding = k1Other.findings.find((f) => f.code === 'ERR_UNSUPPORTED_COMPLEX_FORM');
+    expect(k1Finding?.pointers).toContain('/income/scheduleK1/0/hasUnsupportedK1OtherCodesInd');
+    expect(k1Finding?.blockedFormIds).toContain('SCH_K1');
+  });
+
   it('includes taxable Social Security in Kiddie Tax & AGI (not earned/EITC investment income) and skips private payer-TIN warning on Box 6', () => {
     // Kiddie Tax triggered solely by taxable Social Security exceeding threshold
     const kiddieSs = lintReturn(

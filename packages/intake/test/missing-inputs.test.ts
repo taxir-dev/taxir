@@ -336,6 +336,12 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
     for (const key of [
       'hasForm3800GeneralBusinessCredit',
       'hasSocialSecurityLumpSumElection',
+      'hasForm6781Sec1256Contracts',
+      'hasForm6252InstallmentSale',
+      'hasPriorYearNolCarryover',
+      'hasForm8839AdoptionCredit',
+      'hasForm2210UnderpaymentPenalty',
+      'hasOtherUnsupportedTaxFormOrCredit',
     ] as const) {
       const plan = getMissingInputs({
         header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -345,6 +351,38 @@ describe('getMissingInputs branch-pruned Fact Graph', () => {
         'ERR_UNSUPPORTED_COMPLEX_FORM'
       );
     }
+
+    for (const signalKey of [
+      'hasForm6781Sec1256Contracts',
+      'hasForm6252InstallmentSale',
+      'hasPriorYearNolCarryover',
+      'hasForm8839AdoptionCredit',
+      'hasForm2210UnderpaymentPenalty',
+      'hasOtherUnsupportedTaxFormOrCredit',
+      'hasScheduleK1UnsupportedOtherCodes',
+    ] as const) {
+      const plan = getMissingInputs(
+        { header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' } },
+        { [signalKey]: true }
+      );
+      expect(plan.activeBlockedCodes, `Expected signal ${signalKey} to block`).toContain(
+        'ERR_UNSUPPORTED_COMPLEX_FORM'
+      );
+    }
+
+    const k1OtherPlan = getMissingInputs({
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleK1: [
+          {
+            k1_ref: 'k1_other',
+            entityType: 'PARTNERSHIP_1065',
+            hasUnsupportedK1OtherCodesInd: true,
+          },
+        ],
+      },
+    });
+    expect(k1OtherPlan.activeBlockedCodes).toContain('ERR_UNSUPPORTED_COMPLEX_FORM');
   });
 
   it('allows W-2 TP/TT/TTOC without hard-block and surfaces missing Form 1098-VLI fields', () => {

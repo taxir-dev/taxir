@@ -835,6 +835,12 @@ export function getMissingInputs(
     'hasScheduleFOrH',
     'hasForm3800GeneralBusinessCredit',
     'hasSocialSecurityLumpSumElection',
+    'hasForm6781Sec1256Contracts',
+    'hasForm6252InstallmentSale',
+    'hasPriorYearNolCarryover',
+    'hasForm8839AdoptionCredit',
+    'hasForm2210UnderpaymentPenalty',
+    'hasOtherUnsupportedTaxFormOrCredit',
   ] as const;
 
   for (const key of complexTriggerKeys) {
@@ -842,6 +848,16 @@ export function getMissingInputs(
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
       break;
     }
+  }
+  if (
+    signals?.hasForm6781Sec1256Contracts === true ||
+    signals?.hasForm6252InstallmentSale === true ||
+    signals?.hasPriorYearNolCarryover === true ||
+    signals?.hasForm8839AdoptionCredit === true ||
+    signals?.hasForm2210UnderpaymentPenalty === true ||
+    signals?.hasOtherUnsupportedTaxFormOrCredit === true
+  ) {
+    blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
   }
 
   // Wave 7: Forms 3921, 8801, 4952, 8283, and 4547 missing-input prompts
@@ -930,7 +946,10 @@ export function getMissingInputs(
       authorityRef: k1Auth,
     });
   }
-  if (signals?.hasScheduleK1ExoticEdgeCase === true) {
+  if (
+    signals?.hasScheduleK1ExoticEdgeCase === true ||
+    signals?.hasScheduleK1UnsupportedOtherCodes === true
+  ) {
     blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
   }
   k1List.forEach((rawK1, i) => {
@@ -975,7 +994,8 @@ export function getMissingInputs(
     if (
       k1?.hasSec754ElectionInd === true ||
       k1?.hasComplexForm6198AtRiskInd === true ||
-      k1?.hasScheduleK3GiltiOrSubpartFInd === true
+      k1?.hasScheduleK3GiltiOrSubpartFInd === true ||
+      k1?.hasUnsupportedK1OtherCodesInd === true
     ) {
       blockedSet.add('ERR_UNSUPPORTED_COMPLEX_FORM');
     }

@@ -87,6 +87,7 @@ export const ScheduleK1Schema = z
     hasComplexForm6198AtRiskInd: z.boolean().default(false),
     hasScheduleK3GiltiOrSubpartFInd: z.boolean().default(false),
     hasForm8865ForeignPartnershipInd: z.boolean().default(false),
+    hasUnsupportedK1OtherCodesInd: z.boolean().default(false),
   })
   .strict();
 
