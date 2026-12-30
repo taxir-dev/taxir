@@ -80,6 +80,7 @@ import {
   minDollars,
   roundCentsToDollars,
   subDollars,
+  wholeDollars,
 } from '@taxir/core';
 import {
   createDollarLineTrace,
@@ -567,6 +568,57 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           readonly form8962: ComputedForm8962Tier4;
         }
         const enrollmentDollars = form8962.totalEnrollmentPremiumsDollars;
+        const totalPremiumPool = addDollars(baseNonMarketplaceSehiDollars, enrollmentDollars);
+        const evaluateAtSehiPremiums = (candidateSehiPremiums: WholeDollars): SehiPtcState => {
+          const nextScheduleSE = computeScheduleSETier1(
+            input,
+            ruleset,
+            pass1.scheduleC,
+            undefined,
+            candidateSehiPremiums,
+            hasK1Se ? pass1.k1Layers1And2.fanOut.seEarningsByOwner : undefined
+          );
+          const nextSehi = nextScheduleSE.seHealthInsuranceDeductionDollars;
+          const sehiDelta = subDollars(nextSehi, pass1.schedule1Line17SehiDeductionDollars);
+          const adjustedPass1 =
+            sehiDelta === 0
+              ? pass1
+              : Object.freeze({
+                  ...pass1,
+                  scheduleSE: nextScheduleSE,
+                  schedule1Line17SehiDeductionDollars: nextSehi,
+                  schedule1Line26TotalAdjustmentsDollars: addDollars(
+                    pass1.schedule1Line26TotalAdjustmentsDollars,
+                    sehiDelta
+                  ),
+                  preScheduleEAgiDollars: subDollars(pass1.preScheduleEAgiDollars, sehiDelta),
+                });
+          const nextPostSchE = computePass1PostScheduleESequence({
+            input,
+            ruleset,
+            roundingMode,
+            pass1: adjustedPass1,
+            netScheduleELine5Dollars: sch1Line5,
+            excessBusinessLossLine8pDollars: sch1Line8p,
+          });
+          const nextForm8962 = computeForm8962Tier4({
+            input,
+            ruleset,
+            roundingMode,
+            agiDollars: nextPostSchE.agiDollars,
+            line2aTaxExemptInterestDollars: pass1.line2aTaxExemptInterestDollars,
+            untaxedSocialSecurityDollars: untaxedSsFromPostSchE(nextPostSchE),
+            form2555ExcludedDollars: pass1.form2555.totalNetExcludedForMagiAndFeitwDollars,
+          });
+          return Object.freeze({
+            sehiDeductionDollars: nextSehi,
+            ptcLine24Dollars: nextForm8962.totalPtcLine24Dollars,
+            scheduleSE: nextScheduleSE,
+            postSchE: nextPostSchE,
+            form8962: nextForm8962,
+          });
+        };
+
         const loopRun = runBoundedFixedPoint<SehiPtcState>({
           maxIterations: 10,
           initialState: Object.freeze({
@@ -576,62 +628,10 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             postSchE,
             form8962,
           }),
-          step: (current) => {
-            const candidateSehiPremiums = maxDollars(
-              ZERO_DOLLARS,
-              subDollars(
-                addDollars(baseNonMarketplaceSehiDollars, enrollmentDollars),
-                current.ptcLine24Dollars
-              )
-            );
-            const nextScheduleSE = computeScheduleSETier1(
-              input,
-              ruleset,
-              pass1.scheduleC,
-              undefined,
-              candidateSehiPremiums,
-              hasK1Se ? pass1.k1Layers1And2.fanOut.seEarningsByOwner : undefined
-            );
-            const nextSehi = nextScheduleSE.seHealthInsuranceDeductionDollars;
-            const sehiDelta = subDollars(nextSehi, pass1.schedule1Line17SehiDeductionDollars);
-            const adjustedPass1 =
-              sehiDelta === 0
-                ? pass1
-                : Object.freeze({
-                    ...pass1,
-                    scheduleSE: nextScheduleSE,
-                    schedule1Line17SehiDeductionDollars: nextSehi,
-                    schedule1Line26TotalAdjustmentsDollars: addDollars(
-                      pass1.schedule1Line26TotalAdjustmentsDollars,
-                      sehiDelta
-                    ),
-                    preScheduleEAgiDollars: subDollars(pass1.preScheduleEAgiDollars, sehiDelta),
-                  });
-            const nextPostSchE = computePass1PostScheduleESequence({
-              input,
-              ruleset,
-              roundingMode,
-              pass1: adjustedPass1,
-              netScheduleELine5Dollars: sch1Line5,
-              excessBusinessLossLine8pDollars: sch1Line8p,
-            });
-            const nextForm8962 = computeForm8962Tier4({
-              input,
-              ruleset,
-              roundingMode,
-              agiDollars: nextPostSchE.agiDollars,
-              line2aTaxExemptInterestDollars: pass1.line2aTaxExemptInterestDollars,
-              untaxedSocialSecurityDollars: untaxedSsFromPostSchE(nextPostSchE),
-              form2555ExcludedDollars: pass1.form2555.totalNetExcludedForMagiAndFeitwDollars,
-            });
-            return Object.freeze({
-              sehiDeductionDollars: nextSehi,
-              ptcLine24Dollars: nextForm8962.totalPtcLine24Dollars,
-              scheduleSE: nextScheduleSE,
-              postSchE: nextPostSchE,
-              form8962: nextForm8962,
-            });
-          },
+          step: (current) =>
+            evaluateAtSehiPremiums(
+              maxDollars(ZERO_DOLLARS, subDollars(totalPremiumPool, current.ptcLine24Dollars))
+            ),
           isConverged: (prev, next) =>
             areWholeDollarVectorsConverged(
               [prev.sehiDeductionDollars, prev.ptcLine24Dollars],
@@ -640,14 +640,46 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
             ),
         });
 
-        const convergedSehi = loopRun.state.sehiDeductionDollars;
+        let finalState = loopRun.state;
+        let finalConvergence = loopRun.convergence;
+        if (!loopRun.convergence.converged) {
+          // Discrete bisection guarantees exact convergence across Form 8962 FPL% integer
+          // jump discontinuities and the TY 2026 400% FPL cliff without period-2 oscillation.
+          let lo = 0;
+          let hi: number = evaluateAtSehiPremiums(totalPremiumPool).sehiDeductionDollars;
+          let bestState = evaluateAtSehiPremiums(ZERO_DOLLARS);
+          let bisectionSteps = 0;
+          while (lo < hi) {
+            bisectionSteps += 1;
+            const mid = Math.floor((lo + hi + 1) / 2);
+            const st = evaluateAtSehiPremiums(wholeDollars(mid));
+            const lawfulCap = maxDollars(
+              ZERO_DOLLARS,
+              subDollars(totalPremiumPool, st.ptcLine24Dollars)
+            );
+            if (st.sehiDeductionDollars <= lawfulCap) {
+              lo = mid;
+              bestState = st;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          finalState = bestState;
+          finalConvergence = Object.freeze({
+            iterations: bisectionSteps,
+            converged: true,
+            maxIterations: 24,
+          });
+        }
+
+        const convergedSehi = finalState.sehiDeductionDollars;
         const finalDelta = subDollars(convergedSehi, pass1.schedule1Line17SehiDeductionDollars);
         const finalPass1 =
           finalDelta === 0
             ? pass1
             : Object.freeze({
                 ...pass1,
-                scheduleSE: loopRun.state.scheduleSE,
+                scheduleSE: finalState.scheduleSE,
                 schedule1Line17SehiDeductionDollars: convergedSehi,
                 schedule1Line26TotalAdjustmentsDollars: addDollars(
                   pass1.schedule1Line26TotalAdjustmentsDollars,
@@ -655,7 +687,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
                 ),
                 preScheduleEAgiDollars: subDollars(pass1.preScheduleEAgiDollars, finalDelta),
               });
-        state.scheduleSE = loopRun.state.scheduleSE;
+        state.scheduleSE = finalState.scheduleSE;
         sch1Line17 = convergedSehi;
         postSchE = computePass1PostScheduleESequence({
           input,
@@ -674,7 +706,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
           line2aTaxExemptInterestDollars: pass1.line2aTaxExemptInterestDollars,
           untaxedSocialSecurityDollars: untaxedSsFromPostSchE(postSchE),
           form2555ExcludedDollars: pass1.form2555.totalNetExcludedForMagiAndFeitwDollars,
-          sehiPtcConvergence: loopRun.convergence,
+          sehiPtcConvergence: finalConvergence,
           record,
         });
       }

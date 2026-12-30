@@ -2,6 +2,8 @@ import {
   roundRationalHalfUp,
   wholeDollars,
   wholeDollarsFromBigInt,
+  type EitcBucketScheduleParams,
+  type EitcQualifyingChildrenBucket,
   type FilingStatus,
   type TaxBracketStep,
   type TaxYearRuleset,
@@ -544,6 +546,76 @@ export function qdcgtwMidpointDelta(
     useTaxTableBelowCeiling: false,
   });
   return wholeDollars(irsTax - continuousTax);
+}
+
+/**
+ * Evaluates continuous `IRC § 32` Earned Income Credit algebra (without the `$50`
+ * IRS Pub. 596 EIC Table bracket midpoint step), matching microsimulation oracles
+ * such as `policyengine-us` and NBER `TAXSIM-35`.
+ */
+export function computeContinuousEicDollars(
+  amountDollars: WholeDollars,
+  bucketParams: EitcBucketScheduleParams,
+  useMfjThresholds: boolean
+): WholeDollars {
+  const completedPhaseout = useMfjThresholds
+    ? bucketParams.completedPhaseoutMfjDollars
+    : bucketParams.completedPhaseoutSingleOrHohOrQssDollars;
+  if (amountDollars <= 0 || amountDollars >= completedPhaseout) {
+    return wholeDollars(0);
+  }
+  const phaseoutStart = useMfjThresholds
+    ? bucketParams.phaseoutStartMfjDollars
+    : bucketParams.phaseoutStartSingleOrHohOrQssDollars;
+  const maxCredit = bucketParams.maxCreditDollars;
+  const amtBig = BigInt(amountDollars);
+  const eiAmtBig = BigInt(bucketParams.earnedIncomeAmountDollars);
+  const phaseInRate = BigInt(bucketParams.phaseInRateBps);
+  const phaseOutRate = BigInt(bucketParams.phaseOutRateBps);
+
+  if (amtBig < eiAmtBig) {
+    const raw = wholeDollarsFromBigInt(roundRationalHalfUp(amtBig * phaseInRate, 10_000n));
+    return wholeDollars(Math.min(raw, maxCredit));
+  }
+  if (amountDollars <= phaseoutStart) {
+    return maxCredit;
+  }
+  const diffNum =
+    BigInt(maxCredit) * 10_000n - (amtBig - BigInt(phaseoutStart)) * phaseOutRate;
+  if (diffNum <= 0n) {
+    return wholeDollars(0);
+  }
+  const raw = wholeDollarsFromBigInt(roundRationalHalfUp(diffNum, 10_000n));
+  return wholeDollars(Math.min(Math.max(0, raw), maxCredit));
+}
+
+/**
+ * Closed-form legal difference (`irsEicDollars - continuousEicDollars`) between the
+ * statutory IRS Pub. 596 `$50` EIC Table midpoint lookup (`IRC § 32(f)`) and continuous
+ * phase-in/phase-out algebra used by microsimulation oracles.
+ */
+export function eicTableMidpointDelta(params: {
+  readonly earnedIncomeDollars: WholeDollars;
+  readonly agiDollars: WholeDollars;
+  readonly irsEicDollars: WholeDollars;
+  readonly qualifyingChildrenBucket: EitcQualifyingChildrenBucket;
+  readonly useMfjThresholds: boolean;
+  readonly ruleset: TaxYearRuleset;
+}): WholeDollars {
+  const bucketParams =
+    params.ruleset.eitcSchedule.byQualifyingChildren[params.qualifyingChildrenBucket].value;
+  const eiCredit = computeContinuousEicDollars(
+    params.earnedIncomeDollars,
+    bucketParams,
+    params.useMfjThresholds
+  );
+  const agiCredit = computeContinuousEicDollars(
+    params.agiDollars,
+    bucketParams,
+    params.useMfjThresholds
+  );
+  const continuousEic = Math.min(eiCredit, agiCredit);
+  return wholeDollars(params.irsEicDollars - continuousEic);
 }
 
 /**

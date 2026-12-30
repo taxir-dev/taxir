@@ -247,16 +247,35 @@ def _extract_pe_case_result(
     inc_pre_ref_f = tu_val("income_tax_before_refundable_credits")
     inc_tax_f = tu_val("income_tax")
     eitc_f = tu_val("eitc")
+    ss_taxable_f = tu_val("tax_unit_taxable_social_security")
+    tips_ded_f = tu_val("tip_income_deduction")
+    ot_ded_f = tu_val("overtime_income_deduction")
+    auto_ded_f = tu_val("auto_loan_interest_deduction")
+    ed_ald_f = tu_val("educator_expense_ald")
+    sli_ald_f = person_sum("student_loan_interest_ald")
+    trad_ira_ded_f = person_sum("traditional_ira_deduction")
+    savers_f = tu_val("savers_credit")
+    cdcc_f = tu_val("cdcc")
+    nr_aotc_f = tu_val("non_refundable_american_opportunity_credit")
+    ref_aotc_f = tu_val("refundable_american_opportunity_credit")
+    llc_f = tu_val("lifetime_learning_credit")
+    aca_ptc_f = tu_val("aca_ptc")
 
     # Form 1040 Line 24 sums whole-dollar components:
     #   Line 22 (tax after nonrefundable credits) + NIIT (Sch 2 L12)
     #   + Schedule SE (Sch 2 L4) + Additional Medicare Tax (Sch 2 L11).
     # In PolicyEngine-US, `income_tax_before_refundable_credits` already combines
-    # Line 22 + NIIT; SE tax and Additional Medicare Tax are separate payroll variables.
+    # Line 22 + NIIT + qualified_retirement_penalty; SE tax and Additional Medicare Tax are separate payroll variables.
     total_tax_dollars = (
         _round_half_up(inc_pre_ref_f)
         + _round_half_up(se_f)
         + _round_half_up(addmed_f)
+    )
+    sch1a_total_dollars = (
+        _round_half_up(tips_ded_f)
+        + _round_half_up(ot_ded_f)
+        + _round_half_up(auto_ded_f)
+        + _round_half_up(sen_f)
     )
 
     return {
@@ -275,6 +294,14 @@ def _extract_pe_case_result(
         "selfEmploymentTaxDollars": _round_half_up(se_f),
         "additionalMedicareTaxDollars": _round_half_up(addmed_f),
         "niitDollars": _round_half_up(niit_f),
+        "taxableSocialSecurityDollars": _round_half_up(ss_taxable_f),
+        "schedule1ADeductionDollars": sch1a_total_dollars,
+        "eitcDollars": _round_half_up(eitc_f),
+        "cdccDollars": _round_half_up(cdcc_f),
+        "saversCreditDollars": _round_half_up(savers_f),
+        "educationCreditsNonrefDollars": _round_half_up(nr_aotc_f) + _round_half_up(llc_f),
+        "aotcRefundableDollars": _round_half_up(ref_aotc_f),
+        "acaPtcDollars": _round_half_up(aca_ptc_f),
         "rawMetadata": {
             "oracleVersion": version,
             "agiRaw": agi_f,
@@ -294,6 +321,19 @@ def _extract_pe_case_result(
             "incomeTaxBeforeRefundableCreditsRaw": inc_pre_ref_f,
             "incomeTaxRaw": inc_tax_f,
             "eitcRaw": eitc_f,
+            "taxableSocialSecurityRaw": ss_taxable_f,
+            "tipIncomeDeductionRaw": tips_ded_f,
+            "overtimeIncomeDeductionRaw": ot_ded_f,
+            "autoLoanInterestDeductionRaw": auto_ded_f,
+            "educatorExpenseAldRaw": ed_ald_f,
+            "studentLoanInterestAldRaw": sli_ald_f,
+            "traditionalIraDeductionRaw": trad_ira_ded_f,
+            "saversCreditRaw": savers_f,
+            "cdccRaw": cdcc_f,
+            "nonRefundableAotcRaw": nr_aotc_f,
+            "refundableAotcRaw": ref_aotc_f,
+            "llcRaw": llc_f,
+            "acaPtcRaw": aca_ptc_f,
             "line24UnroundedSumRaw": inc_pre_ref_f + se_f + addmed_f,
         },
     }
@@ -317,6 +357,19 @@ _PE_OUTPUT_VARS = (
     "income_tax_before_refundable_credits",
     "income_tax",
     "eitc",
+    "tax_unit_taxable_social_security",
+    "tip_income_deduction",
+    "overtime_income_deduction",
+    "auto_loan_interest_deduction",
+    "educator_expense_ald",
+    "student_loan_interest_ald",
+    "traditional_ira_deduction",
+    "savers_credit",
+    "cdcc",
+    "non_refundable_american_opportunity_credit",
+    "refundable_american_opportunity_credit",
+    "lifetime_learning_credit",
+    "aca_ptc",
 )
 
 
@@ -548,6 +601,8 @@ def _handle_policyengine_taxsim(req: dict[str, Any]) -> dict[str, Any]:
                 "oracleVersion": version,
                 "taxsimBackend": taxsim_backend,
                 "v10Raw": agi_f,
+                "v11Raw": col("v11"),
+                "v12Raw": col("v12"),
                 "v13Raw": std_f,
                 "v17Raw": item_f,
                 "line14DeductionsRaw": l14_f,
@@ -555,6 +610,7 @@ def _handle_policyengine_taxsim(req: dict[str, Any]) -> dict[str, Any]:
                 "v19Raw": col("v19"),
                 "v22Raw": nr_ctc_f,
                 "v23Raw": ref_ctc_f,
+                "v24Raw": col("v24"),
                 "v25Raw": eitc_f,
                 "v27Raw": amt_f,
                 "v28Raw": reg_f,
@@ -587,6 +643,9 @@ def _handle_policyengine_taxsim(req: dict[str, Any]) -> dict[str, Any]:
                     "selfEmploymentTaxDollars": _round_half_up(se_f),
                     "additionalMedicareTaxDollars": _round_half_up(addmed_f),
                     "niitDollars": _round_half_up(niit_f),
+                    "taxableSocialSecurityDollars": _round_half_up(col("v12")),
+                    "eitcDollars": _round_half_up(eitc_f),
+                    "cdccDollars": _round_half_up(col("v24")),
                     "rawMetadata": raw_meta,
                 }
             )

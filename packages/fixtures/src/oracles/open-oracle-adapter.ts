@@ -70,7 +70,23 @@ export interface OracleEvaluationOutput {
   readonly selfEmploymentTaxDollars?: WholeDollars;
   readonly additionalMedicareTaxDollars?: WholeDollars;
   readonly niitDollars?: WholeDollars;
+  readonly taxableSocialSecurityDollars?: WholeDollars;
+  readonly schedule1ADeductionDollars?: WholeDollars;
+  readonly eitcDollars?: WholeDollars;
+  readonly cdccDollars?: WholeDollars;
+  readonly saversCreditDollars?: WholeDollars;
+  readonly educationCreditsNonrefDollars?: WholeDollars;
+  readonly aotcRefundableDollars?: WholeDollars;
+  readonly acaPtcDollars?: WholeDollars;
   readonly rawMetadata?: Readonly<Record<string, number | string | boolean>>;
+}
+
+/** Optional opt-in flags for `buildPolicyEngineSituation` (disabled by default to preserve Tier 0-3 baselines). */
+export interface PolicyEngineSituationOptions {
+  /** When true, omits `eitc_eligible: false` and enables `takes_up_eitc` & child/separated flags for EITC tests. */
+  readonly enableEitc?: boolean;
+  /** When true, enables Marketplace enrollment and SLCSP benchmark inputs for Form 8962 ACA PTC tests. */
+  readonly enableAcaPtc?: boolean;
 }
 
 /** Pluggable differential oracle driver contract. */
@@ -88,6 +104,7 @@ export interface PythonOracleOptions {
   readonly timeoutMs?: number;
   readonly runnerScriptPath?: string;
   readonly taxsimBackend?: 'taxsim' | 'policyengine';
+  readonly situationOptions?: PolicyEngineSituationOptions;
 }
 
 /** Thrown when an unavailable Python oracle is invoked directly without pre-checking availability. */
@@ -808,7 +825,10 @@ function toPolicyEngineFilingStatus(status: FilingStatus): string {
  * `separate_filer_itemizes`, `claimed_as_dependent_on_another_return`, Schedules A/C/D/E/SE,
  * Form 8889 HSA, Form 1099-R, and Dependents (CTC/ACTC/ODC).
  */
-export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<string, unknown> {
+export function buildPolicyEngineSituation(
+  input: TaxIRReturnInput,
+  situationOptions: PolicyEngineSituationOptions = {}
+): Record<string, unknown> {
   const year = String(input.taxYear);
   const status = input.header.filingStatus;
   const hasSpouse = status === 'MFJ';
@@ -878,7 +898,7 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
     is_tax_unit_head: { [year]: true },
     is_tax_unit_spouse: { [year]: false },
     is_tax_unit_dependent: { [year]: false },
-    is_full_time_student: { [year]: false },
+    is_full_time_student: { [year]: input.header.isFullTimeStudent },
     medical_expense_health_insurance_premiums: { [year]: 0 },
   };
   if (input.header.canBeClaimedAsDependent) {
@@ -940,14 +960,15 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
   const members: string[] = ['taxpayer'];
   const maritalUnits: Record<string, { readonly members: readonly string[] }> = {};
 
+  let spouseObj: Record<string, unknown> | undefined;
   if (hasSpouse) {
-    const spouseObj: Record<string, unknown> = {
+    spouseObj = {
       age: { [year]: ageFromBand(input.header.spouseAgeBand) },
       is_blind: { [year]: input.header.spouseIsBlind },
       is_tax_unit_head: { [year]: false },
       is_tax_unit_spouse: { [year]: true },
       is_tax_unit_dependent: { [year]: false },
-      is_full_time_student: { [year]: false },
+      is_full_time_student: { [year]: input.header.spouseIsFullTimeStudent },
       medical_expense_health_insurance_premiums: { [year]: 0 },
     };
     if (input.header.spouseCanBeClaimedAsDependent) {
@@ -961,11 +982,16 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
     maritalUnits.mu_taxpayer = { members: ['taxpayer'] };
   }
 
+  const pickPersonObj = (owner: OwnerRole | undefined): Record<string, unknown> =>
+    hasSpouse && owner === 'SPOUSE' && spouseObj !== undefined ? spouseObj : taxpayerObj;
+
   // Dependents (each in its own singleton marital_unit so marital status is never corrupted!)
+  const depIdByRef = new Map<string, string>();
   input.dependents.forEach((dep, idx) => {
     const depId = `dep_${idx}`;
+    depIdByRef.set(dep.dep_ref, depId);
     const isCollegeStudent = dep.ageTierTaxYearEnd === 'student_19_to_23';
-    people[depId] = {
+    const depObj: Record<string, unknown> = {
       age: { [year]: ageFromDependent(dep) },
       is_tax_unit_head: { [year]: false },
       is_tax_unit_spouse: { [year]: false },
@@ -974,9 +1000,284 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
       is_full_time_college_student: { [year]: isCollegeStudent },
       medical_expense_health_insurance_premiums: { [year]: 0 },
     };
+    if (situationOptions.enableEitc === true) {
+      depObj.eitc_child_lived_with_taxpayer_more_than_half_year = { [year]: true };
+    }
+    people[depId] = depObj;
     members.push(depId);
     maritalUnits[`mu_${depId}`] = { members: [depId] };
   });
+
+  // --- Strictly additive Wave 1–4 mappings ---
+  const addPersonDollars = (target: Record<string, unknown>, key: string, dollars: number): void => {
+    if (dollars === 0) return;
+    const prev = (target[key] as Record<string, number> | undefined)?.[year] ?? 0;
+    target[key] = { [year]: prev + dollars };
+  };
+
+  // Wave 1: Social Security benefits (SSA-1099 / RRB-1099 Box 5 net benefits)
+  for (const ssa of input.income.ssa1099) {
+    const dollars = roundCentsToDollars(ssa.box5NetBenefitsCents);
+    if (dollars !== 0) {
+      addPersonDollars(pickPersonObj(ssa.owner), 'social_security', dollars);
+    }
+  }
+
+  // Wave 2: Schedule 1-A Parts II–IV (Qualified Tips, Overtime, Vehicle Loan Interest)
+  const sch1A = input.deductions.schedule1A;
+  let hasTipsOrOt = false;
+  let hasTpTipsOrOt = false;
+  let hasSpTipsOrOt = false;
+  for (const w of input.income.w2) {
+    const pObj = pickPersonObj(w.owner);
+    const isSp = hasSpouse && w.owner === 'SPOUSE';
+    for (const b12 of w.box12) {
+      const code = b12.code.toUpperCase();
+      const amt = roundCentsToDollars(b12.amountCents);
+      if (amt <= 0) continue;
+      if (code === 'TP' && !sch1A?.tips?.w2EmployerIsSstbDisqualifiedInd) {
+        addPersonDollars(pObj, 'tip_income', amt);
+        pObj.treasury_tipped_occupation_code = { [year]: 101 };
+        hasTipsOrOt = true;
+        if (isSp) hasSpTipsOrOt = true;
+        else hasTpTipsOrOt = true;
+      } else if (code === 'TT') {
+        addPersonDollars(pObj, 'fsla_overtime_premium', amt);
+        hasTipsOrOt = true;
+        if (isSp) hasSpTipsOrOt = true;
+        else hasTpTipsOrOt = true;
+      }
+    }
+    const dcap = roundCentsToDollars(w.box10DependentCareBenefitsCents);
+    if (dcap > 0) {
+      addPersonDollars(pObj, 'dependent_care_employer_benefits', dcap);
+    }
+  }
+  if (sch1A?.tips?.businessTips.length) {
+    for (const bt of sch1A.tips.businessTips) {
+      const biz = input.income.scheduleC.find((c) => c.biz_ref === bt.biz_ref);
+      const pObj = pickPersonObj(biz?.owner);
+      const isSp = hasSpouse && biz?.owner === 'SPOUSE';
+      const amt = roundCentsToDollars(bt.qualifiedTipsReportedCents);
+      if (amt > 0 && !biz?.isSstbInd) {
+        addPersonDollars(pObj, 'tip_income', amt);
+        pObj.treasury_tipped_occupation_code = { [year]: 101 };
+        hasTipsOrOt = true;
+        if (isSp) hasSpTipsOrOt = true;
+        else hasTpTipsOrOt = true;
+      }
+    }
+  }
+  if (sch1A?.overtime?.nonEmployeeOvertime.length) {
+    for (const ne of sch1A.overtime.nonEmployeeOvertime) {
+      const pObj = pickPersonObj(ne.owner);
+      const isSp = hasSpouse && ne.owner === 'SPOUSE';
+      const amt = roundCentsToDollars(ne.qualifiedOvertimeCents);
+      if (amt > 0) {
+        addPersonDollars(pObj, 'fsla_overtime_premium', amt);
+        hasTipsOrOt = true;
+        if (isSp) hasSpTipsOrOt = true;
+        else hasTpTipsOrOt = true;
+      }
+    }
+  }
+  if (sch1A?.vehicleLoanInterest.length) {
+    for (const vli of sch1A.vehicleLoanInterest) {
+      if (
+        !vli.originalUseStartsWithTaxpayerInd ||
+        !vli.finalAssemblyInUsInd ||
+        !vli.loanOriginatedAfter2024Ind
+      ) {
+        continue;
+      }
+      const netVliCents = Math.max(
+        0,
+        vli.box1InterestPaidCents - vli.businessDeductedInterestCents
+      ) as Cents;
+      const amt = roundCentsToDollars(netVliCents);
+      if (amt > 0) {
+        addPersonDollars(
+          pickPersonObj(vli.owner),
+          'qualified_passenger_vehicle_loan_interest_person',
+          amt
+        );
+      }
+    }
+  }
+
+  // Wave 3: Form 1099-G unemployment, W-2G gambling, Educator, SLI, Traditional IRA, Saver's Credit
+  for (const g of input.income.form1099G) {
+    const netUnempCents = Math.max(
+      0,
+      g.box1UnemploymentCompensationCents -
+        Math.min(g.repaidUnemploymentCents, g.box1UnemploymentCompensationCents)
+    ) as Cents;
+    const amt = roundCentsToDollars(netUnempCents);
+    if (amt > 0) {
+      addPersonDollars(pickPersonObj(g.owner), 'unemployment_compensation', amt);
+    }
+  }
+  for (const w2g of input.income.gamblingW2G) {
+    const amt = roundCentsToDollars(w2g.box1GrossWinningsCents);
+    if (amt > 0) {
+      addPersonDollars(pickPersonObj(w2g.owner), 'gambling_winnings', amt);
+    }
+  }
+  if ((input.income.otherIncome?.nonW2GGamblingWinningsCents ?? 0) > 0) {
+    addPersonDollars(
+      taxpayerObj,
+      'gambling_winnings',
+      roundCentsToDollars(input.income.otherIncome!.nonW2GGamblingWinningsCents)
+    );
+  }
+  if ((item?.gamblingLossesCents ?? 0) > 0) {
+    addPersonDollars(taxpayerObj, 'gambling_losses', roundCentsToDollars(item!.gamblingLossesCents));
+  }
+  const edExp = input.adjustments?.educatorExpenses;
+  if (edExp !== undefined) {
+    if (edExp.taxpayerIsEligibleEducatorInd && edExp.taxpayerEducatorExpensesCents > 0) {
+      addPersonDollars(
+        taxpayerObj,
+        'educator_expense',
+        roundCentsToDollars(edExp.taxpayerEducatorExpensesCents)
+      );
+    }
+    if (
+      hasSpouse &&
+      spouseObj !== undefined &&
+      edExp.spouseIsEligibleEducatorInd &&
+      edExp.spouseEducatorExpensesCents > 0
+    ) {
+      addPersonDollars(
+        spouseObj,
+        'educator_expense',
+        roundCentsToDollars(edExp.spouseEducatorExpensesCents)
+      );
+    }
+  }
+  if ((input.adjustments?.studentLoanInterest1098E.length ?? 0) > 0) {
+    const sliCents = sumCentsList(
+      input.adjustments!.studentLoanInterest1098E.map((s) => s.box1InterestPaidCents)
+    );
+    if (sliCents > 0) {
+      addPersonDollars(taxpayerObj, 'student_loan_interest', roundCentsToDollars(sliCents));
+    }
+  }
+  if ((input.adjustments?.traditionalIra.length ?? 0) > 0) {
+    for (const ira of input.adjustments!.traditionalIra) {
+      const pObj = pickPersonObj(ira.owner);
+      const amt = roundCentsToDollars(ira.contributionCents);
+      if (amt > 0) {
+        addPersonDollars(pObj, 'traditional_ira_contributions', amt);
+      }
+      if (ira.coveredByWorkplacePlanInd !== undefined) {
+        pObj.ira_active_participant = { [year]: ira.coveredByWorkplacePlanInd };
+      }
+    }
+  }
+  const savers = input.credits?.saversCredit8880;
+  if (savers !== undefined) {
+    if (savers.taxpayerRothIraAndAbleContributionsCents > 0) {
+      addPersonDollars(
+        taxpayerObj,
+        'roth_ira_contributions',
+        roundCentsToDollars(savers.taxpayerRothIraAndAbleContributionsCents)
+      );
+    }
+    if ((savers.taxpayerElectiveDeferralsOverrideCents ?? 0) > 0) {
+      const deferralsDollars = roundCentsToDollars(savers.taxpayerElectiveDeferralsOverrideCents!);
+      addPersonDollars(taxpayerObj, 'traditional_401k_contributions', deferralsDollars);
+      addPersonDollars(taxpayerObj, 'employment_income', deferralsDollars);
+    }
+    if (hasSpouse && spouseObj !== undefined) {
+      if (savers.spouseRothIraAndAbleContributionsCents > 0) {
+        addPersonDollars(
+          spouseObj,
+          'roth_ira_contributions',
+          roundCentsToDollars(savers.spouseRothIraAndAbleContributionsCents)
+        );
+      }
+      if ((savers.spouseElectiveDeferralsOverrideCents ?? 0) > 0) {
+        const deferralsDollars = roundCentsToDollars(savers.spouseElectiveDeferralsOverrideCents!);
+        addPersonDollars(spouseObj, 'traditional_401k_contributions', deferralsDollars);
+        addPersonDollars(spouseObj, 'employment_income', deferralsDollars);
+      }
+    }
+  }
+
+  // Wave 4: Form 2441 CDCC & Form 8863 AOTC/LLC
+  let hasEduCredits = false;
+  const edu = input.credits?.education8863;
+  if (edu !== undefined && edu.students.length > 0) {
+    hasEduCredits = true;
+    for (const st of edu.students) {
+      const targetId =
+        st.studentRole === 'TAXPAYER'
+          ? 'taxpayer'
+          : st.studentRole === 'SPOUSE' && hasSpouse
+            ? 'spouse'
+            : (st.dep_ref !== undefined ? depIdByRef.get(st.dep_ref) : undefined) ?? 'taxpayer';
+      const stObj = people[targetId] as Record<string, unknown>;
+      const t1098 =
+        st.f1098t_ref !== undefined
+          ? edu.form1098T.find((f) => f.f1098t_ref === st.f1098t_ref)
+          : st.dep_ref !== undefined
+            ? edu.form1098T.find((f) => f.dep_ref === st.dep_ref)
+            : edu.form1098T.find((f) => f.studentRole === st.studentRole);
+      const grossCents =
+        (t1098?.box1PaymentsReceivedCents ?? 0) +
+        st.additionalQualifiedExpensesCents -
+        (t1098?.box4PriorYearAdjustmentsCents ?? 0);
+      const freeCents =
+        (t1098?.box5ScholarshipsOrGrantsCents ?? 0) +
+        st.additionalTaxFreeAssistanceCents -
+        (t1098?.box6PriorYearScholarshipAdjustmentsCents ?? 0);
+      const netTuitionDollars = roundCentsToDollars(Math.max(0, grossCents - Math.max(0, freeCents)) as Cents);
+      if (netTuitionDollars > 0) {
+        addPersonDollars(stObj, 'qualified_tuition_expenses', netTuitionDollars);
+      }
+      const has1098T = st.receivedForm1098TInd ?? t1098 !== undefined;
+      if (st.creditType === 'AOTC') {
+        stObj.attends_eligible_educational_institution_for_american_opportunity_credit = { [year]: true };
+        stObj.is_pursuing_credential_for_american_opportunity_credit = { [year]: st.pursuingDegreeInd };
+        stObj.is_enrolled_at_least_half_time_for_american_opportunity_credit = {
+          [year]: st.enrolledHalfTimeInd ?? t1098?.box8HalfTimeStudentInd ?? true,
+        };
+        stObj.has_completed_first_four_years_of_postsecondary_education = {
+          [year]: st.completedFirst4YearsBeforeTaxYearInd ?? t1098?.box9GraduateStudentInd ?? false,
+        };
+        stObj.american_opportunity_credit_claimed_prior_years = { [year]: st.priorAotcYearsClaimed };
+        stObj.has_felony_drug_conviction = { [year]: st.hasFelonyDrugConvictionInd };
+        stObj.has_american_opportunity_credit_1098_t_or_exception = { [year]: has1098T };
+        stObj.has_american_opportunity_credit_institution_ein = { [year]: has1098T };
+        stObj.ssn_card_type = { [year]: st.hasValidWorkSsnInd === false ? 'NONE' : 'CITIZEN' };
+      } else {
+        stObj.attends_eligible_educational_institution_for_lifetime_learning_credit = { [year]: true };
+        stObj.has_lifetime_learning_credit_1098_t_or_exception = { [year]: has1098T };
+        stObj.ssn_card_type = { [year]: st.hasValidWorkSsnInd === false ? 'NONE' : 'CITIZEN' };
+      }
+    }
+  }
+
+  // Assign work-eligible SSN card type strictly when Wave 2/3/4 SSN-checked features are active
+  const enableSsnFlags =
+    hasTipsOrOt || hasEduCredits || situationOptions.enableEitc === true;
+  if (enableSsnFlags) {
+    const tpValidSsn =
+      input.header.taxpayerHasValidWorkSsnInd &&
+      (!hasTpTipsOrOt ||
+        ((sch1A?.tips?.taxpayerHasValidSsnForTipsInd ?? true) &&
+          (sch1A?.overtime?.taxpayerHasValidSsnForOvertimeInd ?? true)));
+    taxpayerObj.ssn_card_type = { [year]: tpValidSsn ? 'CITIZEN' : 'NONE' };
+    if (spouseObj !== undefined) {
+      const spValidSsn =
+        input.header.spouseHasValidWorkSsnInd &&
+        (!hasSpTipsOrOt ||
+          ((sch1A?.tips?.spouseHasValidSsnForTipsInd ?? true) &&
+            (sch1A?.overtime?.spouseHasValidSsnForOvertimeInd ?? true)));
+      spouseObj.ssn_card_type = { [year]: spValidSsn ? 'CITIZEN' : 'NONE' };
+    }
+  }
 
   // TaxUnit-level attributes & auto-imputation suppressions
   const taxUnit: Record<string, unknown> = {
@@ -984,15 +1285,26 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
     filing_status: { [year]: toPolicyEngineFilingStatus(status) },
     // ALWAYS pin state_and_local_sales_or_income_tax to prevent TX sales-tax auto-imputation
     state_and_local_sales_or_income_tax: { [year]: saltIncomeSalesDollars },
-    takes_up_aca_if_eligible: { [year]: false },
-    eitc_eligible: { [year]: false },
+    takes_up_aca_if_eligible: { [year]: situationOptions.enableAcaPtc === true },
   };
+  if (situationOptions.enableEitc === true) {
+    taxUnit.takes_up_eitc = { [year]: true };
+    if (status === 'MFS' && input.credits?.eitc?.mfsSeparatedSpouseQualifiesInd) {
+      taxUnit.eitc_legal_separation_and_apart_at_year_end = { [year]: true };
+    }
+  } else {
+    taxUnit.eitc_eligible = { [year]: false };
+  }
   if (personalPropTaxDollars > 0) {
     taxUnit.personal_property_taxes = { [year]: personalPropTaxDollars };
   }
   if (status === 'MFS') {
     taxUnit.cohabitating_spouses = {
-      [year]: !(input.passiveActivity?.mfsLivedApartAllYearInd ?? false),
+      [year]: !(
+        input.header.mfsLivedApartAllYearInd ??
+        input.passiveActivity?.mfsLivedApartAllYearInd ??
+        false
+      ),
     };
     if (input.header.spouseItemizes) {
       taxUnit.separate_filer_itemizes = { [year]: true };
@@ -1007,10 +1319,51 @@ export function buildPolicyEngineSituation(input: TaxIRReturnInput): Record<stri
     taxUnit.health_savings_account_ald = { [year]: hsaAldDollars };
   }
 
+  const spmUnit: Record<string, unknown> = { members };
+  const childCare = input.credits?.childCare2441;
+  if (childCare !== undefined && childCare.qualifyingPersons.length > 0) {
+    const totalCareDollars = roundCentsToDollars(
+      sumCentsList(childCare.qualifyingPersons.map((p) => p.expensesPaidCents))
+    );
+    if (totalCareDollars > 0) {
+      spmUnit.childcare_expenses = { [year]: totalCareDollars };
+      taxUnit.dependent_care_assistance_qualified_expenses = { [year]: totalCareDollars };
+    }
+  }
+
+  if (situationOptions.enableAcaPtc === true && input.credits?.aca8962?.form1095A.length) {
+    const activeSlips = input.credits.aca8962.form1095A.filter((f) => !f.isVoidInd);
+    const monthlySlcsp: Record<string, number> = {};
+    for (let m = 1; m <= 12; m += 1) {
+      monthlySlcsp[`${year}-${String(m).padStart(2, '0')}`] = 0;
+    }
+    for (const slip of activeSlips) {
+      if (slip.monthlyRows.length > 0) {
+        for (const row of slip.monthlyRows) {
+          if (row.ineligibleForPtcMonthInd) continue;
+          const key = `${year}-${String(row.month).padStart(2, '0')}`;
+          monthlySlcsp[key] = (monthlySlcsp[key] ?? 0) + roundCentsToDollars(row.slcspPremiumCents);
+        }
+      } else {
+        const monthlyAvg = roundCentsToDollars(slip.annualSlcspPremiumCents) / 12;
+        for (let m = 1; m <= 12; m += 1) {
+          const key = `${year}-${String(m).padStart(2, '0')}`;
+          monthlySlcsp[key] = (monthlySlcsp[key] ?? 0) + monthlyAvg;
+        }
+      }
+    }
+    taxUnit.slcsp = monthlySlcsp;
+    for (const memberId of members) {
+      const mObj = people[memberId] as Record<string, unknown>;
+      mObj.pays_aca_premium = { [year]: true };
+      mObj.aca_advance_ptc_paid_on_eligible_estimate = { [year]: true };
+    }
+  }
+
   return {
     people,
     tax_units: { tax_unit: taxUnit },
-    spm_units: { spm_unit: { members } },
+    spm_units: { spm_unit: spmUnit },
     households: { household: { members, state_code: { [year]: 'TX' } } },
     marital_units: maritalUnits,
     families: { family: { members } },
@@ -1053,6 +1406,14 @@ function parseRunnerOracleResult(
     selfEmploymentTaxDollars: optDollars('selfEmploymentTaxDollars'),
     additionalMedicareTaxDollars: optDollars('additionalMedicareTaxDollars'),
     niitDollars: optDollars('niitDollars'),
+    taxableSocialSecurityDollars: optDollars('taxableSocialSecurityDollars'),
+    schedule1ADeductionDollars: optDollars('schedule1ADeductionDollars'),
+    eitcDollars: optDollars('eitcDollars'),
+    cdccDollars: optDollars('cdccDollars'),
+    saversCreditDollars: optDollars('saversCreditDollars'),
+    educationCreditsNonrefDollars: optDollars('educationCreditsNonrefDollars'),
+    aotcRefundableDollars: optDollars('aotcRefundableDollars'),
+    acaPtcDollars: optDollars('acaPtcDollars'),
     rawMetadata,
   };
 }
@@ -1114,7 +1475,7 @@ export function createPolicyEngineUsDriver(options: PythonOracleOptions = {}): O
     const cases = inputs.map((input, idx) => ({
       id: `case_${idx + 1}`,
       taxYear: input.taxYear,
-      situation: buildPolicyEngineSituation(input),
+      situation: buildPolicyEngineSituation(input, options.situationOptions),
     }));
 
     const out = await runOracleRunnerScript(
@@ -1138,7 +1499,7 @@ export function createPolicyEngineUsDriver(options: PythonOracleOptions = {}): O
 
   return {
     engineId: 'policyengine-us',
-    supportedTaxYears: [2025],
+    supportedTaxYears: [2025, 2026],
     checkAvailability,
     evaluateBatch,
     async evaluateReturn(input: TaxIRReturnInput): Promise<OracleEvaluationOutput> {
@@ -1258,6 +1619,39 @@ export function buildTaxsimRow(
     if (saltTotal > 0) row.proptax = saltTotal;
     if (mortgageTotal > 0) row.mortgage = mortgageTotal;
     if (charityTotal > 0) row.otheritem = charityTotal;
+  }
+
+  // Strictly additive Wave 1, 3 & 4 mappings
+  const gssiDollars = roundCentsToDollars(
+    sumCentsList(input.income.ssa1099.map((s) => s.box5NetBenefitsCents))
+  );
+  if (gssiDollars > 0) row.gssi = gssiDollars;
+
+  let puiCents = 0;
+  let suiCents = 0;
+  for (const g of input.income.form1099G) {
+    const netUnempCents = Math.max(
+      0,
+      g.box1UnemploymentCompensationCents -
+        Math.min(g.repaidUnemploymentCents, g.box1UnemploymentCompensationCents)
+    );
+    if (hasSpouse && g.owner === 'SPOUSE') {
+      suiCents += netUnempCents;
+    } else {
+      puiCents += netUnempCents;
+    }
+  }
+  const puiDollars = roundCentsToDollars(puiCents as Cents);
+  const suiDollars = roundCentsToDollars(suiCents as Cents);
+  if (puiDollars > 0) row.pui = puiDollars;
+  if (suiDollars > 0) row.sui = suiDollars;
+
+  const childcare = input.credits?.childCare2441;
+  if (childcare !== undefined && childcare.qualifyingPersons.length > 0) {
+    const careDollars = roundCentsToDollars(
+      sumCentsList(childcare.qualifyingPersons.map((p) => p.expensesPaidCents))
+    );
+    if (careDollars > 0) row.childcare = careDollars;
   }
 
   return row;
