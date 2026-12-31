@@ -124,6 +124,7 @@ function makeF1040Expected(fields: {
       fields.line12fNonItemizerCharitableDeduction ?? 0
     ),
     line13aSchedule1APartV: wholeDollars(fields.line13aSchedule1APartV ?? 0),
+    line13aSchedule1ATotal: wholeDollars(fields.line13aSchedule1APartV ?? 0),
     line13bQbiDeduction: wholeDollars(fields.line13bQbiDeduction ?? 0),
     line14TotalDeductions: wholeDollars(fields.line14TotalDeductions ?? 0),
     line15TaxableIncome: wholeDollars(fields.line15TaxableIncome ?? 0),

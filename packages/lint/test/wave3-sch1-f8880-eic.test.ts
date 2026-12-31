@@ -203,4 +203,51 @@ describe('Wave 3 lint rules — Schedule 1, Form 8880, and Schedule EIC', () => 
     expect(matches).toHaveLength(1);
     expect(report.passed).toBe(true);
   });
+
+  it('emits WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED for legacy 24_to_54 on childless EIC and IRA catch-up window', () => {
+    const eicAmbig = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }],
+      },
+    });
+    const eicRes = calculateReturn(eicAmbig);
+    expect(eicRes.forms.f1040.line27EarnedIncomeCredit).toBeUndefined();
+    const eicLint = lintReturn(eicAmbig, eicRes);
+    expect(eicLint.findings.some((f) => f.code === 'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED')).toBe(true);
+    expect(eicLint.passed).toBe(true);
+
+    const eicExplicit = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '25_to_49' },
+      income: {
+        w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(1_000_000) }],
+      },
+    });
+    const eicExplicitRes = calculateReturn(eicExplicit);
+    expect(eicExplicitRes.forms.f1040.line27EarnedIncomeCredit).toBe(649);
+    expect(
+      lintReturn(eicExplicit, eicExplicitRes).findings.some(
+        (f) => f.code === 'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED'
+      )
+    ).toBe(false);
+
+    const iraAmbig = makeInput({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(5_000_000) }],
+      },
+      adjustments: {
+        traditionalIra: [{ owner: 'TAXPAYER', contributionCents: cents(750_000) }],
+      },
+    });
+    const iraAmbigRes = calculateReturn(iraAmbig);
+    expect(
+      lintReturn(iraAmbig, iraAmbigRes).findings.some(
+        (f) => f.code === 'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED'
+      )
+    ).toBe(true);
+  });
 });

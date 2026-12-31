@@ -399,6 +399,7 @@ export function computePass3DeductionsTier1(
     line12eDeductionDollars: finalLine12e,
     line12fNonItemizerCharitableDollars: finalLine12f,
     line13aSchedule1APartVDollars,
+    line13aSchedule1ATotalDollars: line13aSchedule1APartVDollars,
     line13bQbiDeductionDollars: finalLine13b,
     line14TotalDeductionsDollars,
     scheduleA: normalizedScheduleA,

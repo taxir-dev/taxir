@@ -199,8 +199,13 @@ function ageFromBand(band: AgeBand | undefined): number {
       return 17;
     case '19_to_23':
       return 21;
+    case '24':
+      return 24;
+    case '25_to_49':
     case '24_to_54':
       return 35;
+    case '50_to_54':
+      return 52;
     case '55_to_64':
       return 60;
     case '65_or_older':

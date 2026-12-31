@@ -16,6 +16,7 @@ export interface FixedPointConvergenceResult {
 export interface ComputedScheduleCBusinessTier1 {
   readonly biz_ref: BizRef;
   readonly owner: OwnerRole;
+  readonly grossReceiptsDollars: WholeDollars;
   readonly grossIncomeDollars: WholeDollars;
   readonly totalExpensesExcludingHomeOfficeDollars: WholeDollars;
   readonly simplifiedHomeOfficeDeductionDollars: WholeDollars;
@@ -85,6 +86,8 @@ export interface ComputedForm8889Tier1 {
   readonly deductibleHsaContributionDollars: WholeDollars;
   readonly excessContributionDollars: WholeDollars;
   readonly taxableDistributionsDollars: WholeDollars;
+  /** Form 8889 Line 17b 20% additional tax on non-qualified HSA distributions (IRC § 223(f)(4)). */
+  readonly additionalTaxLine17bDollars: WholeDollars;
 }
 
 /** Aggregated Form 1099-R retirement distribution output (Tier 1). */
@@ -133,7 +136,10 @@ export interface ComputedPass3DeductionsTier1 {
   readonly standardDeductionDollars: WholeDollars;
   readonly line12eDeductionDollars: WholeDollars;
   readonly line12fNonItemizerCharitableDollars: WholeDollars;
+  /** @deprecated Use `line13aSchedule1ATotalDollars` (or `schedule1APartV.allowableSeniorDeductionDollars` for Part V Senior Deduction only). */
   readonly line13aSchedule1APartVDollars: WholeDollars;
+  /** Full Schedule 1-A total carried to Form 1040 Line 13a (Parts II–V combined). */
+  readonly line13aSchedule1ATotalDollars: WholeDollars;
   readonly line13bQbiDeductionDollars: WholeDollars;
   readonly line14TotalDeductionsDollars: WholeDollars;
   readonly scheduleA: ComputedScheduleATier1;
@@ -249,5 +255,7 @@ export interface ComputedSchedule2Tier1 {
   readonly line8AdditionalTaxPlansDollars?: WholeDollars;
   readonly line11AdditionalMedicareTaxDollars?: WholeDollars;
   readonly line12NetInvestmentIncomeTaxDollars?: WholeDollars;
+  /** Schedule 2 Line 17c — Form 8889 Line 17b 20% additional tax on non-qualified HSA distributions. */
+  readonly line17cHsaAdditionalTaxDollars?: WholeDollars;
   readonly line21TotalOtherTaxesDollars: WholeDollars;
 }

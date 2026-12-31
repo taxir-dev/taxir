@@ -73,7 +73,11 @@ function isEitcChildlessAgeEligible(
   filingStatus: IntakeSignals['filingStatus']
 ): boolean {
   const isWithin25to64 = (band: AgeBand | undefined): boolean =>
-    band === undefined || band === '24_to_54' || band === '55_to_64';
+    band === undefined ||
+    band === '25_to_49' ||
+    band === '50_to_54' ||
+    band === '24_to_54' ||
+    band === '55_to_64';
 
   if (filingStatus === 'MFJ') {
     return isWithin25to64(ageBand) || isWithin25to64(spouseAgeBand);

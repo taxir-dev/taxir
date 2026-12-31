@@ -21,6 +21,7 @@ import {
   getRuleset,
   HOUSING_LOCALITY_CODES,
   HSA_COVERAGE_TYPES,
+  isAgeBandAtLeast50,
   line8bLenderRef,
   lotRef,
   maxCents,
@@ -971,7 +972,7 @@ function buildUnifiedForm8606Arb(
 ) {
   const allowSpouse = filingStatus === 'MFJ';
   const entryArb = (owner: OwnerRole, band: AgeBand | undefined) => {
-    const isAge50Plus = band === '55_to_64' || band === '65_or_older';
+    const isAge50Plus = isAgeBandAtLeast50(band) === true;
     const maxNonded = lintClean ? (isAge50Plus ? 800_000 : 700_000) : 900_000;
     return fc
       .record({
@@ -2337,8 +2338,7 @@ function buildUnifiedModerateFamilyArb(
         ? [
             {
               owner: 'TAXPAYER',
-              age50OrOlderInd:
-                s.taxpayerAgeBand === '55_to_64' || s.taxpayerAgeBand === '65_or_older',
+              age50OrOlderInd: isAgeBandAtLeast50(s.taxpayerAgeBand) === true,
               nondeductibleContributionsCents: cents(500_000),
               priorYearTotalBasisCents: ZERO_CENTS,
               yearEndTradSepSimpleIraValueCents: ZERO_CENTS,
@@ -2349,8 +2349,7 @@ function buildUnifiedModerateFamilyArb(
               ? [
                   {
                     owner: 'SPOUSE' as const,
-                    age50OrOlderInd:
-                      effectiveSpouseBand === '55_to_64' || effectiveSpouseBand === '65_or_older',
+                    age50OrOlderInd: isAgeBandAtLeast50(effectiveSpouseBand) === true,
                     nondeductibleContributionsCents: cents(500_000),
                     priorYearTotalBasisCents: ZERO_CENTS,
                     yearEndTradSepSimpleIraValueCents: ZERO_CENTS,
@@ -2988,7 +2987,8 @@ export function assertUnifiedTy2025AccountingConservation(
     (schedule2.line11AdditionalMedicareTaxDollars ?? 0) !==
       form8959.totalAdditionalMedicareTaxLine18Dollars ||
     (schedule2.line12NetInvestmentIncomeTaxDollars ?? 0) !==
-      form8960.netInvestmentIncomeTaxLine17Dollars
+      form8960.netInvestmentIncomeTaxLine17Dollars ||
+    (schedule2.line17cHsaAdditionalTaxDollars ?? 0) !== form8889.additionalTaxLine17bDollars
   ) {
     failUnified('Schedule 2 Part II line component mismatch');
   }
@@ -2996,7 +2996,8 @@ export function assertUnifiedTy2025AccountingConservation(
     schedule2.line4SelfEmploymentTaxDollars +
     (schedule2.line8AdditionalTaxPlansDollars ?? 0) +
     (schedule2.line11AdditionalMedicareTaxDollars ?? 0) +
-    (schedule2.line12NetInvestmentIncomeTaxDollars ?? 0);
+    (schedule2.line12NetInvestmentIncomeTaxDollars ?? 0) +
+    (schedule2.line17cHsaAdditionalTaxDollars ?? 0);
   if (schedule2.line21TotalOtherTaxesDollars !== expectedSch2Line21 || line23 !== expectedSch2Line21) {
     failUnified('Schedule 2 Line 21 / Line 23 mismatch');
   }

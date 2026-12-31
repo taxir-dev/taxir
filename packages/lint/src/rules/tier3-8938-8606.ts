@@ -5,6 +5,7 @@ import {
   cents,
   dollarsToCents,
   getRuleset,
+  isAgeBandAtLeast50,
   maxDollars,
   minDollars,
   multiplyDollarsByRationalToDollars,
@@ -47,7 +48,7 @@ const FBAR_THRESHOLD_CENTS: Cents = cents(1_000_000);
 const FORM8606_RATIO_SCALE = 100_000n;
 
 function isAge50OrOlderFromBand(ageBand: AgeBand | undefined): boolean {
-  return ageBand === '55_to_64' || ageBand === '65_or_older';
+  return isAgeBandAtLeast50(ageBand) === true;
 }
 
 function ownerSortOrder(owner: OwnerRole): number {

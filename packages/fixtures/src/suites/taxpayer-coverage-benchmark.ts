@@ -293,7 +293,7 @@ function generateHousehold(
   > = [];
 
   let filingStatus: FilingStatus = 'SINGLE';
-  let taxpayerAgeBand: AgeBand = '24_to_54';
+  let taxpayerAgeBand: AgeBand = '25_to_49';
   let spouseAgeBand: AgeBand | undefined;
   let residencyStatus: 'US_CITIZEN_OR_RESIDENT' | 'NRA' = 'US_CITIZEN_OR_RESIDENT';
   let deductionMethod: 'STANDARD' | 'ITEMIZED' = 'STANDARD';
@@ -495,8 +495,8 @@ function generateHousehold(
     }
   } else if (cohort === 'HIGH_INCOME_W2_INVESTOR') {
     filingStatus = rng.chance(0.62) ? 'MFJ' : rng.chance(0.9) ? 'SINGLE' : rng.chance(0.6) ? 'HOH' : 'MFS';
-    taxpayerAgeBand = rng.chance(0.75) ? '24_to_54' : '55_to_64';
-    if (filingStatus === 'MFJ') spouseAgeBand = rng.chance(0.75) ? '24_to_54' : '55_to_64';
+    taxpayerAgeBand = rng.chance(0.75) ? '25_to_49' : '55_to_64';
+    if (filingStatus === 'MFJ') spouseAgeBand = rng.chance(0.75) ? '25_to_49' : '55_to_64';
     const numKids = filingStatus === 'HOH' ? maybeAddChildren(2, [0.7, 0.3]) || 1 : maybeAddChildren(3, [0.22, 0.24, 0.08]);
     if (filingStatus === 'HOH' && dependents.length === 0) dependents.push(makeChildDep(`d_${tag}_0`));
 
@@ -728,8 +728,8 @@ function generateHousehold(
     }
   } else if (cohort === 'MIDDLE_INCOME_W2_FAMILY') {
     filingStatus = rng.chance(0.52) ? 'MFJ' : rng.chance(0.75) ? 'SINGLE' : 'HOH';
-    taxpayerAgeBand = rng.chance(0.84) ? '24_to_54' : '55_to_64';
-    if (filingStatus === 'MFJ') spouseAgeBand = rng.chance(0.84) ? '24_to_54' : '55_to_64';
+    taxpayerAgeBand = rng.chance(0.84) ? '25_to_49' : '55_to_64';
+    if (filingStatus === 'MFJ') spouseAgeBand = rng.chance(0.84) ? '25_to_49' : '55_to_64';
     const numKids = filingStatus === 'HOH' ? maybeAddChildren(3, [0.55, 0.35, 0.1]) || 1 : maybeAddChildren(3, [0.22, 0.2, 0.08]);
     if (filingStatus === 'HOH' && dependents.length === 0) dependents.push(makeChildDep(`d_${tag}_0`));
 
@@ -928,14 +928,14 @@ function generateHousehold(
     }
   } else if (cohort === 'LOWER_INCOME_WORKER') {
     filingStatus = rng.chance(0.6) ? 'SINGLE' : rng.chance(0.7) ? 'HOH' : 'MFJ';
-    if (filingStatus === 'MFJ') spouseAgeBand = '24_to_54';
+    if (filingStatus === 'MFJ') spouseAgeBand = '25_to_49';
     const numKids = filingStatus === 'HOH' ? maybeAddChildren(3, [0.48, 0.34, 0.18]) || 1 : filingStatus === 'MFJ' ? maybeAddChildren(3, [0.22, 0.2, 0.12]) : 0;
     if (filingStatus === 'HOH' && dependents.length === 0) dependents.push(makeChildDep(`d_${tag}_0`));
     taxpayerAgeBand =
       dependents.length === 0 && rng.chance(0.1)
         ? '19_to_23'
         : rng.chance(0.9)
-          ? '24_to_54'
+          ? '25_to_49'
           : '55_to_64';
 
     const box12: { code: string; amountDollars: number }[] = [];
@@ -1062,8 +1062,8 @@ function generateHousehold(
   } else {
     // PASS_THROUGH_FARM_COMPLEX_BUS (6.2%)
     filingStatus = rng.chance(0.64) ? 'MFJ' : rng.chance(0.88) ? 'SINGLE' : 'HOH';
-    taxpayerAgeBand = rng.chance(0.7) ? '24_to_54' : '55_to_64';
-    if (filingStatus === 'MFJ') spouseAgeBand = '24_to_54';
+    taxpayerAgeBand = rng.chance(0.7) ? '25_to_49' : '55_to_64';
+    if (filingStatus === 'MFJ') spouseAgeBand = '25_to_49';
     if (filingStatus === 'HOH') dependents.push(makeChildDep(`d_${tag}_0`));
 
     if (rng.chance(0.5)) {

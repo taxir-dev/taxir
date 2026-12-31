@@ -10,6 +10,7 @@ import {
   f1099rRef,
   FORM1116_INCOME_CATEGORIES,
   getRuleset,
+  isAgeBandAtLeast50,
   maxDollars,
   minDollars,
   multiplyCentsByRateBps,
@@ -170,7 +171,7 @@ function ownerSortOrder(owner: OwnerRole): number {
 }
 
 function isAge50OrOlderFromBand(ageBand: AgeBand | undefined): boolean {
-  return ageBand === '55_to_64' || ageBand === '65_or_older';
+  return isAgeBandAtLeast50(ageBand) === true;
 }
 
 /**
@@ -1419,7 +1420,8 @@ export function evaluateTier3ReferenceReturn(
   const sch2Line4 = scheduleSE.totalSelfEmploymentTaxDollars;
   const sch2Line11 = form8959.totalAdditionalMedicareTaxLine18Dollars;
   const sch2Line12 = form8960.netInvestmentIncomeTaxLine17Dollars;
-  const sch2Line21 = addDollars(sch2Line4, sch2Line11, sch2Line12);
+  const sch2Line17c = form8889.additionalTaxLine17bDollars;
+  const sch2Line21 = addDollars(sch2Line4, sch2Line11, sch2Line12, sch2Line17c);
   const schedule2: ComputedSchedule2Tier1 = Object.freeze({
     isAttached: line17Schedule2PartITax > 0 || sch2Line21 > 0,
     line1AmtTaxDollars: line17Schedule2PartITax,
@@ -1427,6 +1429,7 @@ export function evaluateTier3ReferenceReturn(
     line4SelfEmploymentTaxDollars: sch2Line4,
     line11AdditionalMedicareTaxDollars: sch2Line11,
     line12NetInvestmentIncomeTaxDollars: sch2Line12,
+    ...(sch2Line17c > 0 ? { line17cHsaAdditionalTaxDollars: sch2Line17c } : {}),
     line21TotalOtherTaxesDollars: sch2Line21,
   });
 
@@ -1535,6 +1538,7 @@ export function evaluateTier3ReferenceReturn(
     line12eDeductionMethod: pass3.selectedMethod,
     line12fNonItemizerCharitableDeduction: pass3.line12fNonItemizerCharitableDollars,
     line13aSchedule1APartV: pass3.line13aSchedule1APartVDollars,
+    line13aSchedule1ATotal: pass3.line13aSchedule1APartVDollars,
     line13bQbiDeduction: pass3.line13bQbiDeductionDollars,
     line14TotalDeductions: pass3.line14TotalDeductionsDollars,
     line15TaxableIncome,
@@ -1707,6 +1711,7 @@ function makeF1040Expected(fields: {
       fields.line12fNonItemizerCharitableDeduction ?? 0
     ),
     line13aSchedule1APartV: wholeDollars(fields.line13aSchedule1APartV ?? 0),
+    line13aSchedule1ATotal: wholeDollars(fields.line13aSchedule1APartV ?? 0),
     line13bQbiDeduction: wholeDollars(fields.line13bQbiDeduction ?? 0),
     line14TotalDeductions: wholeDollars(fields.line14TotalDeductions ?? 0),
     line15TaxableIncome: wholeDollars(fields.line15TaxableIncome ?? 0),

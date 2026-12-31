@@ -24,6 +24,7 @@ export const HsaForm8889Schema = z
     lastMonthRuleTestingPeriodAppliedInd: z.boolean().default(false),
     acaBronzeOrCatastrophicHdhpInd: z.boolean().default(false),
     dpcArrangementMonthlyFeeCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    exceptionTo20PctAdditionalTaxInd: z.boolean().default(false),
   })
   .strict();
 

@@ -17,10 +17,57 @@ export const FILING_STATUSES = ['SINGLE', 'MFJ', 'MFS', 'HOH', 'QSS'] as const;
 export type FilingStatus = (typeof FILING_STATUSES)[number];
 
 /** Non-PII taxpayer/spouse age bands replacing exact dates of birth. */
-export const AGE_BANDS = ['under_19', '19_to_23', '24_to_54', '55_to_64', '65_or_older'] as const;
+export const AGE_BANDS = [
+  'under_19',
+  '19_to_23',
+  '24',
+  '25_to_49',
+  '50_to_54',
+  '24_to_54',
+  '55_to_64',
+  '65_or_older',
+] as const;
 
 /** Non-PII age band enum for taxpayer and spouse. */
 export type AgeBand = (typeof AGE_BANDS)[number];
+
+/**
+ * Returns whether `band` unambiguously satisfies the childless EIC age 25–64 window (IRC § 32(c)(1)(A)(ii)).
+ * Returns `undefined` when `band` is omitted or the legacy ambiguous `'24_to_54'` value.
+ */
+export function isAgeBandAtLeast25Under65(band: AgeBand | undefined): boolean | undefined {
+  if (band === '25_to_49' || band === '50_to_54' || band === '55_to_64') {
+    return true;
+  }
+  if (band === 'under_19' || band === '19_to_23' || band === '24' || band === '65_or_older') {
+    return false;
+  }
+  return undefined;
+}
+
+/**
+ * Returns whether `band` unambiguously satisfies the age 50+ IRA catch-up threshold (IRC § 219(b)(5)(B)).
+ * Returns `undefined` when `band` is omitted or the legacy ambiguous `'24_to_54'` value.
+ */
+export function isAgeBandAtLeast50(band: AgeBand | undefined): boolean | undefined {
+  if (band === '50_to_54' || band === '55_to_64' || band === '65_or_older') {
+    return true;
+  }
+  if (band === 'under_19' || band === '19_to_23' || band === '24' || band === '25_to_49') {
+    return false;
+  }
+  return undefined;
+}
+
+/** Returns whether `band` satisfies the age 55+ HSA catch-up threshold (IRC § 223(b)(3)). */
+export function isAgeBandAtLeast55(band: AgeBand | undefined): boolean {
+  return band === '55_to_64' || band === '65_or_older';
+}
+
+/** Returns whether `band` satisfies the age 65+ threshold (IRC § 63(f), § 223(f)(4)(C)). */
+export function isAgeBandAtLeast65(band: AgeBand | undefined): boolean {
+  return band === '65_or_older';
+}
 
 /** Non-PII dependent age tiers at tax year end replacing exact DOB. */
 export const DEPENDENT_AGE_TIERS = ['under_17', '17_to_18', 'student_19_to_23', 'other'] as const;

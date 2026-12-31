@@ -65,7 +65,11 @@ function isEitcChildlessAgeEligible(
   filingStatus: FilingStatus | undefined
 ): boolean {
   const isWithin25to64 = (band: AgeBand | undefined): boolean =>
-    band === undefined || band === '24_to_54' || band === '55_to_64';
+    band === undefined ||
+    band === '25_to_49' ||
+    band === '50_to_54' ||
+    band === '24_to_54' ||
+    band === '55_to_64';
 
   if (filingStatus === 'MFJ') {
     return isWithin25to64(ageBand) || isWithin25to64(spouseAgeBand);
@@ -1188,6 +1192,20 @@ export function getMissingInputs(
       authorityRef: ruleset.schedule1Common.traditionalIra.singleOrHohOrMfsApartStartDollars.authority,
     });
   }
+  tradIraList.forEach((raw, idx) => {
+    const entry = asRecord(raw);
+    const ownerBand =
+      entry?.owner === 'SPOUSE' ? header?.spouseAgeBand : header?.taxpayerAgeBand;
+    if (ownerBand === '24_to_54' && typeof entry?.age50OrOlderInd !== 'boolean') {
+      missingInputs.push({
+        pointer: `/adjustments/traditionalIra/${idx}/age50OrOlderInd`,
+        required: false,
+        formId: 'SCH_1',
+        reason: 'Confirm age 50+ status within the 24_to_54 age band to apply the IRA catch-up contribution limit.',
+        authorityRef: ruleset.form8606.iraCatchUpAge50Dollars.authority,
+      });
+    }
+  });
 
   // Wave 1: SSA-1099 / RRB-1099 validation & lump-sum election hard-stop
   const ssa1099List = asArray(income?.ssa1099);

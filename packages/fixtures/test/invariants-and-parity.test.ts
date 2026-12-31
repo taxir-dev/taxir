@@ -305,6 +305,7 @@ function referenceTier0CalculateReturn(
       line12eStandardDeduction: l12e,
       line12fNonItemizerCharitableDeduction: l12f,
       line13aSchedule1APartV: l13a,
+      line13aSchedule1ATotal: l13a,
       line14TotalDeductions: l14,
       line15TaxableIncome: l15,
       line16Tax: l16,
@@ -742,12 +743,12 @@ describe('Fast-Check Arbitraries & Layer 5 Schema Field Parity', () => {
   it('classifies 100% of leaf paths in buildTaxIRInputJsonSchema() with zero omissions or stale keys', () => {
     const schema = buildTaxIRInputJsonSchema();
     const leaves = extractJsonSchemaLeafPaths(schema);
-    expect(leaves.length).toBe(729);
+    expect(leaves.length).toBe(730);
 
     const report = verifySchemaFieldClassification(schema);
     expect(report.passed).toBe(true);
-    expect(report.totalSchemaLeaves).toBe(729);
-    expect(report.classifiedCount).toBe(729);
+    expect(report.totalSchemaLeaves).toBe(730);
+    expect(report.classifiedCount).toBe(730);
     expect(report.missingLeaves).toEqual([]);
     expect(report.extraRegistryEntries).toEqual([]);
 

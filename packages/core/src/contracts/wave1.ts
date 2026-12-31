@@ -122,7 +122,10 @@ export interface ComputedForm1040Tier0 {
   readonly line12eStandardDeduction: WholeDollars;
   readonly line12eDeductionMethod?: 'STANDARD' | 'ITEMIZED';
   readonly line12fNonItemizerCharitableDeduction: WholeDollars;
+  /** @deprecated Use `line13aSchedule1ATotal` (or `forms.schedule1APartV.allowableSeniorDeductionDollars` for Part V Senior Deduction only). */
   readonly line13aSchedule1APartV?: WholeDollars;
+  /** Full Schedule 1-A total carried to Form 1040 Line 13a (Parts II–V combined). */
+  readonly line13aSchedule1ATotal?: WholeDollars;
   readonly line13bQbiDeduction?: WholeDollars;
   readonly line14TotalDeductions: WholeDollars;
   readonly line15TaxableIncome: WholeDollars;
@@ -391,6 +394,7 @@ export const OTHER_LINT_CODES = [
   'ERR_FORM_4547_NOT_EFFECTIVE_BEFORE_2026',
   'ERR_FORM_4547_PILOT_INELIGIBLE',
   'WARN_FORM_4547_CONTRIBUTION_LIMIT_EXCEEDED',
+  'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED',
 ] as const;
 
 /** Union of all `@taxir/lint` finding codes. */

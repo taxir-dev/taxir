@@ -8,6 +8,7 @@ import {
   TaxIRReturnInputSchema,
   w2Ref,
 } from '@taxir/core';
+import { calculateReturn } from '../src/forms/f1040.js';
 import { computeForm8889Tier1 } from '../src/forms/f8889.js';
 import {
   compute1099RTier1,
@@ -170,5 +171,60 @@ describe('Tier 1 Form 8889 (HSA) & Form 1099-R', () => {
     );
     expect(merged.NY?.stateTaxWithheldCents).toBe(305_000);
     expect(merged.NY?.localTaxWithheldCents).toBe(102_000);
+  });
+
+  it('computes Form 8889 Line 17b 20% additional tax (IRC § 223(f)(4)) and carries to Schedule 2 Line 17c / Form 1040 Line 23', () => {
+    const baseHsa = (ageBand: '25_to_49' | '65_or_older', exceptionInd = false) => ({
+      taxYear: 2025 as const,
+      header: { filingStatus: 'SINGLE' as const, taxpayerAgeBand: ageBand },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(7_330_000),
+            box2FedTaxWithheldCents: cents(1_000_000),
+          },
+        ],
+      },
+      adjustments: {
+        hsa: [
+          {
+            owner: 'TAXPAYER' as const,
+            coverageType: 'SELF' as const,
+            monthsEligible: 12,
+            directContributionsCents: cents(320_000),
+            distributionsCents: cents(230_000),
+            qualifiedMedicalExpensesCents: cents(178_000),
+            exceptionTo20PctAdditionalTaxInd: exceptionInd,
+          },
+        ],
+      },
+    });
+
+    // Under age 65, no exception -> $520 taxable * 20% = $104 additional tax on Schedule 2 Line 17c & Form 1040 Line 23
+    const taxed = calculateReturn(baseHsa('25_to_49', false));
+    expect(taxed.forms.form8889?.taxableDistributionsDollars).toBe(520);
+    expect(taxed.forms.form8889?.additionalTaxLine17bDollars).toBe(104);
+    expect(taxed.forms.schedule2?.line17cHsaAdditionalTaxDollars).toBe(104);
+    expect(taxed.forms.schedule2?.line21TotalOtherTaxesDollars).toBe(104);
+    expect(taxed.forms.f1040.line23OtherTaxes).toBe(104);
+    expect(taxed.forms.f1040.line24TotalTax).toBe(7_091);
+    expect(taxed.forms.f1040.line34Overpaid).toBe(2_909);
+    expect(taxed.attachedForms).toContain('SCH_2');
+
+    // Age 65+ -> exempt from 20% additional tax
+    const senior = calculateReturn(baseHsa('65_or_older', false));
+    expect(senior.forms.form8889?.taxableDistributionsDollars).toBe(520);
+    expect(senior.forms.form8889?.additionalTaxLine17bDollars).toBe(0);
+    expect(senior.forms.schedule2?.line17cHsaAdditionalTaxDollars).toBeUndefined();
+    expect(senior.forms.f1040.line23OtherTaxes ?? 0).toBe(0);
+
+    // Under 65 with death/disability exception -> exempt from 20% additional tax
+    const exempt = calculateReturn(baseHsa('25_to_49', true));
+    expect(exempt.forms.form8889?.taxableDistributionsDollars).toBe(520);
+    expect(exempt.forms.form8889?.additionalTaxLine17bDollars).toBe(0);
+    expect(exempt.forms.schedule2?.line17cHsaAdditionalTaxDollars).toBeUndefined();
+    expect(exempt.forms.f1040.line23OtherTaxes ?? 0).toBe(0);
   });
 });

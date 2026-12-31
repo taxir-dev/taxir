@@ -146,6 +146,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
           {
             biz_ref: bizRef('biz_1'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(58_000),
             grossIncomeDollars: wholeDollars(58_000),
             totalExpensesExcludingHomeOfficeDollars: wholeDollars(6_500),
             simplifiedHomeOfficeDeductionDollars: wholeDollars(1_500),
@@ -229,6 +230,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
           {
             biz_ref: bizRef('biz_consult'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(120_000),
             grossIncomeDollars: wholeDollars(120_000),
             totalExpensesExcludingHomeOfficeDollars: wholeDollars(20_000),
             simplifiedHomeOfficeDeductionDollars: wholeDollars(0),
@@ -750,6 +752,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
         deductibleHsaContributionDollars: wholeDollars(6_750),
         excessContributionDollars: wholeDollars(0),
         taxableDistributionsDollars: wholeDollars(0),
+        additionalTaxLine17bDollars: wholeDollars(0),
       },
       expectedLint: {
         expectedPassed: true,
@@ -805,6 +808,7 @@ export const STRATUM_3_GOLDEN_RETURNS: readonly Stratum3GoldenCase[] = [
         deductibleHsaContributionDollars: wholeDollars(700),
         excessContributionDollars: wholeDollars(800),
         taxableDistributionsDollars: wholeDollars(800),
+        additionalTaxLine17bDollars: wholeDollars(160),
       },
       expectedLint: {
         expectedPassed: false,
@@ -1085,6 +1089,7 @@ export const STRATUM_3_TY2025_PAIRED_RETURNS: readonly Stratum3GoldenCase[] = [
         deductibleHsaContributionDollars: wholeDollars(0),
         excessContributionDollars: wholeDollars(4_300),
         taxableDistributionsDollars: wholeDollars(0),
+        additionalTaxLine17bDollars: wholeDollars(0),
       },
       expectedLint: {
         expectedPassed: false,
@@ -1133,6 +1138,7 @@ export const STRATUM_3_TY2025_PAIRED_RETURNS: readonly Stratum3GoldenCase[] = [
           {
             biz_ref: bizRef('biz_1'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(433),
             grossIncomeDollars: wholeDollars(433),
             totalExpensesExcludingHomeOfficeDollars: wholeDollars(0),
             simplifiedHomeOfficeDeductionDollars: wholeDollars(0),

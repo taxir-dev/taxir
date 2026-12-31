@@ -149,6 +149,7 @@ import {
 } from './rules/scope-gate.js';
 import {
   WAVE3_LINT_CODES,
+  checkAmbiguousAgeBandConfirmation,
   checkEitcForm8867DueDiligence,
   checkForm8880Disqualified,
   checkScheduleAGamblingLossCapped,

@@ -315,7 +315,7 @@ function buildCorpus() {
   });
   const eic0_25 = parse({
     taxYear: 2025,
-    header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+    header: { filingStatus: 'SINGLE', taxpayerAgeBand: '25_to_49' },
     income: { w2: [makeW2({ id: 'w_ei0', wagesDollars: 12_000, year: 2025 })] },
   });
   const eic3_26 = parse({
@@ -326,7 +326,7 @@ function buildCorpus() {
   });
   const eicPhaseIn = parse({
     taxYear: 2025,
-    header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+    header: { filingStatus: 'SINGLE', taxpayerAgeBand: '25_to_49' },
     income: { w2: [makeW2({ id: 'w_eip', wagesDollars: 5_000, year: 2025 })] },
   });
   const gamblingLint = parse({

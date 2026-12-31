@@ -172,6 +172,7 @@ function makeF1040(
       fields.line12fNonItemizerCharitableDeduction ?? 0
     ),
     line13aSchedule1APartV: wholeDollars(fields.line13aSchedule1APartV ?? 0),
+    line13aSchedule1ATotal: wholeDollars(fields.line13aSchedule1APartV ?? 0),
     line14TotalDeductions: wholeDollars(fields.line14TotalDeductions),
     line15TaxableIncome: wholeDollars(fields.line15TaxableIncome),
     line16Tax: wholeDollars(fields.line16Tax),

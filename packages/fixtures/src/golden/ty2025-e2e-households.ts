@@ -340,6 +340,7 @@ export const TY2025_E2E_HOUSEHOLDS: readonly Ty2025E2eHouseholdCase[] = Object.f
         deductibleHsaContributionDollars: wholeDollars(5_550),
         excessContributionDollars: ZERO_DOLLARS,
         taxableDistributionsDollars: ZERO_DOLLARS,
+        additionalTaxLine17bDollars: ZERO_DOLLARS,
       },
       espp: {
         isAttached: true,
@@ -1157,6 +1158,7 @@ export const TY2025_E2E_HOUSEHOLDS: readonly Ty2025E2eHouseholdCase[] = Object.f
         deductibleHsaContributionDollars: wholeDollars(6_550),
         excessContributionDollars: ZERO_DOLLARS,
         taxableDistributionsDollars: ZERO_DOLLARS,
+        additionalTaxLine17bDollars: ZERO_DOLLARS,
       },
       espp: {
         isAttached: true,
@@ -1505,6 +1507,7 @@ export const TY2025_E2E_HOUSEHOLDS: readonly Ty2025E2eHouseholdCase[] = Object.f
           {
             biz_ref: bizRef('biz_h4_consult'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(125_000),
             grossIncomeDollars: wholeDollars(125_000),
             totalExpensesExcludingHomeOfficeDollars: wholeDollars(25_000),
             simplifiedHomeOfficeDeductionDollars: ZERO_DOLLARS,
@@ -2247,6 +2250,7 @@ export const TY2025_E2E_HOUSEHOLDS: readonly Ty2025E2eHouseholdCase[] = Object.f
         deductibleHsaContributionDollars: wholeDollars(8_000),
         excessContributionDollars: ZERO_DOLLARS,
         taxableDistributionsDollars: ZERO_DOLLARS,
+        additionalTaxLine17bDollars: ZERO_DOLLARS,
       },
       scheduleD: makeScheduleDExpected({
         isAttached: true,
@@ -2867,6 +2871,7 @@ export const TY2025_E2E_NEGATIVE_CASES: readonly Ty2025E2eHouseholdCase[] = Obje
         deductibleHsaContributionDollars: wholeDollars(4_300),
         excessContributionDollars: wholeDollars(700),
         taxableDistributionsDollars: ZERO_DOLLARS,
+        additionalTaxLine17bDollars: ZERO_DOLLARS,
       },
       schedule1: {
         isAttached: true,

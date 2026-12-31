@@ -3,6 +3,8 @@ import {
   ZERO_DOLLARS,
   addCents,
   addDollars,
+  isAgeBandAtLeast25Under65,
+  isAgeBandAtLeast50,
   minDollars,
   multiplyDollarsByRateBpsToDollars,
   roundCentsToDollars,
@@ -13,6 +15,7 @@ import {
   type TaxYearRuleset,
 } from '@taxir/core';
 import { form1040Authority } from '../authorities.js';
+import { deriveTier0IncomeDollars } from './scope-gate.js';
 
 /** Wave 3 lint codes emitted by `evaluateWave3Lint`. */
 export const WAVE3_LINT_CODES = [
@@ -23,6 +26,7 @@ export const WAVE3_LINT_CODES = [
   'INFO_FORM_8880_DISQUALIFIED_STUDENT_OR_DEPENDENT',
   'WARN_1099_WITHHOLDING_PAYER_HYDRATION_REQUIRED',
   'WARN_FORM_8867_DUE_DILIGENCE_REQUIRED',
+  'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED',
 ] as const satisfies readonly LintCode[];
 
 export type Wave3LintCode = (typeof WAVE3_LINT_CODES)[number];
@@ -63,12 +67,9 @@ export function checkTraditionalIraExcessContribution(
   // Fallback when `computed` is absent: check combined Traditional + Form 8606 vs statutory cap.
   let totalExcess = ZERO_DOLLARS;
   for (const entry of entries) {
-    const isAge50Plus =
-      entry.age50OrOlderInd ??
-      (entry.owner === 'SPOUSE'
-        ? input.header.spouseAgeBand === '55_to_64' || input.header.spouseAgeBand === '65_or_older'
-        : input.header.taxpayerAgeBand === '55_to_64' ||
-          input.header.taxpayerAgeBand === '65_or_older');
+    const ownerBand =
+      entry.owner === 'SPOUSE' ? input.header.spouseAgeBand : input.header.taxpayerAgeBand;
+    const isAge50Plus = entry.age50OrOlderInd ?? isAgeBandAtLeast50(ownerBand) === true;
     const limit = isAge50Plus
       ? addDollars(
           ruleset.form8606.iraAnnualContributionLimitUnder50Dollars.value,
@@ -291,6 +292,146 @@ export function checkEitcForm8867DueDiligence(
   };
 }
 
+/**
+ * Emits `WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED` when legacy `'24_to_54'` lacks
+ * an explicit override needed for childless EIC (age 25+) or IRA catch-up (age 50–54).
+ */
+export function checkAmbiguousAgeBandConfirmation(
+  input: TaxIRReturnInput,
+  ruleset: TaxYearRuleset,
+  computed?: ComputedFederalReturn
+): LintFinding | null {
+  const pointers: string[] = [];
+  const reasons: string[] = [];
+  const { header, scopeTriggers } = input;
+  const eitcOpts = input.credits?.eitc;
+
+  // Check childless EIC ambiguity: only warn when otherwise potentially eligible.
+  const depCount =
+    input.dependents.length > 0
+      ? input.dependents.filter(
+          (d) =>
+            (d.relationshipCd === 'CHILD' ||
+              d.relationshipCd === 'STEPCHILD' ||
+              d.relationshipCd === 'FOSTER_CHILD' ||
+              d.relationshipCd === 'SIBLING' ||
+              d.relationshipCd === 'GRANDCHILD') &&
+            (d.ageTierTaxYearEnd !== 'other' || d.permanentlyAndTotallyDisabledInd) &&
+            d.monthsLivedInHome > 6 &&
+            d.hasValidWorkSsnInd === true
+        ).length
+      : header.qualifyingChildrenCount;
+  const poEnd =
+    header.filingStatus === 'MFJ'
+      ? ruleset.eitcSchedule.byQualifyingChildren[0].value.completedPhaseoutMfjDollars
+      : ruleset.eitcSchedule.byQualifyingChildren[0].value.completedPhaseoutSingleOrHohOrQssDollars;
+  const eicIncome =
+    computed?.forms.scheduleEic !== undefined
+      ? {
+          earnedIncomeDollars: computed.forms.scheduleEic.earnedIncomeDollars,
+          agiDollars: computed.forms.scheduleEic.agiDollars,
+          investmentIncomeDollars: computed.forms.scheduleEic.investmentIncomeDollars,
+        }
+      : (() => {
+          const derived = deriveTier0IncomeDollars(input, computed);
+          return {
+            earnedIncomeDollars: derived.earnedIncomeDollars,
+            agiDollars: derived.agiDollars,
+            investmentIncomeDollars: derived.eitcInvestmentIncomeDollars,
+          };
+        })();
+  const childlessEicCandidate =
+    depCount === 0 &&
+    eitcOpts?.electsNotToClaimInd !== true &&
+    eitcOpts?.usMainHomeMoreThanHalfYearInd !== false &&
+    scopeTriggers?.hasPriorEitcDisallowanceForm8862 !== true &&
+    scopeTriggers?.electsCombatPayForEitc !== true &&
+    scopeTriggers?.claimsForm2555Feie !== true &&
+    (input.form2555?.length ?? 0) === 0 &&
+    header.residencyStatus === 'US_CITIZEN_OR_RESIDENT' &&
+    scopeTriggers?.isDualStatusYear !== true &&
+    header.taxpayerHasValidWorkSsnInd &&
+    (header.filingStatus !== 'MFJ' || header.spouseHasValidWorkSsnInd) &&
+    !header.canBeClaimedAsDependent &&
+    (header.filingStatus !== 'MFJ' || !header.spouseCanBeClaimedAsDependent) &&
+    header.filingStatus !== 'MFS' &&
+    eicIncome.earnedIncomeDollars > 0 &&
+    eicIncome.investmentIncomeDollars <= ruleset.eitcSchedule.investmentIncomeLimitDollars.value &&
+    eicIncome.earnedIncomeDollars < poEnd &&
+    eicIncome.agiDollars < poEnd;
+
+  if (childlessEicCandidate) {
+    if (header.filingStatus === 'MFJ') {
+      const tpUnambig = isAgeBandAtLeast25Under65(header.taxpayerAgeBand);
+      const spUnambig = isAgeBandAtLeast25Under65(header.spouseAgeBand);
+      const tpConfirmed = tpUnambig === true || eitcOpts?.taxpayerAtLeast25Ind === true;
+      const spConfirmed = spUnambig === true || eitcOpts?.spouseAtLeast25Ind === true;
+      if (!tpConfirmed && !spConfirmed) {
+        if (header.taxpayerAgeBand === '24_to_54' && typeof eitcOpts?.taxpayerAtLeast25Ind !== 'boolean') {
+          pointers.push('/header/taxpayerAgeBand', '/credits/eitc/taxpayerAtLeast25Ind');
+          reasons.push('childless EIC age 25+ (taxpayer)');
+        }
+        if (header.spouseAgeBand === '24_to_54' && typeof eitcOpts?.spouseAtLeast25Ind !== 'boolean') {
+          pointers.push('/header/spouseAgeBand', '/credits/eitc/spouseAtLeast25Ind');
+          reasons.push('childless EIC age 25+ (spouse)');
+        }
+      }
+    } else if (
+      header.taxpayerAgeBand === '24_to_54' &&
+      typeof eitcOpts?.taxpayerAtLeast25Ind !== 'boolean'
+    ) {
+      pointers.push('/header/taxpayerAgeBand', '/credits/eitc/taxpayerAtLeast25Ind');
+      reasons.push('childless EIC age 25+ (taxpayer)');
+    }
+  }
+
+  // Check IRA catch-up window ambiguity (under-50 limit < combined <= age-50 limit).
+  const under50Limit = ruleset.form8606.iraAnnualContributionLimitUnder50Dollars.value;
+  const age50Limit = addDollars(under50Limit, ruleset.form8606.iraCatchUpAge50Dollars.value);
+  (input.adjustments?.traditionalIra ?? []).forEach((entry, idx) => {
+    const ownerBand = entry.owner === 'SPOUSE' ? header.spouseAgeBand : header.taxpayerAgeBand;
+    if (ownerBand !== '24_to_54' || typeof entry.age50OrOlderInd === 'boolean') {
+      return;
+    }
+    const f8606Entry = input.form8606?.find((f) => f.owner === entry.owner);
+    if (typeof f8606Entry?.age50OrOlderInd === 'boolean') {
+      return;
+    }
+    const combinedDollars = roundCentsToDollars(
+      addCents(entry.contributionCents, f8606Entry?.nondeductibleContributionsCents ?? ZERO_CENTS)
+    );
+    if (combinedDollars > under50Limit && combinedDollars <= age50Limit) {
+      pointers.push(`/adjustments/traditionalIra/${idx}/age50OrOlderInd`);
+      reasons.push(`IRA catch-up age 50+ (${entry.owner.toLowerCase()})`);
+    }
+  });
+  (input.form8606 ?? []).forEach((filing, idx) => {
+    if ((input.adjustments?.traditionalIra ?? []).some((e) => e.owner === filing.owner)) {
+      return;
+    }
+    const ownerBand = filing.owner === 'SPOUSE' ? header.spouseAgeBand : header.taxpayerAgeBand;
+    if (ownerBand !== '24_to_54' || typeof filing.age50OrOlderInd === 'boolean') {
+      return;
+    }
+    const contribDollars = roundCentsToDollars(filing.nondeductibleContributionsCents);
+    if (contribDollars > under50Limit && contribDollars <= age50Limit) {
+      pointers.push(`/form8606/${idx}/age50OrOlderInd`);
+      reasons.push(`Form 8606 IRA catch-up age 50+ (${filing.owner.toLowerCase()})`);
+    }
+  });
+
+  if (reasons.length === 0) {
+    return null;
+  }
+  return {
+    code: 'WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED',
+    severity: 'WARNING',
+    message: `Legacy age band '24_to_54' is ambiguous for ${reasons.join('; ')}. Use '24', '25_to_49', or '50_to_54', or provide the explicit age override flag.`,
+    pointers: Array.from(new Set(pointers)),
+    authorityRef: ruleset.eitcSchedule.investmentIncomeLimitDollars.authority,
+  };
+}
+
 /** Evaluates all Wave 3 Schedule 1, Form 8880, and Schedule EIC lint rules. */
 export function evaluateWave3Lint(
   input: TaxIRReturnInput,
@@ -305,6 +446,7 @@ export function evaluateWave3Lint(
     checkForm8880Disqualified(input, ruleset, computed),
     checkWave3WithholdingPayerHydration(input, ruleset),
     checkEitcForm8867DueDiligence(ruleset, computed),
+    checkAmbiguousAgeBandConfirmation(input, ruleset, computed),
   ];
   return candidates.filter((finding): finding is LintFinding => finding !== null);
 }

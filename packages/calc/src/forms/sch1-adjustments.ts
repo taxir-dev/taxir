@@ -16,6 +16,7 @@ import {
   addCents,
   addDollars,
   getRuleset,
+  isAgeBandAtLeast50,
   maxDollars,
   minCents,
   minDollars,
@@ -32,7 +33,7 @@ import type { ComputedPass1Baseline } from './pass1-baseline.js';
 import { computeSocialSecurityTier4 } from './social-security.js';
 
 function isAge50OrOlderFromBand(ageBand: AgeBand | undefined): boolean {
-  return ageBand === '55_to_64' || ageBand === '65_or_older';
+  return isAgeBandAtLeast50(ageBand) === true;
 }
 
 function ownerSortOrder(owner: OwnerRole): number {

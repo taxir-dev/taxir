@@ -14,8 +14,11 @@ import {
   addCents,
   addDollars,
   dollarsToCents,
+  isAgeBandAtLeast55,
+  isAgeBandAtLeast65,
   maxDollars,
   minDollars,
+  multiplyDollarsByRateBpsToDollars,
   multiplyDollarsByRationalToDollars,
   roundCentsToDollars,
   subDollars,
@@ -24,7 +27,7 @@ import { createDollarLineTrace, withAuthorityLine } from '../engine/audit-trace.
 import type { AuditTraceRecorder } from '../engine/dag.js';
 
 function isAge55OrOlder(ageBand: AgeBand | undefined): boolean {
-  return ageBand === '55_to_64' || ageBand === '65_or_older';
+  return isAgeBandAtLeast55(ageBand);
 }
 
 function getW2Box12WByOwner(input: TaxIRReturnInput): Record<OwnerRole, Cents> {
@@ -45,7 +48,7 @@ function getW2Box12WByOwner(input: TaxIRReturnInput): Record<OwnerRole, Cents> {
 /**
  * Computes Tier 1 Form 8889 Health Savings Account (HSA) annual limits, employer
  * W-2 Box 12 code `W` contributions, direct deductible contributions, excess
- * contributions, and taxable non-qualified distributions.
+ * contributions, taxable non-qualified distributions, and Line 17b 20% additional tax.
  */
 export function computeForm8889Tier1(
   input: TaxIRReturnInput,
@@ -67,6 +70,7 @@ export function computeForm8889Tier1(
       deductibleHsaContributionDollars: ZERO_DOLLARS,
       excessContributionDollars: ZERO_DOLLARS,
       taxableDistributionsDollars: ZERO_DOLLARS,
+      additionalTaxLine17bDollars: ZERO_DOLLARS,
     });
   }
 
@@ -80,6 +84,7 @@ export function computeForm8889Tier1(
       deductibleHsaContributionDollars: ZERO_DOLLARS,
       excessContributionDollars: employerDollars,
       taxableDistributionsDollars: ZERO_DOLLARS,
+      additionalTaxLine17bDollars: ZERO_DOLLARS,
     });
   }
 
@@ -91,6 +96,7 @@ export function computeForm8889Tier1(
     readonly employerDollars: WholeDollars;
     readonly directDollars: WholeDollars;
     readonly taxableDistributionsDollars: WholeDollars;
+    readonly additionalTaxLine17bDollars: WholeDollars;
   }
 
   const evaluated: EvaluatedRecord[] = [];
@@ -152,6 +158,16 @@ export function computeForm8889Tier1(
         roundCentsToDollars(rec.qualifiedMedicalExpensesCents)
       )
     );
+    // IRC § 223(f)(4)(B)–(C): 20% additional tax waived for age 65+, death, or disability.
+    const isExemptFrom20PctTax =
+      isAgeBandAtLeast65(ownerAgeBand) || rec.exceptionTo20PctAdditionalTaxInd === true;
+    const additionalTaxLine17bDollars =
+      isExemptFrom20PctTax || taxableDistributionsDollars <= 0
+        ? ZERO_DOLLARS
+        : multiplyDollarsByRateBpsToDollars(
+            taxableDistributionsDollars,
+            hsaRules.nonQualifiedDistributionPenaltyRateBps.value
+          );
 
     evaluated.push({
       owner: rec.owner,
@@ -161,6 +177,7 @@ export function computeForm8889Tier1(
       employerDollars,
       directDollars,
       taxableDistributionsDollars,
+      additionalTaxLine17bDollars,
     });
   }
 
@@ -193,6 +210,9 @@ export function computeForm8889Tier1(
   const directContributionsDollars = addDollars(...evaluated.map((e) => e.directDollars));
   const taxableDistributionsDollars = addDollars(
     ...evaluated.map((e) => e.taxableDistributionsDollars)
+  );
+  const additionalTaxLine17bDollars = addDollars(
+    ...evaluated.map((e) => e.additionalTaxLine17bDollars)
   );
 
   const remainingRoomAfterEmployer = maxDollars(
@@ -258,6 +278,21 @@ export function computeForm8889Tier1(
         authorityRef: withAuthorityLine(hsaAuth, 'Form 8889 Line 16 / Schedule 1 Line 8f'),
       })
     );
+    if (additionalTaxLine17bDollars > 0) {
+      record(
+        createDollarLineTrace({
+          lineId: 'f8889.line17b.additionalTax',
+          outputDollars: additionalTaxLine17bDollars,
+          inputs: [
+            'f8889.line16.taxableDistributions',
+            'header.taxpayerAgeBand',
+            'adjustments.hsa[*].exceptionTo20PctAdditionalTaxInd',
+          ],
+          formulaId: 'form_8889_line17b_20pct_additional_tax',
+          authorityRef: hsaRules.nonQualifiedDistributionPenaltyRateBps.authority,
+        })
+      );
+    }
   }
 
   return Object.freeze({
@@ -268,5 +303,6 @@ export function computeForm8889Tier1(
     deductibleHsaContributionDollars,
     excessContributionDollars,
     taxableDistributionsDollars,
+    additionalTaxLine17bDollars,
   });
 }

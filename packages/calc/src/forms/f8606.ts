@@ -10,6 +10,7 @@ import {
   ZERO_DOLLARS,
   addDollars,
   getRuleset,
+  isAgeBandAtLeast50,
   maxDollars,
   minDollars,
   multiplyDollarsByRationalToDollars,
@@ -31,7 +32,7 @@ export interface Form8606Tier3Params {
 }
 
 function isAge50OrOlderFromBand(ageBand: AgeBand | undefined): boolean {
-  return ageBand === '55_to_64' || ageBand === '65_or_older';
+  return isAgeBandAtLeast50(ageBand) === true;
 }
 
 function ownerSortOrder(owner: OwnerRole): number {

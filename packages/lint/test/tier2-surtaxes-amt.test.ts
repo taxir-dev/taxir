@@ -818,4 +818,78 @@ describe('@taxir/lint Tier 2: Form 8959, Form 8960, and Form 6251 Rules', () => 
     expect(withFull).toEqual(standalone);
     expect(lintReturn(input).findings).toEqual(lintReturn(input, full).findings);
   });
+
+  it('passes only Part V Senior Deduction (not tips/overtime) to Form 1116 inside standalone AMT lint', () => {
+    const r26 = getRuleset(2026);
+    const input = makeInput({
+      taxYear: 2026,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '65_or_older' },
+      income: {
+        w2: [
+          {
+            w2_ref: w2Ref('w2_1'),
+            employer_ref: employerRef('emp_1'),
+            box1WagesCents: cents(12_000_000),
+            box12: [
+              { code: 'TP', amountCents: cents(1_000_000) },
+              { code: 'TT', amountCents: cents(500_000) },
+            ],
+          },
+        ],
+        dividends1099: [
+          {
+            payer_ref: payerRef('div_gb'),
+            box1aOrdinaryDividendsCents: cents(2_000_000),
+            box7ForeignTaxPaidCents: cents(500_000),
+            foreignCountryCd: 'GB',
+          },
+        ],
+        interest1099: [
+          {
+            payer_ref: payerRef('pab_1'),
+            box1InterestIncomeCents: cents(0),
+            box8TaxExemptInterestCents: cents(10_000_000),
+            box9SpecifiedPrivateActivityBondInterestCents: cents(10_000_000),
+          },
+        ],
+      },
+      deductions: {
+        method: 'ITEMIZED',
+        itemized: {
+          stateAndLocalIncomeOrSalesTaxCents: cents(3_500_000),
+          mortgageInterestLine8aCents: cents(1_000_000),
+        },
+        schedule1A: {
+          vehicleLoanInterest: [
+            {
+              vehicle_ref: vehicleRef('veh_1'),
+              lender_ref: payerRef('lend_1'),
+              box1InterestPaidCents: cents(400_000),
+            },
+          ],
+        },
+      },
+    });
+    const full = calculateReturn(input);
+    expect(full.forms.schedule1APartV?.allowableSeniorDeductionDollars).toBeLessThan(
+      full.forms.f1040.line13aSchedule1ATotal ?? full.forms.f1040.line13aSchedule1APartV!
+    );
+    expect(full.forms.form1116?.isAttached).toBe(true);
+    expect(full.forms.form6251?.amtTaxLine11Dollars).toBeGreaterThan(0);
+
+    const standalone = checkForm6251SaltDrivenAmtApplied(input, r26);
+    const withFull = lintReturn(input, full).findings.find(
+      (f) => f.code === 'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED'
+    );
+    expect(standalone).toEqual(withFull);
+    expect(
+      lintReturn(input).findings.filter(
+        (f) => f.code === 'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED'
+      )
+    ).toEqual(
+      lintReturn(input, full).findings.filter(
+        (f) => f.code === 'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED'
+      )
+    );
+  });
 });

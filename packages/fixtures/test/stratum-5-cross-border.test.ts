@@ -63,6 +63,7 @@ describe('Stratum 5 Tier 3 Cross-Border & Backdoor Roth Golden Suite', () => {
     const expectedNonTier3WarningsById: Readonly<Record<string, readonly string[]>> = {
       'S5-11': ['WARN_FORM_8867_DUE_DILIGENCE_REQUIRED'],
       'S5-12': ['WARN_FORM_8867_DUE_DILIGENCE_REQUIRED'],
+      'S5-14-2025': ['WARN_AMBIGUOUS_AGE_BAND_CONFIRMATION_REQUIRED'],
     };
 
     for (const item of ALL_STRATUM_5_CASES) {

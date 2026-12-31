@@ -23,7 +23,7 @@ function baseInput(raw: Partial<TaxIRReturnInputRaw> = {}): TaxIRReturnInputRaw 
     taxYear: raw.taxYear ?? 2026,
     header: {
       filingStatus: 'SINGLE',
-      taxpayerAgeBand: '24_to_54',
+      taxpayerAgeBand: '25_to_49',
       ...raw.header,
     },
     income: {
@@ -759,7 +759,7 @@ describe('Wave 3 — Common Schedule 1 Lines, Form 8880, and Schedule EIC', () =
               taxYear,
               header: {
                 filingStatus: kidCount > 0 ? 'HOH' : 'SINGLE',
-                taxpayerAgeBand: '24_to_54',
+                taxpayerAgeBand: '25_to_49',
                 qualifyingChildrenCount: kidCount,
               },
               income: {
@@ -781,8 +781,8 @@ describe('Wave 3 — Common Schedule 1 Lines, Form 8880, and Schedule EIC', () =
               taxYear,
               header: {
                 filingStatus: 'MFJ',
-                taxpayerAgeBand: '24_to_54',
-                spouseAgeBand: '24_to_54',
+                taxpayerAgeBand: '25_to_49',
+                spouseAgeBand: '25_to_49',
                 qualifyingChildrenCount: kidCount,
               },
               income: {
@@ -816,14 +816,57 @@ describe('Wave 3 — Common Schedule 1 Lines, Form 8880, and Schedule EIC', () =
           })
         );
 
-      // Childless age 24 -> ineligible
+      // Legacy ambiguous '24_to_54' without override fails closed -> ineligible
+      expect(childlessBase().forms.f1040.line27EarnedIncomeCredit).toBeUndefined();
+      // Unambiguous '24' -> ineligible
+      expect(
+        childlessBase({ header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24' } }).forms.f1040
+          .line27EarnedIncomeCredit
+      ).toBeUndefined();
+      // Unambiguous '25_to_49' and '50_to_54' -> eligible without override ($664)
+      expect(
+        childlessBase({ header: { filingStatus: 'SINGLE', taxpayerAgeBand: '25_to_49' } }).forms.f1040
+          .line27EarnedIncomeCredit
+      ).toBe(664);
+      expect(
+        childlessBase({ header: { filingStatus: 'SINGLE', taxpayerAgeBand: '50_to_54' } }).forms.f1040
+          .line27EarnedIncomeCredit
+      ).toBe(664);
+      // Childless age 24 override -> ineligible
       expect(
         childlessBase({ credits: { eitc: { taxpayerAtLeast25Ind: false } } }).forms.f1040.line27EarnedIncomeCredit
       ).toBeUndefined();
-      // Childless age 25-64 -> eligible ($664)
+      // Childless age 25-64 override -> eligible ($664)
       expect(
         childlessBase({ credits: { eitc: { taxpayerAtLeast25Ind: true } } }).forms.f1040.line27EarnedIncomeCredit
       ).toBe(664);
+      // Unambiguous '50_to_54' automatically grants IRA catch-up limit without age50OrOlderInd
+      const ira50 = calculateReturn(
+        baseInput({
+          taxYear: 2025,
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '50_to_54' },
+          income: {
+            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(5_000_000) }],
+          },
+          adjustments: {
+            traditionalIra: [{ owner: 'TAXPAYER', contributionCents: cents(800_000) }],
+          },
+        })
+      );
+      expect(ira50.forms.traditionalIra?.owners[0]?.annualLimitDollars).toBe(8_000);
+      expect(ira50.forms.traditionalIra?.owners[0]?.excessContributionDollars).toBe(0);
+      const f8606_50 = calculateReturn(
+        baseInput({
+          taxYear: 2025,
+          header: { filingStatus: 'SINGLE', taxpayerAgeBand: '50_to_54' },
+          income: {
+            w2: [{ w2_ref: w2Ref('w2_1'), employer_ref: employerRef('emp_1'), box1WagesCents: cents(5_000_000) }],
+          },
+          form8606: [{ owner: 'TAXPAYER', nondeductibleContributionsCents: cents(800_000) }],
+        })
+      );
+      expect(f8606_50.forms.form8606?.filings[0]?.annualIraContributionLimitDollars).toBe(8_000);
+      expect(f8606_50.forms.form8606?.filings[0]?.excessNondeductibleContributionDollars).toBe(0);
 
       // Investment income cliff: TY 2025 ($11,950 ok / $11,951 blocked), TY 2026 ($12,200 ok / $12,201 blocked)
       for (const [taxYear, limit] of [

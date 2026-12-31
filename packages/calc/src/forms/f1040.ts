@@ -1552,7 +1552,8 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
       const sch2Line8 = form5329.totalAdditionalTaxLine8Dollars;
       const sch2Line11 = form8959.totalAdditionalMedicareTaxLine18Dollars;
       const sch2Line12 = form8960.netInvestmentIncomeTaxLine17Dollars;
-      const sch2Line21 = addDollars(sch2Line4, sch2Line8, sch2Line11, sch2Line12);
+      const sch2Line17c = state.form8889!.additionalTaxLine17bDollars;
+      const sch2Line21 = addDollars(sch2Line4, sch2Line8, sch2Line11, sch2Line12, sch2Line17c);
       state.schedule2 = Object.freeze({
         isAttached: sch2Line3 > 0 || sch2Line21 > 0,
         line1AmtTaxDollars: sch2Line1,
@@ -1562,6 +1563,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
         ...(sch2Line8 > 0 ? { line8AdditionalTaxPlansDollars: sch2Line8 } : {}),
         line11AdditionalMedicareTaxDollars: sch2Line11,
         line12NetInvestmentIncomeTaxDollars: sch2Line12,
+        ...(sch2Line17c > 0 ? { line17cHsaAdditionalTaxDollars: sch2Line17c } : {}),
         line21TotalOtherTaxesDollars: sch2Line21,
       });
 
@@ -1625,6 +1627,7 @@ const TIER0_DAG_PASSES: readonly DagPassNode<CalcContext, CalcWorkingState>[] = 
               ...(sch2Line8 > 0 ? ['f5329.line8'] : []),
               'f8959.line18',
               'f8960.line17',
+              ...(sch2Line17c > 0 ? ['f8889.line17b.additionalTax'] : []),
             ],
             formulaId: 'schedule_2_line21_other_taxes',
             authorityRef: withAuthorityLine(sch2Auth, 'Schedule 2 Line 21 / Form 1040 Line 23'),
@@ -2090,6 +2093,7 @@ export function calculateReturn(
     line12eDeductionMethod: s.line12eDeductionMethod,
     line12fNonItemizerCharitableDeduction: s.line12fNonItemizerCharitableDeduction,
     line13aSchedule1APartV: s.line13aSchedule1APartV,
+    line13aSchedule1ATotal: s.line13aSchedule1APartV,
     line13bQbiDeduction: s.line13bQbiDeduction,
     line14TotalDeductions: s.line14TotalDeductions,
     line15TaxableIncome: s.line15TaxableIncome,

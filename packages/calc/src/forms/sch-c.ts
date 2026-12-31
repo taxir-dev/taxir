@@ -124,6 +124,7 @@ export function computeScheduleCTier1(
   for (const biz of sortedBusinesses) {
     const grossCentsBig = computeGrossIncomeCents(biz);
     const grossCents = centsFromBigInt(grossCentsBig);
+    const grossReceiptsDollars = roundCentsToDollars(biz.grossReceiptsCents);
     const grossIncomeDollars = roundCentsToDollars(grossCents);
 
     const expensesCentsBig = computeTotalExpensesExcludingHomeOfficeCents(biz);
@@ -159,6 +160,7 @@ export function computeScheduleCTier1(
       Object.freeze({
         biz_ref: biz.biz_ref,
         owner: biz.owner,
+        grossReceiptsDollars,
         grossIncomeDollars,
         totalExpensesExcludingHomeOfficeDollars,
         simplifiedHomeOfficeDeductionDollars,

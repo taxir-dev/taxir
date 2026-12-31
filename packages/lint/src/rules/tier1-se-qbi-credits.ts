@@ -5,6 +5,7 @@ import {
   addDollars,
   dollarsToCents,
   getRuleset,
+  isAgeBandAtLeast55,
   maxDollars,
   minDollars,
   multiplyDollarsByRationalToDollars,
@@ -33,7 +34,7 @@ const PENALTY_1099R_CODE_PATTERN = /[1JS8P]/;
 const CONTRACTOR_1099_THRESHOLD_CENTS = 60_000;
 
 function isAge55Plus(band: AgeBand | undefined): boolean {
-  return band === '55_to_64' || band === '65_or_older';
+  return isAgeBandAtLeast55(band);
 }
 
 function collectW2Box12WByOwner(input: TaxIRReturnInput): {

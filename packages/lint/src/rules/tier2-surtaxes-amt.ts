@@ -302,7 +302,8 @@ export function checkForm6251SaltDrivenAmtApplied(
               subDollars(resolvedAgiDollars, resolvedPass3.line14TotalDeductionsDollars)
             ),
             regularTaxBeforeCreditsDollars: computedStandaloneRegularTaxLine16,
-            seniorDeductionLine13aDollars: resolvedPass3.line13aSchedule1APartVDollars,
+            seniorDeductionLine13aDollars:
+              resolvedPass3.schedule1APartV.allowableSeniorDeductionDollars,
             pass3: resolvedPass3,
             scheduleD: snapshot.scheduleD,
             worldwideQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,
@@ -392,7 +393,8 @@ export function checkForm6251SaltDrivenAmtApplied(
             subDollars(counterfactualAgiDollars, resolvedPass3.line14TotalDeductionsDollars)
           ),
           regularTaxBeforeCreditsDollars: counterfactualRegularTaxLine16Dollars,
-          seniorDeductionLine13aDollars: resolvedPass3.line13aSchedule1APartVDollars,
+          seniorDeductionLine13aDollars:
+            resolvedPass3.schedule1APartV.allowableSeniorDeductionDollars,
           pass3: resolvedPass3,
           scheduleD: snapshot.scheduleD,
           worldwideQualifiedDividendsDollars: snapshot.line3aQualifiedDividendsDollars,

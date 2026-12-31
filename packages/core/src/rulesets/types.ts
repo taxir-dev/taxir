@@ -160,6 +160,7 @@ export interface HsaRules {
   readonly dpcSelfMonthlyCapDollars: AuthoritativeValue<WholeDollars>;
   readonly dpcFamilyMonthlyCapDollars: AuthoritativeValue<WholeDollars>;
   readonly acaBronzeCatastrophicEligible: AuthoritativeValue<boolean>;
+  readonly nonQualifiedDistributionPenaltyRateBps: AuthoritativeValue<RateBps>;
 }
 
 /** Schedule D & Form 8949 capital gains/losses parameters. */

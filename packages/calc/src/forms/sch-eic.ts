@@ -12,6 +12,7 @@ import {
   ZERO_DOLLARS,
   addDollars,
   getRuleset,
+  isAgeBandAtLeast25Under65,
   maxDollars,
   minDollars,
   roundRationalHalfUp,
@@ -86,13 +87,12 @@ function isOwnerChildlessAgeEligible(
   ageBand: AgeBand | undefined,
   atLeast25Override: boolean | undefined
 ): boolean {
-  if (ageBand === '55_to_64') {
-    return true;
+  const fromBand = isAgeBandAtLeast25Under65(ageBand);
+  if (fromBand !== undefined) {
+    return fromBand;
   }
-  if (ageBand === '24_to_54') {
-    return atLeast25Override !== false;
-  }
-  return false;
+  // Legacy ambiguous `'24_to_54'` fails closed unless caller confirms age 25+.
+  return ageBand === '24_to_54' && atLeast25Override === true;
 }
 
 /** Input parameters for `computeScheduleEicTier4`. */

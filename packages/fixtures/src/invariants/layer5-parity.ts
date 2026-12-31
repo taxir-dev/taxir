@@ -619,6 +619,7 @@ export const TAXIR_TIER0_FIELD_CLASSIFICATION: Readonly<
   '/adjustments/hsa/*/lastMonthRuleTestingPeriodAppliedInd': calcEntry('Applies full-year HSA limit under IRC § 223(b)(8) last-month rule'),
   '/adjustments/hsa/*/acaBronzeOrCatastrophicHdhpInd': calcEntry('Applies OBBBA TY 2026 Bronze/Catastrophic ACA HDHP HSA eligibility'),
   '/adjustments/hsa/*/dpcArrangementMonthlyFeeCents': lintEntry('Validates OBBBA TY 2026 DPC $150/$300 monthly cap'),
+  '/adjustments/hsa/*/exceptionTo20PctAdditionalTaxInd': calcEntry('Waives Form 8889 Line 17b 20% additional tax for death or disability exception (IRC § 223(f)(4)(B))'),
   '/adjustments/seHealthInsurancePremiumsCents': calcEntry('Feeds Form 7206 SEHI fixed-point loop & Schedule 1 Line 17'),
   '/adjustments/sepSimpleQualifiedPlanContributionCents': calcEntry('Feeds Pub. 560 SEP/Solo 401k fixed-point loop & Schedule 1 Line 16'),
   '/adjustments/sepContributionRateBps': calcEntry('Computes percentage-based SEP contribution inside fixed-point loop'),

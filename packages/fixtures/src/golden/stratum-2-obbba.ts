@@ -157,6 +157,7 @@ function makePass3Expected(fields: {
       fields.line12fNonItemizerCharitableDollars ?? 0
     ),
     line13aSchedule1APartVDollars: wholeDollars(fields.line13aSchedule1APartVDollars),
+    line13aSchedule1ATotalDollars: wholeDollars(fields.line13aSchedule1APartVDollars),
     line13bQbiDeductionDollars: wholeDollars(fields.line13bQbiDeductionDollars ?? 0),
     line14TotalDeductionsDollars: wholeDollars(fields.line14TotalDeductionsDollars),
     scheduleA: fields.scheduleA,

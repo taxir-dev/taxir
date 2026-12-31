@@ -213,6 +213,7 @@ export function makeF1040Expected(
     line12eDeductionMethod: 'STANDARD' as const,
     line12fNonItemizerCharitableDeduction: ZERO_DOLLARS,
     line13aSchedule1APartV: ZERO_DOLLARS,
+    line13aSchedule1ATotal: overrides.line13aSchedule1APartV ?? ZERO_DOLLARS,
     line13bQbiDeduction: ZERO_DOLLARS,
     line14TotalDeductions: ZERO_DOLLARS,
     line15TaxableIncome: ZERO_DOLLARS,
@@ -1983,6 +1984,7 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
           {
             biz_ref: bizRef('biz_p925_03'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(140_000),
             grossIncomeDollars: wholeDollars(140_000),
             totalExpensesExcludingHomeOfficeDollars: wholeDollars(20_000),
             simplifiedHomeOfficeDeductionDollars: ZERO_DOLLARS,
@@ -3361,7 +3363,7 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
     authorityCitation: 'IRC § 223(b)(2)(A), § 223(f)(2); rp-24-25.pdf § 2.01(1); Pub. 969 (2025)',
     title: 'TY 2025 Self-Only HSA ($4,300 Cap With W-2 Box 12 W) + $800 Taxable Distribution on Schedule 1 Line 8f',
     description:
-      'Self-only HDHP ($4,300 TY 2025 limit): $1,500 employer W-2 Box 12 W + $2,800 direct contribution (Schedule 1 Line 13) + $2,000 distribution minus $1,200 qualified medical = $800 taxable on Schedule 1 Line 8f. (Scope note: Tier 1 models Line 8f ordinary-income inclusion; Form 8889 Line 17b 20% additional tax is outside Tier 1 Schedule 2 scope.)',
+      'Self-only HDHP ($4,300 TY 2025 limit): $1,500 employer W-2 Box 12 W + $2,800 direct contribution (Schedule 1 Line 13) + $2,000 distribution minus $1,200 qualified medical = $800 taxable on Schedule 1 Line 8f, plus $160 Form 8889 Line 17b 20% additional tax on Schedule 2 Line 17c / Form 1040 Line 23.',
     input: parseInput({
       taxYear: 2025,
       header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
@@ -3403,12 +3405,13 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         line16Tax: wholeDollars(13_015),
         line18TaxPlusSchedule2: wholeDollars(13_015),
         line22TaxAfterCredits: wholeDollars(13_015),
-        line24TotalTax: wholeDollars(13_015),
+        line23OtherTaxes: wholeDollars(160),
+        line24TotalTax: wholeDollars(13_175),
         line25aWithheldW2: wholeDollars(14_000),
         line25dTotalWithheld: wholeDollars(14_000),
         line33TotalPayments: wholeDollars(14_000),
-        line34Overpaid: wholeDollars(985),
-        line35aRefunded: wholeDollars(985),
+        line34Overpaid: wholeDollars(825),
+        line35aRefunded: wholeDollars(825),
         taxComputationMethod: 'TAX_TABLE',
       }),
       schedule1: makeSchedule1Expected({
@@ -3418,6 +3421,11 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         line13HsaDeductionDollars: wholeDollars(2_800),
         line26TotalAdjustmentsDollars: wholeDollars(2_800),
       }),
+      schedule2: makeSchedule2Expected({
+        isAttached: true,
+        line17cHsaAdditionalTaxDollars: wholeDollars(160),
+        line21TotalOtherTaxesDollars: wholeDollars(160),
+      }),
       form8889: {
         isAttached: true,
         totalAnnualLimitDollars: wholeDollars(4_300),
@@ -3426,8 +3434,9 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         deductibleHsaContributionDollars: wholeDollars(2_800),
         excessContributionDollars: ZERO_DOLLARS,
         taxableDistributionsDollars: wholeDollars(800),
+        additionalTaxLine17bDollars: wholeDollars(160),
       },
-      attachedForms: ['F1040', 'SCH_1', 'F8889'],
+      attachedForms: ['F1040', 'SCH_1', 'SCH_2', 'F8889'],
       expectedLint: { hardBlocked: false, passed: true, codes: [] },
       expectedIntakeComplete: true,
     },
@@ -3509,6 +3518,7 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
         deductibleHsaContributionDollars: wholeDollars(8_000),
         excessContributionDollars: ZERO_DOLLARS,
         taxableDistributionsDollars: ZERO_DOLLARS,
+        additionalTaxLine17bDollars: ZERO_DOLLARS,
       },
       schedule1: {
         isAttached: true,
@@ -3869,6 +3879,7 @@ export const TY2025_IRS_PUB_EXAMPLES: readonly Ty2025IrsPubExampleCase[] = Objec
           {
             biz_ref: bizRef('biz_i8959_01'),
             owner: 'TAXPAYER',
+            grossReceiptsDollars: wholeDollars(162_426),
             grossIncomeDollars: wholeDollars(162_426),
             totalExpensesExcludingHomeOfficeDollars: ZERO_DOLLARS,
             simplifiedHomeOfficeDeductionDollars: ZERO_DOLLARS,

@@ -258,6 +258,13 @@ const hsaObbba2026Authority = auth2026({
   irsFormLine: 'Form 8889',
 });
 
+const hsaPenalty2026Authority = auth2026({
+  citation: 'IRC § 223(f)(4)(A)–(C); Form 8889 Part II Lines 17a–17b',
+  sourceId: 'rev-proc-2025-19',
+  status: 'STATUTORY_FINAL',
+  irsFormLine: 'Form 8889 Line 17b / Schedule 2 Line 17c',
+});
+
 export const HSA_2026: HsaRules = {
   selfLimitDollars: { value: wholeDollars(4_400), authority: hsa2026Authority },
   familyLimitDollars: { value: wholeDollars(8_750), authority: hsa2026Authority },
@@ -265,6 +272,10 @@ export const HSA_2026: HsaRules = {
   dpcSelfMonthlyCapDollars: { value: wholeDollars(150), authority: hsaObbba2026Authority },
   dpcFamilyMonthlyCapDollars: { value: wholeDollars(300), authority: hsaObbba2026Authority },
   acaBronzeCatastrophicEligible: { value: true, authority: hsaObbba2026Authority },
+  nonQualifiedDistributionPenaltyRateBps: {
+    value: rateBps(2_000),
+    authority: hsaPenalty2026Authority,
+  },
 };
 
 const capGains2026Authority = auth2026({
