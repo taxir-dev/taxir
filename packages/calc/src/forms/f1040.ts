@@ -2360,6 +2360,59 @@ export function calculateReturn(
     calcVersion,
   });
 
+  const unresolvedLineList: string[] = [];
+  if (forms.scheduleE?.unresolvedLines !== undefined && forms.scheduleE.unresolvedLines.length > 0) {
+    unresolvedLineList.push(...forms.scheduleE.unresolvedLines);
+    unresolvedLineList.push('sch1.line5', 'f1040.line8', 'f1040.line9', 'f1040.line11');
+    if (
+      input.deductions.method === 'ITEMIZED' ||
+      f1040.line12eDeductionMethod === 'ITEMIZED'
+    ) {
+      unresolvedLineList.push('f1040.line12e', 'f1040.line14');
+    }
+    if (
+      (f1040.line13aSchedule1ATotal !== undefined && f1040.line13aSchedule1ATotal > 0) ||
+      forms.schedule1A?.isAttached
+    ) {
+      unresolvedLineList.push('f1040.line13a', 'f1040.line14');
+    }
+    if (
+      (f1040.line13bQbiDeduction !== undefined && f1040.line13bQbiDeduction > 0) ||
+      forms.form8995?.isAttached
+    ) {
+      unresolvedLineList.push('f1040.line13b', 'f1040.line14');
+    }
+    unresolvedLineList.push('f1040.line15', 'f1040.line16');
+    if (forms.schedule2?.isAttached) {
+      unresolvedLineList.push('f1040.line17', 'f1040.line23');
+    }
+    unresolvedLineList.push('f1040.line18');
+    if (
+      forms.schedule8812?.isAttached ||
+      (forms.schedule3?.line8TotalNonrefundableCreditsDollars ?? 0) > 0
+    ) {
+      unresolvedLineList.push('f1040.line19', 'f1040.line20', 'f1040.line21');
+    }
+    unresolvedLineList.push('f1040.line22', 'f1040.line24');
+    if (
+      forms.scheduleEic?.isAttached ||
+      forms.schedule8812?.isAttached ||
+      forms.form8863?.isAttached ||
+      forms.form8962?.isAttached
+    ) {
+      unresolvedLineList.push(
+        'f1040.line27',
+        'f1040.line28',
+        'f1040.line29',
+        'f1040.line31',
+        'f1040.line32',
+        'f1040.line33'
+      );
+    }
+    unresolvedLineList.push('f1040.line34', 'f1040.line35a', 'f1040.line37');
+  }
+  const unresolvedLines = Array.from(new Set(unresolvedLineList));
+
   return Object.freeze({
     schemaVersion: input.schemaVersion,
     calcVersion,
@@ -2372,6 +2425,7 @@ export function calculateReturn(
     stateHandoff,
     auditTrace: dagResult.auditTrace,
     hashes: Object.freeze(hashes),
+    ...(unresolvedLines.length > 0 ? { unresolvedLines: Object.freeze(unresolvedLines) } : {}),
   });
 }
 

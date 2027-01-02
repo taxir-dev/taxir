@@ -1,7 +1,27 @@
-import type { DepreciationConvention, DepreciationMethod, MacrsRecoveryClass } from '@taxir/core';
+import {
+  ZERO_DOLLARS,
+  roundRationalHalfUp,
+  wholeDollarsFromBigInt,
+  type DepreciationComputationMethod,
+  type DepreciationConvention,
+  type DepreciationMethod,
+  type MacrsRecoveryClass,
+  type WholeDollars,
+} from '@taxir/core';
 
 /** Scale factor for exact integer MACRS rates (`100_000n` = `100.000%`). */
 export const MACRS_RATE_SCALE = 100_000n;
+
+/** Scale factor for IRS Form 4562 Instructions Column (g) 4-decimal mid-month multipliers. */
+export const FORM_4562_MID_MONTH_MULTIPLIER_SCALE = 10_000n;
+
+/**
+ * IRS Form 4562 Instructions Column (g) first-year mid-month multipliers scaled by `10_000n`
+ * for placed-in-service months 1..12 (`(25 - 2*m) / 24` rounded to 4 decimals).
+ */
+export const FORM_4562_MID_MONTH_MULTIPLIERS_SCALED: readonly number[] = Object.freeze([
+  9_583, 8_750, 7_917, 7_083, 6_250, 5_417, 4_583, 3_750, 2_917, 2_083, 1_250, 417,
+]);
 
 /**
  * IRS Pub. 946 Table A-1: GDS Half-Year (200% DB for 3/5/7/10-yr; 150% DB for 15/20-yr).
@@ -340,4 +360,107 @@ export function applyDispositionProrationScaled(params: {
   }
 
   return (fullYearRateScaled + 1n) / 2n;
+}
+
+/**
+ * Computes direct straight-line mid-month MACRS depreciation in whole dollars for real property
+ * (`27_5_YR` and `39_YR`, `GDS_SL` or `ADS_SL`) using either:
+ * - `DIRECT_STRAIGHT_LINE_WORKSHEET`: Form 4562 Instructions Col. (g) 4-decimal mid-month multipliers
+ * - `DIRECT_EXACT_FORMULA`: Pub. 946 exact `(25 - 2*m) / 24` mid-month formula
+ *
+ * Returns `null` for non-real-property or non-straight-line/non-mid-month assets so callers fall back
+ * cleanly to tabulated Pub. 946 percentage rates.
+ */
+export function computeDirectStraightLineMacrsDollars(params: {
+  readonly basisDollars: WholeDollars;
+  readonly recoveryClass: MacrsRecoveryClass;
+  readonly method: DepreciationMethod;
+  readonly computationMethod: Exclude<DepreciationComputationMethod, 'PUB_946_TABLE'>;
+  readonly convention: Exclude<DepreciationConvention, 'AUTO'>;
+  readonly recoveryYear: number;
+  readonly placedInServiceMonth: number;
+  readonly disposedInCurrentYearInd: boolean;
+  readonly disposedMonth?: number;
+}): WholeDollars | null {
+  const {
+    basisDollars,
+    recoveryClass,
+    method,
+    computationMethod,
+    convention,
+    recoveryYear,
+    placedInServiceMonth,
+    disposedInCurrentYearInd,
+    disposedMonth,
+  } = params;
+
+  if (
+    (method !== 'GDS_SL' && method !== 'ADS_SL') ||
+    convention !== 'MID_MONTH' ||
+    (recoveryClass !== '27_5_YR' && recoveryClass !== '39_YR')
+  ) {
+    return null;
+  }
+
+  if (basisDollars <= 0 || recoveryYear < 1) {
+    return ZERO_DOLLARS;
+  }
+
+  const [recNum, recDen]: readonly [bigint, bigint] =
+    recoveryClass === '27_5_YR'
+      ? method === 'ADS_SL'
+        ? [30n, 1n]
+        : [55n, 2n]
+      : method === 'ADS_SL'
+        ? [40n, 1n]
+        : [39n, 1n];
+
+  const basis = BigInt(basisDollars);
+  const m = Math.min(12, Math.max(1, placedInServiceMonth));
+  const d = Math.min(12, Math.max(1, disposedMonth ?? 6));
+
+  if (recoveryYear === 1) {
+    if (disposedInCurrentYearInd) {
+      const held = BigInt(Math.max(0, d - m));
+      return wholeDollarsFromBigInt(roundRationalHalfUp(basis * recDen * held, recNum * 12n));
+    }
+    if (computationMethod === 'DIRECT_STRAIGHT_LINE_WORKSHEET') {
+      const mult = BigInt(FORM_4562_MID_MONTH_MULTIPLIERS_SCALED[m - 1]!);
+      return wholeDollarsFromBigInt(
+        roundRationalHalfUp(
+          basis * recDen * mult,
+          recNum * FORM_4562_MID_MONTH_MULTIPLIER_SCALE
+        )
+      );
+    }
+    const y1HalfMonths = BigInt(25 - 2 * m);
+    return wholeDollarsFromBigInt(roundRationalHalfUp(basis * recDen * y1HalfMonths, recNum * 24n));
+  }
+
+  const total24 = (recNum * 24n) / recDen;
+  const elapsed24 = BigInt(25 - 2 * m) + BigInt(recoveryYear - 2) * 24n;
+  const rem24 = total24 - elapsed24;
+
+  if (rem24 <= 0n) {
+    return ZERO_DOLLARS;
+  }
+
+  if (rem24 < 24n) {
+    const effectiveRem24 = disposedInCurrentYearInd
+      ? rem24 < BigInt(2 * d - 1)
+        ? rem24
+        : BigInt(2 * d - 1)
+      : rem24;
+    return wholeDollarsFromBigInt(
+      roundRationalHalfUp(basis * recDen * effectiveRem24, recNum * 24n)
+    );
+  }
+
+  if (disposedInCurrentYearInd) {
+    return wholeDollarsFromBigInt(
+      roundRationalHalfUp(basis * recDen * BigInt(2 * d - 1), recNum * 24n)
+    );
+  }
+
+  return wholeDollarsFromBigInt(roundRationalHalfUp(basis * recDen, recNum));
 }

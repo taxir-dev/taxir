@@ -22,6 +22,7 @@ import {
 import {
   TIER2_RENTALS_PAL_LINT_CODES,
   checkPalLossSuspendedCarryforward,
+  checkScheduleEInsuranceCoveragePeriod,
   checkScheduleEPersonalUseVacationHomeLimit,
   checkScheduleERealEstateProUnverified,
   evaluateTier2RentalsPalLint,
@@ -59,7 +60,8 @@ function makeReturn(
 }
 
 describe('@taxir/lint Tier 2 Schedule E & Form 8582 PAL rules', () => {
-  it('registers all 3 frozen Tier 2 rentals/PAL codes in OTHER_LINT_CODES', () => {
+  it('registers all 5 Tier 2 rentals/PAL codes in OTHER_LINT_CODES', () => {
+    expect(TIER2_RENTALS_PAL_LINT_CODES).toHaveLength(5);
     for (const code of TIER2_RENTALS_PAL_LINT_CODES) {
       expect(OTHER_LINT_CODES).toContain(code);
     }
@@ -305,5 +307,174 @@ describe('@taxir/lint Tier 2 Schedule E & Form 8582 PAL rules', () => {
     expect(se2025Finding?.code).toBe('INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD');
     expect(se2025Finding?.message).toContain('$2,500');
     expect(se2026Finding).toBeNull();
+  });
+
+  it('validates rental insurance coverage periods via checkScheduleEInsuranceCoveragePeriod', () => {
+    const r25 = getRuleset(2025);
+    const unverified = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_unv'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+              insuranceCoveragePeriodUnverifiedInd: true,
+            },
+          ],
+        },
+      },
+      2025
+    );
+    const unverifiedFindings = checkScheduleEInsuranceCoveragePeriod(unverified, r25);
+    expect(unverifiedFindings).toHaveLength(1);
+    expect(unverifiedFindings[0]?.code).toBe('WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED');
+    expect(unverifiedFindings[0]?.severity).toBe('WARNING');
+    expect(unverifiedFindings[0]?.pointers).toEqual([
+      '/income/scheduleERentals/0/insuranceCents',
+      '/income/scheduleERentals/0/insuranceCoverageStartDate',
+      '/income/scheduleERentals/0/insuranceCoverageEndDate',
+    ]);
+
+    const halfSpecified = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_half'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+              insuranceCoverageStartDate: '2025-01-01',
+            },
+          ],
+        },
+      },
+      2025
+    );
+    const halfFindings = checkScheduleEInsuranceCoveragePeriod(halfSpecified, r25);
+    expect(halfFindings.map((f) => f.code)).toEqual([
+      'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+    ]);
+    expect(halfFindings[0]?.pointers).toEqual([
+      '/income/scheduleERentals/0/insuranceCents',
+      '/income/scheduleERentals/0/insuranceCoverageEndDate',
+    ]);
+
+    const reversed = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_rev'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+              insuranceCoverageStartDate: '2025-12-31',
+              insuranceCoverageEndDate: '2025-01-01',
+            },
+          ],
+        },
+      },
+      2025
+    );
+    expect(checkScheduleEInsuranceCoveragePeriod(reversed, r25).map((f) => f.code)).toEqual([
+      'ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES',
+    ]);
+
+    const badCalendar = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_feb30'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+              insuranceCoverageStartDate: '2025-02-30',
+              insuranceCoverageEndDate: '2025-12-31',
+            },
+          ],
+        },
+      },
+      2025
+    );
+    const badCalFindings = checkScheduleEInsuranceCoveragePeriod(badCalendar, r25);
+    expect(badCalFindings.map((f) => f.code)).toEqual([
+      'ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES',
+    ]);
+    expect(badCalFindings[0]?.severity).toBe('ERROR');
+
+    const multiYearValid = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_multi'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(240_000),
+              insuranceCoverageStartDate: '2025-07-01',
+              insuranceCoverageEndDate: '2026-06-30',
+            },
+          ],
+        },
+      },
+      2025
+    );
+    expect(checkScheduleEInsuranceCoveragePeriod(multiYearValid, r25)).toEqual([]);
+
+    const singleYearValid = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_one'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+              insuranceCoverageStartDate: '2025-01-01',
+              insuranceCoverageEndDate: '2025-12-31',
+            },
+          ],
+        },
+      },
+      2025
+    );
+    expect(checkScheduleEInsuranceCoveragePeriod(singleYearValid, r25)).toEqual([]);
+
+    const legacy = makeReturn(
+      {
+        income: {
+          scheduleERentals: [
+            {
+              rental_ref: rentalRef('prop_leg'),
+              rentsReceivedCents: cents(2_000_000),
+              insuranceCents: cents(120_000),
+            },
+          ],
+        },
+      },
+      2025
+    );
+    expect(evaluateTier2RentalsPalLint(legacy, r25)).toEqual([]);
+
+    for (const year of SUPPORTED_TAX_YEARS) {
+      const manifest = loadManifest(year);
+      const r = getRuleset(year);
+      const sample = makeReturn(
+        {
+          income: {
+            scheduleERentals: [
+              {
+                rental_ref: rentalRef('prop_auth'),
+                rentsReceivedCents: cents(2_000_000),
+                insuranceCents: cents(120_000),
+                insuranceCoveragePeriodUnverifiedInd: true,
+              },
+            ],
+          },
+        },
+        year
+      );
+      const [finding] = checkScheduleEInsuranceCoveragePeriod(sample, r);
+      expect(finding?.authorityRef.effectiveTaxYear).toBe(year);
+      expect(manifest.sources[finding!.authorityRef.sourceId]).toBeDefined();
+    }
   });
 });

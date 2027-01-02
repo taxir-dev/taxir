@@ -2,6 +2,7 @@ import type {
   Cents,
   ComputedForm4562AssetTier5,
   ComputedForm4562Tier5,
+  DepreciationComputationMethod,
   DepreciationConvention,
   DepreciationMethod,
   Form4562Asset,
@@ -31,10 +32,16 @@ import type { AuditTraceRecorder } from '../engine/dag.js';
 import {
   MACRS_RATE_SCALE,
   applyDispositionProrationScaled,
+  computeDirectStraightLineMacrsDollars,
   defaultGdsMethod,
   getMacrsAnnualRateScaled,
   getRecoveryYears,
 } from './macrs-tables.js';
+
+/** Minimal input slice required by `computeForm4562Tier5` (strict supertype of `TaxIRReturnInput`). */
+export type Form4562InputSlice = Pick<TaxIRReturnInput, 'taxYear' | 'depreciation4562'> & {
+  readonly income: Pick<TaxIRReturnInput['income'], 'w2'>;
+};
 
 function isRealPropertyClass(recoveryClass: MacrsRecoveryClass): boolean {
   return recoveryClass === '27_5_YR' || recoveryClass === '39_YR';
@@ -79,6 +86,7 @@ function computeMacrsForMethod(params: {
   readonly basisDollars: WholeDollars;
   readonly recoveryClass: MacrsRecoveryClass;
   readonly method: DepreciationMethod;
+  readonly computationMethod: DepreciationComputationMethod;
   readonly convention: Exclude<DepreciationConvention, 'AUTO'>;
   readonly recoveryYear: number;
   readonly placedInServiceMonth: number;
@@ -89,6 +97,7 @@ function computeMacrsForMethod(params: {
     basisDollars,
     recoveryClass,
     method,
+    computationMethod,
     convention,
     recoveryYear,
     placedInServiceMonth,
@@ -97,6 +106,23 @@ function computeMacrsForMethod(params: {
   } = params;
   if (basisDollars <= 0 || recoveryYear < 1) {
     return ZERO_DOLLARS;
+  }
+
+  if (computationMethod !== 'PUB_946_TABLE') {
+    const direct = computeDirectStraightLineMacrsDollars({
+      basisDollars,
+      recoveryClass,
+      method,
+      computationMethod,
+      convention,
+      recoveryYear,
+      placedInServiceMonth,
+      disposedInCurrentYearInd,
+      ...(disposedMonth !== undefined ? { disposedMonth } : {}),
+    });
+    if (direct !== null) {
+      return direct;
+    }
   }
 
   let rateScaled = getMacrsAnnualRateScaled({
@@ -130,7 +156,7 @@ function computeMacrsForMethod(params: {
 
 /** Input parameters for `computeForm4562Tier5`. */
 export interface Form4562Tier5Params {
-  readonly input: TaxIRReturnInput;
+  readonly input: Form4562InputSlice;
   readonly ruleset?: TaxYearRuleset;
   /** Aggregate taxable income from active trades/businesses (incl. W-2 wages & active K-1 income) before § 179. */
   readonly businessIncomeBeforeSec179Dollars?: WholeDollars;
@@ -407,6 +433,7 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
               basisDollars: basisAfter179AndBonusDollars,
               recoveryClass: asset.recoveryClass,
               method: methodUsed,
+              computationMethod: asset.computationMethod,
               convention: conventionUsed,
               recoveryYear,
               placedInServiceMonth: asset.placedInServiceMonth,
@@ -444,6 +471,7 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
           basisDollars: basisAfter179AndBonusDollars,
           recoveryClass: asset.recoveryClass,
           method: 'GDS_150DB',
+          computationMethod: 'PUB_946_TABLE',
           convention: conventionUsed,
           recoveryYear,
           placedInServiceMonth: asset.placedInServiceMonth,
@@ -489,6 +517,9 @@ export function computeForm4562Tier5(params: Form4562Tier5Params): ComputedForm4
         ...(asset.rental_ref !== undefined ? { rental_ref: asset.rental_ref } : {}),
         recoveryClass: asset.recoveryClass,
         methodUsed,
+        ...(asset.computationMethod !== 'PUB_946_TABLE'
+          ? { computationMethodUsed: asset.computationMethod }
+          : {}),
         conventionUsed,
         listedPropertyType: asset.listedPropertyType,
         listedPropertyDisqualified,

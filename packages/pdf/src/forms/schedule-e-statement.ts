@@ -3,6 +3,7 @@ import {
   ZERO_CENTS,
   centsFromBigInt,
   compareUtf16CodeUnits,
+  evaluateRentalInsuranceCoverage,
   minCents,
   roundCentsToDollars,
   subDollars,
@@ -10,6 +11,7 @@ import {
   type RentalPropertyType,
   type ScheduleERentalProperty,
   type TaxIRReturnInput,
+  type TaxYear,
   type WholeDollars,
 } from '@taxir/core';
 import { PDFDocument } from 'pdf-lib';
@@ -80,13 +82,27 @@ function isDwellingProperty(propertyType: RentalPropertyType): boolean {
   return propertyType !== 'COMMERCIAL' && propertyType !== 'LAND' && propertyType !== 'ROYALTIES';
 }
 
-function sumScheduleEExpensesCents(prop: ScheduleERentalProperty): Cents {
+function sumScheduleEExpensesCents(prop: ScheduleERentalProperty, taxYear: TaxYear): Cents {
+  const deductibleInsuranceCents = evaluateRentalInsuranceCoverage({
+    insuranceCents: prop.insuranceCents,
+    taxYear,
+    ...(prop.insuranceCoverageStartDate !== undefined
+      ? { coverageStartDate: prop.insuranceCoverageStartDate }
+      : {}),
+    ...(prop.insuranceCoverageEndDate !== undefined
+      ? { coverageEndDate: prop.insuranceCoverageEndDate }
+      : {}),
+    ...(prop.insuranceCoveragePeriodUnverifiedInd !== undefined
+      ? { coveragePeriodUnverifiedInd: prop.insuranceCoveragePeriodUnverifiedInd }
+      : {}),
+  }).deductibleInsuranceCents;
+
   return centsFromBigInt(
     BigInt(prop.advertisingCents) +
       BigInt(prop.autoAndTravelCents) +
       BigInt(prop.cleaningAndMaintenanceCents) +
       BigInt(prop.commissionsCents) +
-      BigInt(prop.insuranceCents) +
+      BigInt(deductibleInsuranceCents) +
       BigInt(prop.legalAndProfessionalCents) +
       BigInt(prop.managementFeesCents) +
       BigInt(prop.mortgageInterestPaidBanksCents) +
@@ -100,9 +116,12 @@ function sumScheduleEExpensesCents(prop: ScheduleERentalProperty): Cents {
   );
 }
 
-function computePropertyRowMetrics(prop: ScheduleERentalProperty): ComputedRowMetrics {
+function computePropertyRowMetrics(
+  prop: ScheduleERentalProperty,
+  taxYear: TaxYear
+): ComputedRowMetrics {
   const rawRents = prop.rentsReceivedCents;
-  const rawExpenses = sumScheduleEExpensesCents(prop);
+  const rawExpenses = sumScheduleEExpensesCents(prop, taxYear);
   const thresholdDays = Math.max(MIN_PERSONAL_USE_DAYS, Number(BigInt(prop.fairRentalDays) / 10n));
   const isPersonalUseResidence =
     isDwellingProperty(prop.propertyType) && prop.personalUseDays > thresholdDays;
@@ -162,6 +181,7 @@ export function buildScheduleEOverflowSpecs(
   params: BuildScheduleEOverflowSpecsParams
 ): OverflowTableSpec[] {
   const taxYear = params.taxYear ?? params.returnInput?.taxYear ?? TAX_YEAR;
+  const effectiveTaxYear: TaxYear = taxYear === 2025 ? 2025 : 2026;
   const rawProperties = params.properties ?? params.returnInput?.income.scheduleERentals ?? [];
   const sorted = [...rawProperties].sort((a, b) =>
     compareUtf16CodeUnits(a.rental_ref, b.rental_ref)
@@ -174,7 +194,7 @@ export function buildScheduleEOverflowSpecs(
     return [];
   }
 
-  const allMetrics = sorted.map(computePropertyRowMetrics);
+  const allMetrics = sorted.map((prop) => computePropertyRowMetrics(prop, effectiveTaxYear));
   const isOverflowMode = sorted.length > SCHEDULE_E_DIRECT_PROPERTY_LIMIT;
   const statementMetrics = isOverflowMode
     ? allMetrics.slice(SCHEDULE_E_DIRECT_PROPERTY_LIMIT)

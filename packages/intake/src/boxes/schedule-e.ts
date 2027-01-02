@@ -13,7 +13,7 @@ export type ScheduleEBoxDocType = '1098' | 'PAYMENT_RECORD';
 export type ScheduleEBoxUnitSemantic = BoxUnitSemantic | 'RentalPropertyType' | 'Days';
 
 /**
- * Authoritative box catalog entry mapping all 25 fields of `ScheduleERentalPropertySchema`
+ * Authoritative box catalog entry mapping all 28 fields of `ScheduleERentalPropertySchema`
  * and both fields of `PassiveActivityOptionsSchema` to RFC 6901 pointers, units, guardrails,
  * and `AuthorityRef` provenance.
  */
@@ -26,7 +26,7 @@ export interface ScheduleEBoxCatalogEntry
 
 /**
  * Returns the authoritative Schedule E Part I & Form 8582 box catalog covering
- * 100% (`25/25`) of `ScheduleERentalPropertySchema` fields plus `100%` (`2/2`)
+ * 100% (`28/28`) of `ScheduleERentalPropertySchema` fields plus `100%` (`2/2`)
  * of `PassiveActivityOptionsSchema` fields for `taxYear`.
  */
 export function getScheduleEBoxCatalog(
@@ -55,6 +55,13 @@ export function getScheduleEBoxCatalog(
     severity: 'WARNING',
     condition:
       'realEstateProfessionalInd === true requires IRC § 469(c)(7) >750h & >50% personal services substantiation',
+  };
+
+  const insuranceCoverageGuardrail: BoxGuardrailTrigger = {
+    lintCode: 'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+    severity: 'WARNING',
+    condition:
+      'insuranceCents > 0 with unverified or incomplete policy coverage dates requires policy start/end dates under IRS Pub. 527 p. 5 and Treas. Reg. § 1.263(a)-4',
   };
 
   return [
@@ -227,8 +234,56 @@ export function getScheduleEBoxCatalog(
       required: false,
       targetForms: ['SCH_E'],
       targetFormLines: ['Schedule E Part I Line 9', 'Schedule E Part I Line 20'],
-      guardrails: [],
+      guardrails: [insuranceCoverageGuardrail],
       authorityRef: schEAuth('Schedule E Line 9', 'IRC § 212; Schedule E Part I Line 9'),
+    },
+    {
+      id: 'sche_insurance_coverage_start_date',
+      docType: 'PAYMENT_RECORD',
+      boxRef: 'Schedule E Line 9 (Insurance Policy Coverage Start Date)',
+      label: 'Start date (YYYY-MM-DD) of the rental insurance policy coverage period',
+      pointerPattern: '/income/scheduleERentals/{i}/insuranceCoverageStartDate',
+      unit: 'IsoDate',
+      required: false,
+      targetForms: ['SCH_E'],
+      targetFormLines: ['Schedule E Part I Line 9', 'Schedule E Part I Line 20'],
+      guardrails: [insuranceCoverageGuardrail],
+      authorityRef: schEAuth(
+        'Schedule E Line 9',
+        'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9'
+      ),
+    },
+    {
+      id: 'sche_insurance_coverage_end_date',
+      docType: 'PAYMENT_RECORD',
+      boxRef: 'Schedule E Line 9 (Insurance Policy Coverage End Date)',
+      label: 'End date (YYYY-MM-DD) of the rental insurance policy coverage period',
+      pointerPattern: '/income/scheduleERentals/{i}/insuranceCoverageEndDate',
+      unit: 'IsoDate',
+      required: false,
+      targetForms: ['SCH_E'],
+      targetFormLines: ['Schedule E Part I Line 9', 'Schedule E Part I Line 20'],
+      guardrails: [insuranceCoverageGuardrail],
+      authorityRef: schEAuth(
+        'Schedule E Line 9',
+        'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9'
+      ),
+    },
+    {
+      id: 'sche_insurance_coverage_period_unverified_ind',
+      docType: 'PAYMENT_RECORD',
+      boxRef: 'Schedule E Line 9 (Insurance Coverage Period Unverified)',
+      label: 'Indicates reported rental insurance payment lacks verified policy coverage dates',
+      pointerPattern: '/income/scheduleERentals/{i}/insuranceCoveragePeriodUnverifiedInd',
+      unit: 'boolean',
+      required: false,
+      targetForms: ['SCH_E'],
+      targetFormLines: ['Schedule E Part I Line 9', 'Schedule E Part I Line 20'],
+      guardrails: [insuranceCoverageGuardrail],
+      authorityRef: schEAuth(
+        'Schedule E Line 9',
+        'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9'
+      ),
     },
     {
       id: 'sche_legal_and_professional',

@@ -10,11 +10,13 @@ import {
   rateBps,
   rentalRef,
   w2Ref,
+  wholeDollars,
   type TaxIRReturnInputRaw,
 } from '@taxir/core';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  FORM_4562_MID_MONTH_MULTIPLIERS_SCALED,
   MACRS_RATE_SCALE,
   PUB_946_5YR_MID_QUARTER,
   PUB_946_TABLE_A14_150DB_HALF_YEAR,
@@ -23,6 +25,7 @@ import {
   PUB_946_TABLE_A7A_39_YR_YEAR40,
   applyDispositionProrationScaled,
   calculateReturn,
+  computeDirectStraightLineMacrsDollars,
   computeForm6251Tier2,
   getMacrsAnnualRateScaled,
 } from '../src/index.js';
@@ -757,6 +760,238 @@ describe('Wave 5 — MACRS Tables, Form 4562, Form 8829, and Form 4797', () => {
         ),
         { numRuns: 50 }
       );
+    });
+  });
+
+  describe('Form 4562 — Direct Straight-Line Worksheet & Exact Formula', () => {
+    it('reconciles $110,000 Jan 27.5-yr residential rental: $3,834 table vs $3,833 worksheet and exact formula', () => {
+      const runWith = (
+        computationMethod?: 'PUB_946_TABLE' | 'DIRECT_STRAIGHT_LINE_WORKSHEET' | 'DIRECT_EXACT_FORMULA'
+      ) =>
+        calculateReturn(
+          baseInput({
+            taxYear: 2025,
+            income: {
+              scheduleERentals: [
+                {
+                  rental_ref: rentalRef('prop_a'),
+                  rentsReceivedCents: cents(2_400_000),
+                },
+              ],
+            },
+            depreciation4562: {
+              assets: [
+                {
+                  dep_asset_ref: depAssetRef('dep_a'),
+                  activityType: 'SCHEDULE_E_RENTAL',
+                  rental_ref: rentalRef('prop_a'),
+                  recoveryClass: '27_5_YR',
+                  method: 'GDS_SL',
+                  convention: 'MID_MONTH',
+                  placedInServiceYear: 2025,
+                  placedInServiceMonth: 1,
+                  costBasisCents: cents(11_000_000),
+                  electOutBonusInd: true,
+                  ...(computationMethod !== undefined ? { computationMethod } : {}),
+                },
+              ],
+            },
+          })
+        );
+
+      const tableDefault = runWith();
+      const tableAsset = tableDefault.forms.form4562!.assets[0]!;
+      expect(tableAsset.macrsRegularDepreciationDollars).toBe(3_834);
+      expect('computationMethodUsed' in tableAsset).toBe(false);
+
+      const worksheet = runWith('DIRECT_STRAIGHT_LINE_WORKSHEET');
+      const worksheetAsset = worksheet.forms.form4562!.assets[0]!;
+      expect(worksheetAsset.macrsRegularDepreciationDollars).toBe(3_833);
+      expect(worksheetAsset.computationMethodUsed).toBe('DIRECT_STRAIGHT_LINE_WORKSHEET');
+
+      const exact = runWith('DIRECT_EXACT_FORMULA');
+      const exactAsset = exact.forms.form4562!.assets[0]!;
+      expect(exactAsset.macrsRegularDepreciationDollars).toBe(3_833);
+      expect(exactAsset.computationMethodUsed).toBe('DIRECT_EXACT_FORMULA');
+    });
+
+    it('matches worksheet & exact formula formulas across all 12 months for 27.5-yr, 39-yr, and ADS_SL', () => {
+      const basis = wholeDollars(300_000);
+      expect(FORM_4562_MID_MONTH_MULTIPLIERS_SCALED).toHaveLength(12);
+
+      for (let m = 1; m <= 12; m++) {
+        const mult = BigInt(FORM_4562_MID_MONTH_MULTIPLIERS_SCALED[m - 1]!);
+        const halfMonths = BigInt(25 - 2 * m);
+
+        // 27.5-yr GDS_SL (55/2)
+        expect(
+          computeDirectStraightLineMacrsDollars({
+            basisDollars: basis,
+            recoveryClass: '27_5_YR',
+            method: 'GDS_SL',
+            computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+            convention: 'MID_MONTH',
+            recoveryYear: 1,
+            placedInServiceMonth: m,
+            disposedInCurrentYearInd: false,
+          })
+        ).toBe(Number((BigInt(basis) * 2n * mult + 275_000n) / 550_000n));
+        expect(
+          computeDirectStraightLineMacrsDollars({
+            basisDollars: basis,
+            recoveryClass: '27_5_YR',
+            method: 'GDS_SL',
+            computationMethod: 'DIRECT_EXACT_FORMULA',
+            convention: 'MID_MONTH',
+            recoveryYear: 1,
+            placedInServiceMonth: m,
+            disposedInCurrentYearInd: false,
+          })
+        ).toBe(Number((BigInt(basis) * 2n * halfMonths + 660n) / 1_320n));
+
+        // 39-yr GDS_SL
+        expect(
+          computeDirectStraightLineMacrsDollars({
+            basisDollars: basis,
+            recoveryClass: '39_YR',
+            method: 'GDS_SL',
+            computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+            convention: 'MID_MONTH',
+            recoveryYear: 1,
+            placedInServiceMonth: m,
+            disposedInCurrentYearInd: false,
+          })
+        ).toBe(Number((BigInt(basis) * mult + 195_000n) / 390_000n));
+
+        // 30-yr ADS_SL and 40-yr ADS_SL
+        expect(
+          computeDirectStraightLineMacrsDollars({
+            basisDollars: basis,
+            recoveryClass: '27_5_YR',
+            method: 'ADS_SL',
+            computationMethod: 'DIRECT_EXACT_FORMULA',
+            convention: 'MID_MONTH',
+            recoveryYear: 1,
+            placedInServiceMonth: m,
+            disposedInCurrentYearInd: false,
+          })
+        ).toBe(Number((BigInt(basis) * halfMonths + 360n) / 720n));
+
+        expect(
+          computeDirectStraightLineMacrsDollars({
+            basisDollars: basis,
+            recoveryClass: '39_YR',
+            method: 'ADS_SL',
+            computationMethod: 'DIRECT_EXACT_FORMULA',
+            convention: 'MID_MONTH',
+            recoveryYear: 1,
+            placedInServiceMonth: m,
+            disposedInCurrentYearInd: false,
+          })
+        ).toBe(Number((BigInt(basis) * halfMonths + 480n) / 960n));
+      }
+
+      // Personal property returns null so caller falls back to tables
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: wholeDollars(10_000),
+          recoveryClass: '5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+          convention: 'HALF_YEAR',
+          recoveryYear: 1,
+          placedInServiceMonth: 6,
+          disposedInCurrentYearInd: false,
+        })
+      ).toBeNull();
+    });
+
+    it('handles multi-year, final partial year, and disposition-year proration accurately', () => {
+      const basis = wholeDollars(275_000);
+      // Year 2 full year: 275,000 / 27.5 = 10,000
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: basis,
+          recoveryClass: '27_5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_EXACT_FORMULA',
+          convention: 'MID_MONTH',
+          recoveryYear: 2,
+          placedInServiceMonth: 1,
+          disposedInCurrentYearInd: false,
+        })
+      ).toBe(10_000);
+
+      // Final partial year for Jan 27.5-yr: total24 = 660, elapsed before Y28 = 23 + 26*24 = 647 -> rem24 = 13
+      // 275,000 * 2 * 13 / (55 * 24) = 10,000 * 13 / 24 = 5,416.66 -> 5,417
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: basis,
+          recoveryClass: '27_5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_EXACT_FORMULA',
+          convention: 'MID_MONTH',
+          recoveryYear: 28,
+          placedInServiceMonth: 1,
+          disposedInCurrentYearInd: false,
+        })
+      ).toBe(5_417);
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: basis,
+          recoveryClass: '27_5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_EXACT_FORMULA',
+          convention: 'MID_MONTH',
+          recoveryYear: 29,
+          placedInServiceMonth: 1,
+          disposedInCurrentYearInd: false,
+        })
+      ).toBe(0);
+
+      // 39-yr final partial year (Year 40) placed Jan: rem24 = 936 - (23 + 38*24) = 1
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: wholeDollars(390_000),
+          recoveryClass: '39_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_EXACT_FORMULA',
+          convention: 'MID_MONTH',
+          recoveryYear: 40,
+          placedInServiceMonth: 1,
+          disposedInCurrentYearInd: false,
+        })
+      ).toBe(417);
+
+      // Same-year placed (month 3) & disposed (month 9): held = 6 months -> 10,000 * 6/12 = 5,000
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: basis,
+          recoveryClass: '27_5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+          convention: 'MID_MONTH',
+          recoveryYear: 1,
+          placedInServiceMonth: 3,
+          disposedInCurrentYearInd: true,
+          disposedMonth: 9,
+        })
+      ).toBe(5_000);
+
+      // Intermediate-year disposition (month 6 -> 11/24): 10,000 * 11 / 24 = 4,583.33 -> 4,583
+      expect(
+        computeDirectStraightLineMacrsDollars({
+          basisDollars: basis,
+          recoveryClass: '27_5_YR',
+          method: 'GDS_SL',
+          computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+          convention: 'MID_MONTH',
+          recoveryYear: 3,
+          placedInServiceMonth: 1,
+          disposedInCurrentYearInd: true,
+          disposedMonth: 6,
+        })
+      ).toBe(4_583);
     });
   });
 });

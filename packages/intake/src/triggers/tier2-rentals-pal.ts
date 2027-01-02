@@ -2,6 +2,8 @@ import {
   FILING_STATUSES,
   RENTAL_PROPERTY_TYPES,
   TAX_YEAR,
+  cents,
+  evaluateRentalInsuranceCoverage,
   getRuleset,
   isOpaqueRef,
   type AuthorityRef,
@@ -219,6 +221,23 @@ export function buildTier2RentalsPalFormTriggers(
       reason:
         'Rental property placed in service during the tax year requires Form 4562 Depreciation and Amortization.',
       authorityRef: ruleset.capabilityManifest.forms.F4562.authority,
+    },
+    {
+      triggerId: 'tier2_sch_e_insurance_coverage_period_warn',
+      formId: 'SCH_E',
+      disposition: 'WARNING',
+      lintCode: 'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+      signalPredicates: [
+        'insuranceCents > 0 && (insuranceCoveragePeriodUnverifiedInd === true || onlyOneCoverageDateSupplied)',
+      ],
+      reason:
+        'IRS Pub. 527 p. 5 and Treas. Reg. § 1.263(a)-4 require allocating advance rental insurance premiums across coverage years; policy start and end dates are required when unverified.',
+      authorityRef: makeFormLineAuthority(
+        taxYear,
+        'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9',
+        'Schedule E Part I Line 9',
+        'form1040'
+      ),
     },
   ];
 }
@@ -532,6 +551,88 @@ export function getTier2RentalsPalMissingInputs(
 
       if (prop?.realEstateProfessionalInd === true) {
         activeLintSet.add('WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED');
+      }
+
+      if (isNonNegativeInt(prop?.insuranceCents) && prop.insuranceCents > 0) {
+        const insuranceAuth = makeFormLineAuthority(
+          taxYear,
+          'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9',
+          'Schedule E Part I Line 9',
+          'form1040'
+        );
+        const evalResult = evaluateRentalInsuranceCoverage({
+          insuranceCents: cents(prop.insuranceCents),
+          taxYear,
+          ...(typeof prop?.insuranceCoverageStartDate === 'string'
+            ? { coverageStartDate: prop.insuranceCoverageStartDate }
+            : {}),
+          ...(typeof prop?.insuranceCoverageEndDate === 'string'
+            ? { coverageEndDate: prop.insuranceCoverageEndDate }
+            : {}),
+          ...(typeof prop?.insuranceCoveragePeriodUnverifiedInd === 'boolean'
+            ? { coveragePeriodUnverifiedInd: prop.insuranceCoveragePeriodUnverifiedInd }
+            : {}),
+        });
+
+        if (evalResult.status === 'UNVERIFIED_PERIOD') {
+          activeLintSet.add('WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED');
+          const needStart =
+            evalResult.missingStartDate ||
+            typeof prop?.insuranceCoverageStartDate !== 'string' ||
+            prop?.insuranceCoveragePeriodUnverifiedInd === true;
+          const needEnd =
+            evalResult.missingEndDate ||
+            typeof prop?.insuranceCoverageEndDate !== 'string' ||
+            prop?.insuranceCoveragePeriodUnverifiedInd === true;
+          if (needStart) {
+            missingInputs.push({
+              pointer: `/income/scheduleERentals/${i}/insuranceCoverageStartDate`,
+              formId: 'SCH_E',
+              sourceDocType: 'PAYMENT_RECORD',
+              boxRef: 'Schedule E Line 9 (Insurance Policy Coverage Period)',
+              required: true,
+              reason:
+                'Verified policy coverage start date (YYYY-MM-DD) is required to determine deductible rental insurance expense for the tax year (IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4).',
+              authorityRef: insuranceAuth,
+            });
+          }
+          if (needEnd) {
+            missingInputs.push({
+              pointer: `/income/scheduleERentals/${i}/insuranceCoverageEndDate`,
+              formId: 'SCH_E',
+              sourceDocType: 'PAYMENT_RECORD',
+              boxRef: 'Schedule E Line 9 (Insurance Policy Coverage Period)',
+              required: true,
+              reason:
+                'Verified policy coverage end date (YYYY-MM-DD) is required to determine deductible rental insurance expense for the tax year (IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4).',
+              authorityRef: insuranceAuth,
+            });
+          }
+        } else if (evalResult.status === 'INVALID_DATES') {
+          activeLintSet.add('ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES');
+          missingInputs.push(
+            {
+              pointer: `/income/scheduleERentals/${i}/insuranceCoverageStartDate`,
+              formId: 'SCH_E',
+              sourceDocType: 'PAYMENT_RECORD',
+              boxRef: 'Schedule E Line 9 (Insurance Policy Coverage Period)',
+              required: true,
+              reason:
+                'Valid calendar YYYY-MM-DD policy coverage start date on or before end date is required (IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4).',
+              authorityRef: insuranceAuth,
+            },
+            {
+              pointer: `/income/scheduleERentals/${i}/insuranceCoverageEndDate`,
+              formId: 'SCH_E',
+              sourceDocType: 'PAYMENT_RECORD',
+              boxRef: 'Schedule E Line 9 (Insurance Policy Coverage Period)',
+              required: true,
+              reason:
+                'Valid calendar YYYY-MM-DD policy coverage end date on or after start date is required (IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4).',
+              authorityRef: insuranceAuth,
+            }
+          );
+        }
       }
 
       if (prop?.newCurrentYearDepreciableAssetInd === true) {

@@ -10,6 +10,8 @@ export interface ComputedScheduleEPropertyTier2 {
   readonly totalExpensesIncludingDepreciationDollars: WholeDollars;
   readonly netIncomeOrLossBeforePalDollars: WholeDollars;
   readonly priorYearUnallowedLossDollars: WholeDollars;
+  readonly nonCurrentYearInsuranceDollars?: WholeDollars;
+  readonly insuranceCoveragePeriodUnresolved?: boolean;
 }
 
 /** Schedule E Part I rental real estate & royalties compilation (Tier 2). */
@@ -20,6 +22,7 @@ export interface ComputedScheduleETier2 {
   readonly totalRentalNetBeforePalDollars: WholeDollars;
   readonly partIIPartnershipsSCorpsNetDollars?: WholeDollars;
   readonly partIIIEstatesTrustsNetDollars?: WholeDollars;
+  readonly unresolvedLines?: readonly string[];
 }
 
 /** Form 8582 Passive Activity Loss Limitations calculation output (Tier 2). */

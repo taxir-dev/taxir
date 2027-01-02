@@ -41,6 +41,13 @@ export const DEPRECIATION_CONVENTIONS = [
 /** MACRS depreciation calculation methods. */
 export const DEPRECIATION_METHODS = ['GDS_200DB', 'GDS_150DB', 'GDS_SL', 'ADS_SL'] as const;
 
+/** Computation formula basis for real-property mid-month straight-line MACRS depreciation. */
+export const DEPRECIATION_COMPUTATION_METHODS = [
+  'PUB_946_TABLE',
+  'DIRECT_STRAIGHT_LINE_WORKSHEET',
+  'DIRECT_EXACT_FORMULA',
+] as const;
+
 /** IRC § 280F listed-property classifications. */
 export const LISTED_PROPERTY_TYPES = [
   'NONE',
@@ -58,6 +65,7 @@ export const Form4562AssetSchema = z
     rental_ref: RentalRefSchema.optional(),
     recoveryClass: z.enum(MACRS_RECOVERY_CLASSES),
     method: z.enum(DEPRECIATION_METHODS).optional(),
+    computationMethod: z.enum(DEPRECIATION_COMPUTATION_METHODS).default('PUB_946_TABLE'),
     convention: z.enum(DEPRECIATION_CONVENTIONS).default('AUTO'),
     placedInServiceYear: z.int().min(1987).max(2026),
     placedInServiceMonth: z.int().min(1).max(12),
@@ -164,6 +172,7 @@ export type MacrsRecoveryClass = (typeof MACRS_RECOVERY_CLASSES)[number];
 export type DepreciationActivityType = (typeof DEPRECIATION_ACTIVITY_TYPES)[number];
 export type DepreciationConvention = (typeof DEPRECIATION_CONVENTIONS)[number];
 export type DepreciationMethod = (typeof DEPRECIATION_METHODS)[number];
+export type DepreciationComputationMethod = (typeof DEPRECIATION_COMPUTATION_METHODS)[number];
 export type ListedPropertyType = (typeof LISTED_PROPERTY_TYPES)[number];
 export type Form4562Asset = z.infer<typeof Form4562AssetSchema>;
 export type Form4562Depreciation = z.infer<typeof Form4562DepreciationSchema>;

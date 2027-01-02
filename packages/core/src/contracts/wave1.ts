@@ -268,6 +268,7 @@ export interface ComputedFederalReturn {
   readonly stateHandoff: StateHandoffSummary;
   readonly auditTrace: readonly AuditTraceEntry[];
   readonly hashes: DraftHashes;
+  readonly unresolvedLines?: readonly string[];
 }
 
 /** Severity levels emitted by `@taxir/lint`. */
@@ -326,6 +327,8 @@ export const OTHER_LINT_CODES = [
   'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
   'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
   'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',
+  'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+  'ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES',
   'INFO_FORM_8959_QSS_200K_THRESHOLD_APPLIED',
   'INFO_FORM_8960_QSS_250K_THRESHOLD_APPLIED',
   'INFO_FORM_6251_SALT_DRIVEN_AMT_APPLIED',

@@ -1,4 +1,5 @@
 import {
+  evaluateRentalInsuranceCoverage,
   getRuleset,
   rateBps,
   type ComputedForm8582Tier2,
@@ -16,6 +17,8 @@ export const TIER2_RENTALS_PAL_LINT_CODES = [
   'INFO_PAL_LOSS_SUSPENDED_CARRYFORWARD',
   'WARN_SCH_E_PERSONAL_USE_VACATION_HOME_LIMIT',
   'WARN_SCH_E_REAL_ESTATE_PRO_UNVERIFIED',
+  'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+  'ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES',
 ] as const;
 
 export type Tier2RentalsPalLintCode = (typeof TIER2_RENTALS_PAL_LINT_CODES)[number];
@@ -158,6 +161,69 @@ export function checkScheduleERealEstateProUnverified(
 }
 
 /**
+ * Emits `WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED` or
+ * `ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES` when a Schedule E rental insurance payment
+ * lacks verified coverage dates or specifies invalid/reversed calendar dates.
+ */
+export function checkScheduleEInsuranceCoveragePeriod(
+  input: TaxIRReturnInput,
+  _ruleset: TaxYearRuleset
+): Tier2RentalsPalLintFinding[] {
+  const findings: Tier2RentalsPalLintFinding[] = [];
+  const auth = form1040Authority(
+    input.taxYear,
+    'IRS Pub. 527 p. 5; Treas. Reg. § 1.263(a)-4; Schedule E Part I Line 9',
+    'Schedule E Part I Line 9'
+  );
+
+  input.income.scheduleERentals.forEach((prop, idx) => {
+    const evalResult = evaluateRentalInsuranceCoverage({
+      insuranceCents: prop.insuranceCents,
+      taxYear: input.taxYear,
+      ...(prop.insuranceCoverageStartDate !== undefined
+        ? { coverageStartDate: prop.insuranceCoverageStartDate }
+        : {}),
+      ...(prop.insuranceCoverageEndDate !== undefined
+        ? { coverageEndDate: prop.insuranceCoverageEndDate }
+        : {}),
+      ...(prop.insuranceCoveragePeriodUnverifiedInd !== undefined
+        ? { coveragePeriodUnverifiedInd: prop.insuranceCoveragePeriodUnverifiedInd }
+        : {}),
+    });
+
+    if (evalResult.status === 'UNVERIFIED_PERIOD') {
+      const pointers = [`/income/scheduleERentals/${idx}/insuranceCents`];
+      if (evalResult.missingStartDate || prop.insuranceCoveragePeriodUnverifiedInd) {
+        pointers.push(`/income/scheduleERentals/${idx}/insuranceCoverageStartDate`);
+      }
+      if (evalResult.missingEndDate || prop.insuranceCoveragePeriodUnverifiedInd) {
+        pointers.push(`/income/scheduleERentals/${idx}/insuranceCoverageEndDate`);
+      }
+      findings.push({
+        code: 'WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED',
+        severity: 'WARNING',
+        message: `Schedule E property (${prop.rental_ref}) reports insuranceCents > 0 without verified coverage start/end dates; policy dates are required to allocate advance premiums across coverage years under IRS Pub. 527 p. 5 and Treas. Reg. § 1.263(a)-4.`,
+        pointers,
+        authorityRef: auth,
+      });
+    } else if (evalResult.status === 'INVALID_DATES') {
+      findings.push({
+        code: 'ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES',
+        severity: 'ERROR',
+        message: `Schedule E property (${prop.rental_ref}) specifies invalid or reversed insurance coverage dates (start="${String(prop.insuranceCoverageStartDate)}", end="${String(prop.insuranceCoverageEndDate)}"); valid calendar YYYY-MM-DD dates with start <= end are required.`,
+        pointers: [
+          `/income/scheduleERentals/${idx}/insuranceCoverageStartDate`,
+          `/income/scheduleERentals/${idx}/insuranceCoverageEndDate`,
+        ],
+        authorityRef: auth,
+      });
+    }
+  });
+
+  return findings;
+}
+
+/**
  * Evaluates all Wave 3 Session 3A Tier 2 Schedule E & Form 8582 Passive Activity Loss lint rules.
  */
 export function evaluateTier2RentalsPalLint(
@@ -174,6 +240,7 @@ export function evaluateTier2RentalsPalLint(
 
   findings.push(...checkScheduleEPersonalUseVacationHomeLimit(input, ruleset));
   findings.push(...checkScheduleERealEstateProUnverified(input, ruleset));
+  findings.push(...checkScheduleEInsuranceCoveragePeriod(input, ruleset));
 
   return findings;
 }

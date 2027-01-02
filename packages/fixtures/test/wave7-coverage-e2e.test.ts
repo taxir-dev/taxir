@@ -39,10 +39,10 @@ function makeRaw(raw: Partial<TaxIRReturnInputRaw> = {}): TaxIRReturnInputRaw {
 }
 
 describe('Wave 7 Coverage Expansion E2E (intake -> lint -> calc -> pdf)', () => {
-  it('verifies 100% Layer 5 schema leaf classification (730 leaves, 0 missing, 0 extra)', () => {
+  it('verifies 100% Layer 5 schema leaf classification (734 leaves, 0 missing, 0 extra)', () => {
     const parity = verifySchemaFieldClassification();
     expect(parity.passed).toBe(true);
-    expect(parity.totalSchemaLeaves).toBe(730);
+    expect(parity.totalSchemaLeaves).toBe(734);
     expect(parity.missingLeaves).toEqual([]);
     expect(parity.extraRegistryEntries).toEqual([]);
   });

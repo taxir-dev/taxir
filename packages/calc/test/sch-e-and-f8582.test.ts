@@ -3,14 +3,18 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  Form4562DepreciationSchema,
   SUPPORTED_TAX_YEARS,
+  ScheduleERentalPropertySchema,
   TaxIRReturnInputSchema,
   bizRef,
   cents,
+  depAssetRef,
   employerRef,
   f1099rRef,
   getRuleset,
   payerRef,
+  rateBps,
   rentalRef,
   w2Ref,
   wholeDollars,
@@ -21,6 +25,7 @@ import { computeForm8582Tier2 } from '../src/forms/f8582.js';
 import {
   SCHEDULE_E_DIRECT_PROPERTY_LIMIT,
   computeScheduleETier2,
+  evaluateScheduleERentalStandalone,
 } from '../src/forms/sch-e.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -853,5 +858,216 @@ describe('Tier 2 Schedule E Part I & Form 8582 Passive Activity Loss Limitations
         .replace(/`[^`]*`/g, '``');
       expect(stripped, `${name} must contain zero float literals`).not.toMatch(/\b\d+\.\d+\b/);
     }
+  });
+
+  it('prorates prepaid rental insurance across exact calendar days including leap years and future-year deferral', () => {
+    const baseRental = {
+      rental_ref: rentalRef('prop_ins'),
+      rentsReceivedCents: cents(2_400_000),
+    };
+
+    // Full year 2025-01-01..2025-12-31 -> 100%
+    const fullYear = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          ...baseRental,
+          insuranceCents: cents(120_000),
+          insuranceCoverageStartDate: '2025-01-01',
+          insuranceCoverageEndDate: '2025-12-31',
+        }),
+      ],
+    });
+    expect(fullYear.scheduleE.propertyDetails[0]?.deductibleInsuranceCents).toBe(120_000);
+    expect(fullYear.scheduleE.propertyDetails[0]?.nonCurrentYearInsuranceCents).toBe(0);
+    expect('nonCurrentYearInsuranceDollars' in fullYear.scheduleE.properties[0]!).toBe(false);
+    expect(fullYear.unresolvedLines).toEqual([]);
+
+    // Cross-year 12-month policy 2025-07-01..2026-06-30 -> 184 / 365 days in 2025
+    const crossYear = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          ...baseRental,
+          insuranceCents: cents(365_000), // $10/day
+          insuranceCoverageStartDate: '2025-07-01',
+          insuranceCoverageEndDate: '2026-06-30',
+        }),
+      ],
+    });
+    expect(crossYear.scheduleE.propertyDetails[0]?.deductibleInsuranceCents).toBe(184_000);
+    expect(crossYear.scheduleE.propertyDetails[0]?.nonCurrentYearInsuranceCents).toBe(181_000);
+    expect(crossYear.scheduleE.properties[0]?.nonCurrentYearInsuranceDollars).toBe(1_810);
+
+    // 2-year policy 2025-01-01..2026-12-31 -> 365 / 730 = 50%
+    const twoYear = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          ...baseRental,
+          insuranceCents: cents(240_000),
+          insuranceCoverageStartDate: '2025-01-01',
+          insuranceCoverageEndDate: '2026-12-31',
+        }),
+      ],
+    });
+    expect(twoYear.scheduleE.propertyDetails[0]?.deductibleInsuranceCents).toBe(120_000);
+    expect(twoYear.scheduleE.propertyDetails[0]?.nonCurrentYearInsuranceCents).toBe(120_000);
+
+    // Leap-year policy 2024-01-01..2024-12-31 (366 days) evaluated for TY 2025 -> $0 deductible
+    const futureOrPrior = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          ...baseRental,
+          insuranceCents: cents(100_000),
+          insuranceCoverageStartDate: '2026-01-01',
+          insuranceCoverageEndDate: '2026-12-31',
+        }),
+      ],
+    });
+    expect(futureOrPrior.scheduleE.propertyDetails[0]?.deductibleInsuranceCents).toBe(0);
+    expect(futureOrPrior.scheduleE.propertyDetails[0]?.nonCurrentYearInsuranceCents).toBe(100_000);
+
+    // Leap-year spanning policy 2024-01-01..2025-12-31 (366 + 365 = 731 days) evaluated for TY 2025 -> 365/731
+    const leapSpan = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          ...baseRental,
+          insuranceCents: cents(73_100),
+          insuranceCoverageStartDate: '2024-01-01',
+          insuranceCoverageEndDate: '2025-12-31',
+        }),
+      ],
+    });
+    expect(leapSpan.scheduleE.propertyDetails[0]?.deductibleInsuranceCents).toBe(36_500);
+    expect(leapSpan.scheduleE.propertyDetails[0]?.nonCurrentYearInsuranceCents).toBe(36_600);
+  });
+
+  it('tracks unresolvedLines in standalone Schedule E and propagates taint through Form 1040 while preserving resolved lines', () => {
+    const standaloneUnresolved = evaluateScheduleERentalStandalone({
+      taxYear: 2025,
+      scheduleERentals: [
+        ScheduleERentalPropertySchema.parse({
+          rental_ref: rentalRef('prop_a'),
+          rentsReceivedCents: cents(2_400_000),
+          insuranceCents: cents(120_000),
+          insuranceCoveragePeriodUnverifiedInd: true,
+        }),
+      ],
+      depreciation4562: Form4562DepreciationSchema.parse({
+        assets: [
+          {
+            dep_asset_ref: depAssetRef('dep_a'),
+            activityType: 'SCHEDULE_E_RENTAL',
+            rental_ref: rentalRef('prop_a'),
+            recoveryClass: '27_5_YR',
+            method: 'GDS_SL',
+            computationMethod: 'DIRECT_STRAIGHT_LINE_WORKSHEET',
+            convention: 'MID_MONTH',
+            placedInServiceYear: 2025,
+            placedInServiceMonth: 1,
+            costBasisCents: cents(11_000_000),
+            businessUseBps: rateBps(10_000),
+            electOutBonusInd: true,
+          },
+        ],
+      }),
+    });
+    expect(standaloneUnresolved.scheduleE.properties[0]?.rentsReceivedDollars).toBe(24_000);
+    expect(standaloneUnresolved.form4562.byRentalRef['prop_a']).toBe(3_833);
+    expect(standaloneUnresolved.scheduleE.properties[0]?.insuranceCoveragePeriodUnresolved).toBe(
+      true
+    );
+    expect(standaloneUnresolved.unresolvedLines).toEqual([
+      'schE.prop_a.line9Insurance',
+      'schE.prop_a.line20Expenses',
+      'schE.prop_a.line21NetBeforePal',
+      'schE.line24',
+      'schE.line26',
+    ]);
+
+    const fullUnresolved = calculateReturn(
+      makeBaseInput(
+        {
+          income: {
+            w2: [
+              {
+                w2_ref: w2Ref('w2_1'),
+                employer_ref: employerRef('emp_1'),
+                box1WagesCents: cents(5_000_000),
+                box2FedTaxWithheldCents: cents(500_000),
+              },
+            ],
+            scheduleERentals: [
+              {
+                rental_ref: rentalRef('prop_a'),
+                rentsReceivedCents: cents(2_400_000),
+                insuranceCents: cents(120_000),
+                insuranceCoveragePeriodUnverifiedInd: true,
+              },
+            ],
+          },
+        },
+        2025
+      )
+    );
+    expect(fullUnresolved.unresolvedLines).toBeDefined();
+    for (const line of [
+      'schE.prop_a.line9Insurance',
+      'schE.prop_a.line20Expenses',
+      'schE.prop_a.line21NetBeforePal',
+      'schE.line24',
+      'schE.line26',
+      'sch1.line5',
+      'f1040.line8',
+      'f1040.line9',
+      'f1040.line11',
+      'f1040.line15',
+      'f1040.line16',
+      'f1040.line22',
+      'f1040.line24',
+      'f1040.line34',
+      'f1040.line37',
+    ]) {
+      expect(fullUnresolved.unresolvedLines).toContain(line);
+    }
+    for (const resolvedLine of [
+      'f1040.line1a',
+      'f1040.line1z',
+      'f1040.line3a',
+      'f1040.line3b',
+      'f1040.line12e',
+      'f1040.line25a',
+    ]) {
+      expect(fullUnresolved.unresolvedLines).not.toContain(resolvedLine);
+    }
+
+    const fullResolved = calculateReturn(
+      makeBaseInput(
+        {
+          income: {
+            w2: [
+              {
+                w2_ref: w2Ref('w2_1'),
+                employer_ref: employerRef('emp_1'),
+                box1WagesCents: cents(5_000_000),
+              },
+            ],
+            scheduleERentals: [
+              {
+                rental_ref: rentalRef('prop_a'),
+                rentsReceivedCents: cents(2_400_000),
+                insuranceCents: cents(120_000),
+              },
+            ],
+          },
+        },
+        2025
+      )
+    );
+    expect('unresolvedLines' in fullResolved).toBe(false);
+    expect('unresolvedLines' in fullResolved.forms.scheduleE!).toBe(false);
   });
 });

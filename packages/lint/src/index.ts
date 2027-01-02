@@ -52,6 +52,7 @@ import {
 import {
   TIER2_RENTALS_PAL_LINT_CODES,
   checkPalLossSuspendedCarryforward,
+  checkScheduleEInsuranceCoveragePeriod,
   checkScheduleEPersonalUseVacationHomeLimit,
   checkScheduleERealEstateProUnverified,
   evaluateTier2RentalsPalLint,
@@ -371,6 +372,7 @@ export {
   TIER2_RENTALS_PAL_LINT_CODES,
   evaluateTier2RentalsPalLint,
   checkPalLossSuspendedCarryforward,
+  checkScheduleEInsuranceCoveragePeriod,
   checkScheduleEPersonalUseVacationHomeLimit,
   checkScheduleERealEstateProUnverified,
   TIER2_SURTAXES_AMT_LINT_CODES,

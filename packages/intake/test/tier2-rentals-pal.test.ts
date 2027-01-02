@@ -61,7 +61,7 @@ function collectLeafPointersFromSchema(
 }
 
 describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake triggers', () => {
-  it('maps 100% of ScheduleERentalPropertySchema (25) + PassiveActivityOptionsSchema (2) leaves and resolves via resolveJsonPointer', () => {
+  it('maps 100% of ScheduleERentalPropertySchema (28) + PassiveActivityOptionsSchema (2) leaves and resolves via resolveJsonPointer', () => {
     const jsonSchema = buildTaxIRInputJsonSchema() as Record<string, unknown>;
     const rootProps = jsonSchema.properties as Record<string, Record<string, unknown>>;
     const incomeProps = rootProps.income!.properties as Record<string, Record<string, unknown>>;
@@ -79,9 +79,9 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
       expectedPalPointers
     );
 
-    expect(expectedRentalPointers).toHaveLength(25);
+    expect(expectedRentalPointers).toHaveLength(28);
     expect(expectedPalPointers).toHaveLength(2);
-    expect(SCHEDULE_E_BOX_CATALOG).toHaveLength(27);
+    expect(SCHEDULE_E_BOX_CATALOG).toHaveLength(30);
 
     const expectedAll = [...expectedRentalPointers, ...expectedPalPointers];
     expect(SCHEDULE_E_BOX_CATALOG.map((b) => b.pointerPattern).sort()).toEqual(expectedAll.sort());
@@ -104,6 +104,9 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
             cleaningAndMaintenanceCents: cents(25_000),
             commissionsCents: cents(30_000),
             insuranceCents: cents(80_000),
+            insuranceCoverageStartDate: '2026-01-01',
+            insuranceCoverageEndDate: '2026-12-31',
+            insuranceCoveragePeriodUnverifiedInd: false,
             legalAndProfessionalCents: cents(20_000),
             managementFeesCents: cents(120_000),
             mortgageInterestPaidBanksCents: cents(900_000),
@@ -295,5 +298,103 @@ describe('Schedule E / Form 8582 box catalog and Tier 2 rentals & PAL intake tri
     expect(royaltySingle.prunedBranches.map((b) => b.branchId)).toContain(
       'sch_e_0_vacation_home_days'
     );
+  });
+
+  it('requires coverage start/end dates when rental insurance is unverified, half-specified, or invalid while preserving legacy inputs', () => {
+    const unverified = getTier2RentalsPalMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: 'prop_a',
+            rentsReceivedCents: 2_000_000,
+            insuranceCents: 120_000,
+            insuranceCoveragePeriodUnverifiedInd: true,
+          },
+        ],
+      },
+    });
+    expect(unverified.isCompleteForCalculation).toBe(false);
+    expect(unverified.activeLintCodes).toEqual(['WARN_SCH_E_INSURANCE_COVERAGE_PERIOD_UNVERIFIED']);
+    expect(unverified.missingInputs.filter((m) => m.required).map((m) => m.pointer)).toEqual([
+      '/income/scheduleERentals/0/insuranceCoverageStartDate',
+      '/income/scheduleERentals/0/insuranceCoverageEndDate',
+    ]);
+
+    const halfSpecified = getTier2RentalsPalMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: 'prop_a',
+            rentsReceivedCents: 2_000_000,
+            insuranceCents: 120_000,
+            insuranceCoverageStartDate: '2025-01-01',
+          },
+        ],
+      },
+    });
+    expect(halfSpecified.isCompleteForCalculation).toBe(false);
+    expect(halfSpecified.missingInputs.filter((m) => m.required).map((m) => m.pointer)).toEqual([
+      '/income/scheduleERentals/0/insuranceCoverageEndDate',
+    ]);
+
+    const invalidDates = getTier2RentalsPalMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: 'prop_a',
+            rentsReceivedCents: 2_000_000,
+            insuranceCents: 120_000,
+            insuranceCoverageStartDate: '2025-12-31',
+            insuranceCoverageEndDate: '2025-01-01',
+          },
+        ],
+      },
+    });
+    expect(invalidDates.isCompleteForCalculation).toBe(false);
+    expect(invalidDates.activeLintCodes).toEqual(['ERR_SCH_E_INVALID_INSURANCE_COVERAGE_DATES']);
+    expect(invalidDates.missingInputs.filter((m) => m.required).map((m) => m.pointer)).toEqual([
+      '/income/scheduleERentals/0/insuranceCoverageStartDate',
+      '/income/scheduleERentals/0/insuranceCoverageEndDate',
+    ]);
+
+    const verifiedDates = getTier2RentalsPalMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: 'prop_a',
+            rentsReceivedCents: 2_000_000,
+            insuranceCents: 120_000,
+            insuranceCoverageStartDate: '2025-01-01',
+            insuranceCoverageEndDate: '2025-12-31',
+          },
+        ],
+      },
+    });
+    expect(verifiedDates.isCompleteForCalculation).toBe(true);
+    expect(verifiedDates.activeLintCodes).toEqual([]);
+
+    const legacy = getTier2RentalsPalMissingInputs({
+      taxYear: 2025,
+      header: { filingStatus: 'SINGLE', taxpayerAgeBand: '24_to_54' },
+      income: {
+        scheduleERentals: [
+          {
+            rental_ref: 'prop_a',
+            rentsReceivedCents: 2_000_000,
+            insuranceCents: 120_000,
+          },
+        ],
+      },
+    });
+    expect(legacy.isCompleteForCalculation).toBe(true);
+    expect(legacy.activeLintCodes).toEqual([]);
   });
 });

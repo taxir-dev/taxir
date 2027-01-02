@@ -9,6 +9,7 @@ import type {
 } from '../types/index.js';
 import type {
   DepreciationActivityType,
+  DepreciationComputationMethod,
   DepreciationConvention,
   DepreciationMethod,
   Form4797PropertyClass,
@@ -24,6 +25,7 @@ export interface ComputedForm4562AssetTier5 {
   readonly rental_ref?: RentalRef;
   readonly recoveryClass: MacrsRecoveryClass;
   readonly methodUsed: DepreciationMethod;
+  readonly computationMethodUsed?: DepreciationComputationMethod;
   readonly conventionUsed: Exclude<DepreciationConvention, 'AUTO'>;
   readonly listedPropertyType: ListedPropertyType;
   readonly listedPropertyDisqualified: boolean;

@@ -3,11 +3,13 @@ import type {
   ComputedForm4562Tier5,
   ComputedScheduleEPropertyTier2,
   ComputedScheduleETier2,
+  Form4562Depreciation,
   OwnerRole,
   RentalPropertyType,
   RentalRef,
   ScheduleERentalProperty,
   TaxIRReturnInput,
+  TaxYear,
   TaxYearRuleset,
   WholeDollars,
 } from '@taxir/core';
@@ -19,6 +21,7 @@ import {
   centsFromBigInt,
   compareUtf16CodeUnits,
   dollarsToCents,
+  evaluateRentalInsuranceCoverage,
   getRuleset,
   minCents,
   roundCentsToDollars,
@@ -32,12 +35,35 @@ import {
   withAuthorityLine,
 } from '../engine/audit-trace.js';
 import type { AuditTraceRecorder } from '../engine/dag.js';
+import { computeForm4562Tier5 } from './f4562.js';
 
 /** Official IRS Schedule E Part I direct property column limit (Columns A, B, C) before overflow statement. */
 export const SCHEDULE_E_DIRECT_PROPERTY_LIMIT = 3 as const;
 
 const DE_MINIMIS_RENTAL_DAYS_EXCLUSIVE = 15;
 const MIN_PERSONAL_USE_DAYS_THRESHOLD = 14;
+
+/** Minimal input slice required by `computeScheduleETier2` (strict supertype of `TaxIRReturnInput`). */
+export type ScheduleEInputSlice = Pick<TaxIRReturnInput, 'taxYear'> & {
+  readonly income: Pick<TaxIRReturnInput['income'], 'scheduleERentals'>;
+};
+
+/** Input parameters for standalone Schedule E Part I + Form 4562 evaluation. */
+export interface StandaloneScheduleERentalParams {
+  readonly taxYear: TaxYear;
+  readonly scheduleERentals: readonly ScheduleERentalProperty[];
+  readonly depreciation4562?: Form4562Depreciation;
+  readonly ruleset?: TaxYearRuleset;
+  readonly record?: AuditTraceRecorder;
+}
+
+/** Result returned by `evaluateScheduleERentalStandalone`. */
+export interface StandaloneScheduleERentalResult {
+  readonly taxYear: TaxYear;
+  readonly form4562: ComputedForm4562Tier5;
+  readonly scheduleE: ScheduleETier2Result;
+  readonly unresolvedLines: readonly string[];
+}
 
 /** Detailed per-property Schedule E Part I result preserving exact cents and IRC § 280A metadata. */
 export interface ScheduleEPropertyDetailTier2 extends ComputedScheduleEPropertyTier2 {
@@ -51,6 +77,11 @@ export interface ScheduleEPropertyDetailTier2 extends ComputedScheduleEPropertyT
   readonly newCurrentYearDepreciableAssetInd: boolean;
   readonly rawRentsReceivedCents: Cents;
   readonly reportableRentsReceivedCents: Cents;
+  readonly deductibleInsuranceCents: Cents;
+  readonly nonCurrentYearInsuranceCents: Cents;
+  readonly deductibleInsuranceDollars: WholeDollars;
+  readonly nonCurrentYearInsuranceDollars: WholeDollars;
+  readonly insuranceCoveragePeriodUnresolved: boolean;
   readonly rawExpensesIncludingDepreciationCents: Cents;
   readonly deductibleExpensesIncludingDepreciationCents: Cents;
   readonly netIncomeOrLossBeforePalCents: Cents;
@@ -91,14 +122,37 @@ export function computeSec280APersonalUseThresholdDays(fairRentalDays: number): 
   return Math.max(MIN_PERSONAL_USE_DAYS_THRESHOLD, tenPercentTruncated);
 }
 
-/** Sums all 15 Schedule E Part I expense lines (Lines 5–19, including Line 18 depreciation) in exact `Cents`. */
-export function computeScheduleEPropertyExpensesCents(prop: ScheduleERentalProperty): Cents {
+/**
+ * Sums all 15 Schedule E Part I expense lines (Lines 5–19, including Line 18 depreciation) in exact `Cents`.
+ * When `taxYear` is supplied, Line 9 insurance is prorated via `evaluateRentalInsuranceCoverage`.
+ */
+export function computeScheduleEPropertyExpensesCents(
+  prop: ScheduleERentalProperty,
+  taxYear?: TaxYear
+): Cents {
+  const insuranceCents =
+    taxYear !== undefined
+      ? evaluateRentalInsuranceCoverage({
+          insuranceCents: prop.insuranceCents,
+          taxYear,
+          ...(prop.insuranceCoverageStartDate !== undefined
+            ? { coverageStartDate: prop.insuranceCoverageStartDate }
+            : {}),
+          ...(prop.insuranceCoverageEndDate !== undefined
+            ? { coverageEndDate: prop.insuranceCoverageEndDate }
+            : {}),
+          ...(prop.insuranceCoveragePeriodUnverifiedInd !== undefined
+            ? { coveragePeriodUnverifiedInd: prop.insuranceCoveragePeriodUnverifiedInd }
+            : {}),
+        }).deductibleInsuranceCents
+      : prop.insuranceCents;
+
   return centsFromBigInt(
     BigInt(prop.advertisingCents) +
       BigInt(prop.autoAndTravelCents) +
       BigInt(prop.cleaningAndMaintenanceCents) +
       BigInt(prop.commissionsCents) +
-      BigInt(prop.insuranceCents) +
+      BigInt(insuranceCents) +
       BigInt(prop.legalAndProfessionalCents) +
       BigInt(prop.managementFeesCents) +
       BigInt(prop.mortgageInterestPaidBanksCents) +
@@ -115,10 +169,11 @@ export function computeScheduleEPropertyExpensesCents(prop: ScheduleERentalPrope
 /**
  * Computes Tier 2 Schedule E Part I per-property and aggregate rental/royalty income or loss
  * before Form 8582 PAL limitations, enforcing IRC § 280A(d)(1) / (c)(5) / (g) vacation-home rules
- * in exact integer cents and tracking overflow statement threshold (`> 3` properties).
+ * and IRS Pub. 527 insurance coverage-period allocation in exact integer cents, and tracking
+ * overflow statement threshold (`> 3` properties) and unresolved evidence taint.
  */
 export function computeScheduleETier2(
-  input: TaxIRReturnInput,
+  input: ScheduleEInputSlice,
   ruleset: TaxYearRuleset = getRuleset(input.taxYear),
   record?: AuditTraceRecorder,
   form4562?: ComputedForm4562Tier5
@@ -136,13 +191,32 @@ export function computeScheduleETier2(
   const netDollarsList: WholeDollars[] = [];
   const sec280ACarryforwardList: WholeDollars[] = [];
   const priorYearUnallowedList: WholeDollars[] = [];
+  const unresolvedLines: string[] = [];
 
   let activeReportablePropertyCount = 0;
 
   for (const prop of sortedProperties) {
     const rawRentsReceivedCents = prop.rentsReceivedCents;
+    const insuranceEval = evaluateRentalInsuranceCoverage({
+      insuranceCents: prop.insuranceCents,
+      taxYear: input.taxYear,
+      ...(prop.insuranceCoverageStartDate !== undefined
+        ? { coverageStartDate: prop.insuranceCoverageStartDate }
+        : {}),
+      ...(prop.insuranceCoverageEndDate !== undefined
+        ? { coverageEndDate: prop.insuranceCoverageEndDate }
+        : {}),
+      ...(prop.insuranceCoveragePeriodUnverifiedInd !== undefined
+        ? { coveragePeriodUnverifiedInd: prop.insuranceCoveragePeriodUnverifiedInd }
+        : {}),
+    });
+    const deductibleInsuranceCents = insuranceEval.deductibleInsuranceCents;
+    const nonCurrentYearInsuranceCents = insuranceEval.nonCurrentYearInsuranceCents;
+    const deductibleInsuranceDollars = roundCentsToDollars(deductibleInsuranceCents);
+    const nonCurrentYearInsuranceDollars = roundCentsToDollars(nonCurrentYearInsuranceCents);
+
     const f4562DepDollars = form4562?.byRentalRef[prop.rental_ref] ?? ZERO_DOLLARS;
-    const baseExpensesCents = computeScheduleEPropertyExpensesCents(prop);
+    const baseExpensesCents = computeScheduleEPropertyExpensesCents(prop, input.taxYear);
     const rawExpensesIncludingDepreciationCents =
       f4562DepDollars > 0
         ? addCents(baseExpensesCents, dollarsToCents(f4562DepDollars))
@@ -208,6 +282,14 @@ export function computeScheduleETier2(
       activeReportablePropertyCount += 1;
     }
 
+    if (insuranceEval.isUnresolved && !isDeMinimis15DayExcluded) {
+      unresolvedLines.push(
+        `schE.${prop.rental_ref}.line9Insurance`,
+        `schE.${prop.rental_ref}.line20Expenses`,
+        `schE.${prop.rental_ref}.line21NetBeforePal`
+      );
+    }
+
     const summaryProp: ComputedScheduleEPropertyTier2 = Object.freeze({
       rental_ref: prop.rental_ref,
       owner: prop.owner,
@@ -216,6 +298,8 @@ export function computeScheduleETier2(
       totalExpensesIncludingDepreciationDollars,
       netIncomeOrLossBeforePalDollars,
       priorYearUnallowedLossDollars,
+      ...(nonCurrentYearInsuranceDollars > 0 ? { nonCurrentYearInsuranceDollars } : {}),
+      ...(insuranceEval.isUnresolved ? { insuranceCoveragePeriodUnresolved: true } : {}),
     });
 
     const detailProp: ScheduleEPropertyDetailTier2 = Object.freeze({
@@ -227,6 +311,11 @@ export function computeScheduleETier2(
       newCurrentYearDepreciableAssetInd: prop.newCurrentYearDepreciableAssetInd,
       rawRentsReceivedCents,
       reportableRentsReceivedCents,
+      deductibleInsuranceCents,
+      nonCurrentYearInsuranceCents,
+      deductibleInsuranceDollars,
+      nonCurrentYearInsuranceDollars,
+      insuranceCoveragePeriodUnresolved: insuranceEval.isUnresolved,
       rawExpensesIncludingDepreciationCents,
       deductibleExpensesIncludingDepreciationCents,
       netIncomeOrLossBeforePalCents,
@@ -288,6 +377,10 @@ export function computeScheduleETier2(
     }
   }
 
+  if (unresolvedLines.length > 0) {
+    unresolvedLines.push('schE.line24', 'schE.line26');
+  }
+
   const propertyCount = propertyDetails.length;
   const isAttached = activeReportablePropertyCount > 0;
   const requiresOverflowStatementPdf = propertyCount > directPropertyLimit;
@@ -316,11 +409,15 @@ export function computeScheduleETier2(
     );
   }
 
+  const frozenUnresolvedLines =
+    unresolvedLines.length > 0 ? Object.freeze(unresolvedLines) : undefined;
+
   const summary: ComputedScheduleETier2 = Object.freeze({
     isAttached,
     requiresOverflowStatementPdf,
     properties: Object.freeze(summaryProperties),
     totalRentalNetBeforePalDollars,
+    ...(frozenUnresolvedLines !== undefined ? { unresolvedLines: frozenUnresolvedLines } : {}),
   });
 
   return Object.freeze({
@@ -328,6 +425,7 @@ export function computeScheduleETier2(
     requiresOverflowStatementPdf: summary.requiresOverflowStatementPdf,
     properties: summary.properties,
     totalRentalNetBeforePalDollars: summary.totalRentalNetBeforePalDollars,
+    ...(frozenUnresolvedLines !== undefined ? { unresolvedLines: frozenUnresolvedLines } : {}),
     summary,
     propertyDetails: Object.freeze(propertyDetails),
     propertyCount,
@@ -338,6 +436,37 @@ export function computeScheduleETier2(
     schedule1Line5CandidateDollars: totalRentalNetBeforePalDollars,
     totalSec280ADisallowedExpenseCarryforwardDollars,
     totalPriorYearUnallowedPropertyLossDollars,
+  });
+}
+
+/**
+ * Evaluates standalone Schedule E Part I rentals paired with Form 4562 depreciation
+ * without requiring a full Form 1040 household header.
+ */
+export function evaluateScheduleERentalStandalone(
+  params: StandaloneScheduleERentalParams
+): StandaloneScheduleERentalResult {
+  const { taxYear, scheduleERentals, depreciation4562, record } = params;
+  const ruleset = params.ruleset ?? getRuleset(taxYear);
+  const carrier = {
+    taxYear,
+    income: {
+      w2: [],
+      scheduleERentals: [...scheduleERentals],
+    },
+    ...(depreciation4562 !== undefined ? { depreciation4562 } : {}),
+  };
+  const form4562 = computeForm4562Tier5({
+    input: carrier,
+    ruleset,
+    ...(record !== undefined ? { record } : {}),
+  });
+  const scheduleE = computeScheduleETier2(carrier, ruleset, record, form4562);
+  return Object.freeze({
+    taxYear,
+    form4562,
+    scheduleE,
+    unresolvedLines: scheduleE.unresolvedLines ?? Object.freeze([]),
   });
 }
 

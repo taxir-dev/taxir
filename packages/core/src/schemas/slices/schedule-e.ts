@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ZERO_CENTS } from '../../types/index.js';
 import {
+  IsoDateSchema,
   NonNegativeCentsSchema,
   OwnerRoleSchema,
   RentalRefSchema,
@@ -34,6 +35,9 @@ export const ScheduleERentalPropertySchema = z
     cleaningAndMaintenanceCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     commissionsCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     insuranceCents: NonNegativeCentsSchema.default(ZERO_CENTS),
+    insuranceCoverageStartDate: IsoDateSchema.optional(),
+    insuranceCoverageEndDate: IsoDateSchema.optional(),
+    insuranceCoveragePeriodUnverifiedInd: z.boolean().default(false),
     legalAndProfessionalCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     managementFeesCents: NonNegativeCentsSchema.default(ZERO_CENTS),
     mortgageInterestPaidBanksCents: NonNegativeCentsSchema.default(ZERO_CENTS),
